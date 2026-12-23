@@ -25,6 +25,12 @@ Una fila por decisión vigente. Si algo cambia, se agrega una fila nueva y se ma
 | 22/12/2026 | Agentes: `orquestador` Opus, `developer` Sonnet, `revisor` Sonnet | Pedido de la persona; casi todo toca datos o dinero | `developer` en Haiku por defecto |
 | 22/12/2026 | Funciona en Android y iPhone | Pedido de la persona. No tiene iPhone: se simula, y se prueba en uno prestado antes de ofrecerla para iPhone | Dar por bueno el iPhone solo con simulación |
 | 22/12/2026 | Skill `ponytail` en todo el código, copiada de `../marketing` | Pedido de la persona; evita código de más | |
+| 23/12/2026 | SQLite oficial (WASM) en un Worker, una sola pestaña a la vez | Única forma probada de guardar una base completa en el dispositivo sin servidor | Varias pestañas a la vez |
+| 23/12/2026 | Cada dispositivo escribe solo sus propios archivos en Drive | Dos subidas a la vez no se pisan | Un archivo compartido |
+| 23/12/2026 | Combinar campo por campo, con número de escritura por dispositivo | Un reloj mal puesto no decide nada | Comparar por hora |
+| 23/12/2026 | Restaurar o deshacer da identidad nueva al dispositivo | Repetir números haría que los demás ignoraran cambios | Conservar la identidad |
+| 23/12/2026 | Los pacientes no se borran por ahora | Reaparecerían al combinar; borrar exige registrar la baja | |
+| 23/12/2026 | Skills `frontend-design` (Anthropic) y `web-design-guidelines` (Vercel), copiadas y leídas | Ya aprobadas en el plan; son solo texto | Instalador que se actualiza solo |
 
 ## Por decidir
 - Si el precio incluye actualizaciones, o se cobran aparte.
