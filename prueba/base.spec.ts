@@ -137,7 +137,9 @@ test("migrar conserva los datos y guarda una copia recuperable", async ({ navega
 
   expect(await abrir(pagina, ["ALTER TABLE paciente ADD COLUMN correo TEXT"])).toBe("abierta");
   const migrada = await estado(pagina);
-  expect(migrada).toMatchObject({ version: "2", pacientes: ["Persona Ficticia"], pagos: ["15050|2026-12-23"] });
+  const originales = await pagina.evaluate(() => window.prueba.MIGRACIONES.length);
+  const ultima = String(originales + 1);
+  expect(migrada).toMatchObject({ version: ultima, pacientes: ["Persona Ficticia"], pagos: ["15050|2026-12-23"] });
   expect(migrada.columnas).toContain("correo");
 
   // La copia es la base de la versión 1 y se puede volver a cargar.
@@ -148,8 +150,8 @@ test("migrar conserva los datos y guarda una copia recuperable", async ({ navega
     await window.base.reemplazar(bytes);
     return { total: nombres.length, version };
   });
-  expect(copias).toEqual({ total: 1, version: 1 });
-  expect(await estado(pagina)).toMatchObject({ version: "2", pacientes: ["Persona Ficticia"] });
+  expect(copias).toEqual({ total: 1, version: originales });
+  expect(await estado(pagina)).toMatchObject({ version: ultima, pacientes: ["Persona Ficticia"] });
 });
 
 test("una migración que falla deja todo igual", async ({ navegador }) => {

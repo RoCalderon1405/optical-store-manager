@@ -12,6 +12,8 @@ export type Operaciones = {
   consultar: (sql: string, params: unknown[], metodo: Metodo) => { rows: unknown[] };
   exportar: () => Uint8Array;
   reemplazar: (bytes: Uint8Array) => void;
+  leer: (bytes: Uint8Array, consultas: readonly string[]) => unknown[][][];
+  copiar: () => void;
   copias: () => string[];
   exportarCopia: (nombre: string) => Uint8Array;
   cerrar: () => void;
@@ -96,7 +98,7 @@ function deshacer(base: Database) {
 }
 
 /** Escribe la copia nueva antes de borrar la anterior: si se interrumpe, queda una buena. */
-function guardarCopia(motivo: "migrar" | "reemplazar") {
+function guardarCopia(motivo: "migrar" | "reemplazar" | "combinar") {
   const prefijo = `/copia-antes-de-${motivo}-`;
   const anteriores = pool!.getFileNames().filter((n) => n.startsWith(prefijo));
   const nombre = `${prefijo}${new Date().toISOString().replaceAll(":", "-")}.sqlite3`;
@@ -109,16 +111,23 @@ function descartarEntrante() {
   pool!.unlink(`${ENTRANTE}-journal`);
 }
 
-/**
- * El archivo se valida y migra aparte, y se vuelca sobre la base con la API de respaldo de SQLite,
- * que es una sola transacción: si algo falla o se interrumpe, queda la base anterior.
- */
-function reemplazar(bytes: Uint8Array) {
-  const invalido = (detalle: string) => new ErrorBase("archivo-invalido", `El archivo no es una copia válida del gestor; no se cambió nada. ${detalle}`);
+const invalido = (detalle: string) => new ErrorBase("archivo-invalido", `El archivo no es una copia válida del gestor; no se cambió nada. ${detalle}`);
+
+/** La cabecera dice cuántas páginas hay: si faltan, está recortado aunque lo que quede parezca sano. */
+function recortado(bytes: Uint8Array) {
+  if (bytes.length < 100) return true;
+  const cabecera = new DataView(bytes.buffer, bytes.byteOffset);
+  const pagina = cabecera.getUint16(16);
+  return bytes.length < (pagina === 1 ? 65536 : pagina) * cabecera.getUint32(28);
+}
+
+/** El archivo se valida y migra aparte, sin tocar la base. */
+function conEntrante<T>(bytes: Uint8Array, trabajo: (origen: Database, version: number) => T): T {
   descartarEntrante();
   let origen: Database | undefined;
   try {
     try {
+      if (recortado(bytes)) throw new Error("Está incompleto.");
       pool!.importDb(ENTRANTE, bytes);
       origen = new pool!.OpfsSAHPoolDb(ENTRANTE);
       if (origen.selectValue("PRAGMA integrity_check") !== "ok") throw new Error("Está dañado.");
@@ -127,7 +136,24 @@ function reemplazar(bytes: Uint8Array) {
     } catch (e) {
       throw invalido((e as Error).message);
     }
+    const version = Number(origen.selectValue("PRAGMA user_version"));
     migrar(origen, false);
+    return trabajo(origen, version);
+  } finally {
+    origen?.close();
+    descartarEntrante();
+  }
+}
+
+/**
+ * Vuelca el archivo sobre la base con la API de respaldo de SQLite, que es una sola transacción:
+ * si algo falla o se interrumpe, queda la base anterior.
+ */
+function reemplazar(bytes: Uint8Array) {
+  conEntrante(bytes, (origen) => {
+    // Siempre identidad nueva: el archivo puede ser de otro dispositivo o anterior a escrituras que
+    // ya vieron los demás; reutilizar esos números haría que ignoraran cambios.
+    origen.exec("UPDATE local SET dispositivo = lower(hex(randomblob(16))), subida = 0, combinando = 0");
     guardarCopia("reemplazar");
     const { capi } = sqlite3;
     const respaldo = capi.sqlite3_backup_init(db!, "main", origen, "main");
@@ -135,10 +161,20 @@ function reemplazar(bytes: Uint8Array) {
     const paso = capi.sqlite3_backup_step(respaldo, -1);
     const fin = capi.sqlite3_backup_finish(respaldo);
     if (paso !== capi.SQLITE_DONE || fin !== capi.SQLITE_OK) throw new ErrorBase("fallo", `No se pudo reemplazar la base; no se cambió nada (código ${paso}).`);
-  } finally {
-    origen?.close();
-    descartarEntrante();
-  }
+  });
+}
+
+/** Consulta un archivo sin tocar la base. */
+function leer(bytes: Uint8Array, consultas: readonly string[]) {
+  return conEntrante(bytes, (origen, version) => {
+    // Al migrar aquí un archivo v1 se inventa una escritura que ningún dispositivo hizo.
+    if (version < 2) origen.exec("DELETE FROM version");
+    try {
+      return consultas.map((c) => origen.selectArrays(c) as unknown[][]);
+    } catch (e) {
+      throw invalido((e as Error).message);
+    }
+  });
 }
 
 function consultar(sql: string, params: unknown[], metodo: Metodo) {
@@ -162,6 +198,8 @@ const operaciones = {
   consultar,
   exportar: () => pool!.exportFile(BASE),
   reemplazar,
+  leer,
+  copiar: () => guardarCopia("combinar"),
   copias: () => pool!.getFileNames().filter((n) => n.startsWith("/copia-")).sort(),
   exportarCopia: (nombre: string) => pool!.exportFile(nombre),
   cerrar,

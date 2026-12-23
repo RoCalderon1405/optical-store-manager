@@ -3,9 +3,12 @@ import { abrirBase, type Base, ErrorBase } from "../src/nucleo/base/conexion";
 import { paciente, pago } from "../src/nucleo/base/esquema";
 import { MIGRACIONES } from "../src/nucleo/base/migraciones";
 import * as cifrado from "../src/nucleo/cifrado/cifrado";
+import * as respaldo from "../src/modulos/respaldo/casos";
+import * as reglas from "../src/modulos/respaldo/dominio";
+import { CAMPOS } from "../src/modulos/respaldo/repositorio";
 
 // Acceso para las pruebas de Playwright; esta página no se publica.
-const api = { cifrado, abrirBase, MIGRACIONES, ErrorBase, paciente, pago, eq, sql };
+const api = { cifrado, respaldo, reglas, CAMPOS, abrirBase, MIGRACIONES, ErrorBase, paciente, pago, eq, sql };
 declare global {
   interface Window {
     prueba: typeof api;

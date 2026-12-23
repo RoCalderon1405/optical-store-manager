@@ -6,6 +6,8 @@ import type { Metodo, Operaciones, Pedido, Respuesta } from "./trabajador";
 
 export { ErrorBase } from "./errores";
 
+export type Transaccion = Parameters<Parameters<SqliteRemoteDatabase["transaction"]>[0]>[0];
+
 export type Base = {
   /**
    * `db.transaction` es exclusiva. Dentro de ella se usa solo `tx`:
@@ -15,8 +17,13 @@ export type Base = {
   /** true si el navegador prometió no borrar los datos por falta de espacio. */
   persistente: boolean;
   exportar(): Promise<Uint8Array>;
+  /** Sustituye toda la base y le da identidad de dispositivo nueva. */
   reemplazar(bytes: Uint8Array): Promise<void>;
-  /** Copias locales hechas antes de migrar o reemplazar. */
+  /** Consulta otro archivo (validado y migrado aparte) sin tocar la base. */
+  leer(bytes: Uint8Array, consultas: readonly string[]): Promise<unknown[][][]>;
+  /** `db.transaction` con copia local para deshacer: `copiar` se llama antes de la primera escritura. */
+  conCopia<T>(trabajo: (tx: Transaccion, copiar: () => Promise<void>) => Promise<T>): Promise<T>;
+  /** Copias locales hechas antes de migrar, reemplazar o combinar. */
   copias(): Promise<string[]>;
   exportarCopia(nombre: string): Promise<Uint8Array>;
   cerrar(): Promise<void>;
@@ -90,6 +97,9 @@ async function crear(migraciones: readonly string[]): Promise<Base> {
     persistente: await (navigator.storage.persist?.().catch(() => false) ?? false),
     exportar: () => turno(() => pedir("exportar")),
     reemplazar: (bytes) => turno(() => pedir("reemplazar", bytes)),
+    leer: (bytes, consultas) => turno(() => pedir("leer", bytes, consultas)),
+    // Sin turno: la transacción ya tiene el suyo.
+    conCopia: (trabajo) => db.transaction((tx) => trabajo(tx, () => pedir("copiar"))),
     copias: () => turno(() => pedir("copias")),
     exportarCopia: (nombre) => turno(() => pedir("exportarCopia", nombre)),
     cerrar: () =>
