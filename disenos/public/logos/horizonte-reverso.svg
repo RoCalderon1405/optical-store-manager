@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="165" viewBox="0 0 640 165">
+  <path fill="#ffffff" d="M20 108a62 62 0 0 1 124 0z"/>
+  <path fill="#fbbf24" d="M8 118h148v12H8z"/>
+  <text x="180" y="78" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="44" font-weight="400" fill="#ffffff">Óptica</text>
+  <text x="178" y="132" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="62" font-weight="700" fill="#ffffff" textLength="420" lengthAdjust="spacingAndGlyphs">Horizonte</text>
+</svg>
