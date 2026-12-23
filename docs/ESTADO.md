@@ -6,7 +6,7 @@ Se lee al empezar cada sesión y se actualiza al terminar.
 **Etapa actual:** A, en curso
 
 ## Siguiente paso
-1. La persona elige diseño (`npm run disenos`). Recomendado: Mostrador. Anotar la elección en `DECISIONES.md`; ahí termina la etapa A.
+1. La persona elige diseño (`npm run disenos`). **Pendiente: el 23/12/2026 pidió verlo en la siguiente sesión; empezar por ahí.** Recomendado: Mostrador, con la lista fija de Lista y ficha en computadora y una tipografía más cuidada. No es una elección hasta que la persona lo confirme. Anotar la elección en `DECISIONES.md`; ahí termina la etapa A.
 2. Cuando la persona cree el repositorio **privado y vacío** `RoCalderon1405/gestor-optica`: subir `main`, la etiqueta `version-nube` y las ramas; confirmar que es privado; abrir pull request de `ci`, `prueba-tecnica` y `disenos`, en ese orden; integrar solo con el CI en verde. El conector de GitHub no tiene permiso para crearlo (error 403).
 3. Trabajo de CI manual con WebKit en macOS. Si no admite el almacenamiento, anotar "sin comprobar".
 
