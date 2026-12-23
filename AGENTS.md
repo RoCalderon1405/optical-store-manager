@@ -36,4 +36,4 @@ Publicar, cambiar DNS, gastar, conectar su cuenta de Google, usar datos reales o
 Cargar la skill `ponytail` (nivel full) antes de escribir o revisar código: el cambio más pequeño que resuelva todo el encargo. No recorta pruebas, validación, seguridad, accesibilidad ni protección de datos.
 
 ## Agentes
-`orquestador` coordina, `developer` implementa y `revisor` revisa al cerrar cada etapa. Uno a la vez, salvo tareas que no tocan los mismos archivos.
+`orchestrator` coordina, `developer` implementa y `reviewer` revisa al cerrar cada etapa. Uno a la vez, salvo tareas que no tocan los mismos archivos.

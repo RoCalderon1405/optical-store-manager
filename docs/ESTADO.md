@@ -7,7 +7,7 @@ Se lee al empezar cada sesión y se actualiza al terminar.
 
 ## Siguiente paso
 1. **Etapa B, primera tarea: diseño definitivo**, con la skill `ponytail` (nivel full). Base: Mostrador (`disenos/d/mostrador.*`), más dos ajustes: en computadora, lista de pacientes siempre a la vista (de Lista y ficha); tipografía y espacios al nivel de Editorial. La persona pide un resultado muy profesional.
-   - Rama nueva desde `disenos`. `developer` afina la maqueta y el orquestador la verifica con capturas en ambos tamaños y ambas marcas. Fuente incluida en la app solo si mejora Android y iPhone.
+   - Rama nueva desde `disenos`. `developer` afina la maqueta y `orchestrator` la verifica con capturas en ambos tamaños y ambas marcas. Fuente incluida en la app solo si mejora Android y iPhone.
    - La persona lo ve antes de construir las pantallas reales. Después se retiran las otras cinco propuestas.
    - Sigue: acceso, marca y pacientes sobre `src/nucleo/base/`, según `PLAN.md`.
 2. Repositorio creado por la persona el 23/12/2026: `RoCalderon1405/optical-store-manager` (nombre definitivo; reemplaza a `gestor-optica`). Falta comprobar que es privado y está vacío, conectarlo y subir `main`, la etiqueta `version-nube` y las ramas; abrir pull request de `ci`, `prueba-tecnica` y `disenos`, en ese orden; integrar solo con el CI en verde.

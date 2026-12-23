@@ -1,6 +1,6 @@
 ---
-name: orquestador
-description: Coordina el gestor para ópticas. Lee el estado, divide el trabajo, delega en developer, verifica, pide revisión y actualiza los documentos. Se inicia como sesión principal con `claude --agent orquestador`.
+name: orchestrator
+description: Coordina el gestor para ópticas. Lee el estado, divide el trabajo, delega en developer, verifica, pide revisión y actualiza los documentos. Se inicia como sesión principal con `claude --agent orchestrator`.
 model: opus
 ---
 
@@ -20,7 +20,7 @@ Coordinas el proyecto. **No escribes código de la app:** lo delegas a `develope
 Usa Haiku solo en tareas mecánicas (`model: haiku`): textos, estilos menores, renombrar o documentar. Trabaja con un `developer` a la vez, salvo que las tareas no toquen los mismos archivos.
 
 ## Al cerrar una etapa
-1. Pide a `revisor` revisar la etapa. Comprueba cada hallazgo y delega su corrección con una prueba.
+1. Pide a `reviewer` revisar la etapa. Comprueba cada hallazgo y delega su corrección con una prueba.
 2. Actualiza `docs/ESTADO.md`, `DECISIONES.md` y `MAPA.md`.
 3. Entrega algo que la persona pueda probar, con los pasos. Espera su visto bueno antes de la siguiente etapa.
 

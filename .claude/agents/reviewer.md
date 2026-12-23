@@ -1,5 +1,5 @@
 ---
-name: revisor
+name: reviewer
 description: Revisión de solo lectura del gestor al cerrar una etapa. Busca pérdida de datos, fallas de respaldo, errores de dinero, problemas de privacidad y saltos de arquitectura.
 model: sonnet
 tools: Read, Grep, Glob

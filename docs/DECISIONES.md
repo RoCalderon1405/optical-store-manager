@@ -22,7 +22,7 @@ Una fila por decisión vigente. Si algo cambia, se agrega una fila nueva y se ma
 | 22/12/2026 | `fallow` y hooks para código repetido; Claude corrige | Detectar en cuanto aparece | Scripts que reescriben código solos |
 | 22/12/2026 | Sin harness por ahora; OpenSpec se prueba en la etapa B con el respaldo | Aún no hay módulos nuevos que especificar | Superpowers y RSC (repiten planeación y agentes) |
 | 22/12/2026 | No instalar `find-skills` | Snyk la marca crítica: puede actualizar skills en silencio y reemplazar cambios locales | `--bypass-audit` |
-| 22/12/2026 | Agentes: `orquestador` Opus, `developer` Sonnet, `revisor` Sonnet | Pedido de la persona; casi todo toca datos o dinero | `developer` en Haiku por defecto |
+| 22/12/2026 | Agentes: `orchestrator` Opus, `developer` Sonnet, `reviewer` Sonnet | Pedido de la persona; casi todo toca datos o dinero | `developer` en Haiku por defecto |
 | 22/12/2026 | Funciona en Android y iPhone | Pedido de la persona. No tiene iPhone: se simula, y se prueba en uno prestado antes de ofrecerla para iPhone | Dar por bueno el iPhone solo con simulación |
 | 22/12/2026 | Skill `ponytail` en todo el código, copiada de `../marketing` | Pedido de la persona; evita código de más | |
 | 23/12/2026 | SQLite oficial (WASM) en un Worker, una sola pestaña a la vez | Única forma probada de guardar una base completa en el dispositivo sin servidor | Varias pestañas a la vez |
