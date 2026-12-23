@@ -1,11 +1,11 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { contrast as contraste } from "../src/shared/palette";
 import { MARCAS } from "./comun";
 import { PACIENTES, RESUMEN, saldo } from "./datos";
 
 /** Lo que se ve y se puede tocar mide al menos 44 px. */
 const chicos = (page: Page) => page.locator("a, button, input, select").evaluateAll((els) => els
-  .filter((e) => e.checkVisibility() && !e.classList.contains("saltar"))
+  .filter((e) => e.checkVisibility() && !e.classList.contains("saltar") && !e.matches("input[aria-hidden=true]"))
   .map((e) => ({ texto: (e.textContent || e.getAttribute("aria-label") || e.tagName).slice(0, 40), ...e.getBoundingClientRect().toJSON() }))
   .filter((r) => r.width < 43.5 || r.height < 43.5)
   .map((r) => `${r.texto}: ${Math.round(r.width)}x${Math.round(r.height)}`));
@@ -52,6 +52,15 @@ test.beforeEach(({ page }) => {
   page.on("request", (r) => { if (!/^(http:\/\/localhost:5197|data:)/.test(r.url())) fallas.push("Petición externa: " + r.url()); });
 });
 test.afterEach(() => expect(fallas).toEqual([]));
+
+/** La lista de un Select se dibuja fuera de la página, así que se busca por su rol. */
+async function elegir(page: Page, selector: "Marca" | "Tema", opcion: string) {
+  await page.getByRole("combobox", { name: selector }).click();
+  await page.getByRole("option", { name: opcion }).click();
+  await expect(page.getByRole("listbox")).toBeHidden();
+}
+const fondoDe = (l: Locator) => l.evaluate((e) => getComputedStyle(e).backgroundColor);
+const registro = (page: Page) => page.getByRole("dialog", { name: "Nuevo paciente" });
 
 async function revisar(page: Page, anchos: number[]) {
   const original = page.viewportSize()!;
@@ -115,8 +124,35 @@ for (const tema of ["light", "dark"] as const) for (const m of MARCAS) {
     await revisar(page, anchos);
     await foto("pacientes");
 
+    // La lista de un Select y el diálogo se dibujan fuera de la página: también llevan los colores de la tienda y el tema.
+    const solido = await fondoDe(page.locator("header"));
+    await page.getByRole("combobox", { name: "Marca" }).click();
+    const lista = page.getByRole("listbox");
+    await expect(lista).toBeVisible();
+    await page.mouse.move(0, 0);
+    expect(await chicos(page), "objetivos táctiles en la lista").toEqual([]);
+    expect(await sinContraste(page), "contraste en la lista").toEqual([]);
+    expect(await fondoDe(page.locator(".ui-select-popup"))).toBe(tema === "dark" ? "rgb(25, 29, 36)" : "rgb(255, 255, 255)");
+    await foto("select");
+    await page.keyboard.press("Escape");
+    await expect(lista).toBeHidden();
+
     await page.getByRole("button", { name: /^Nuevo paciente/ }).first().click();
+    const dialogo = registro(page);
+    await dialogo.getByRole("button", { name: "Guardar paciente" }).click();
+    await expect(dialogo.locator(".ui-error")).toHaveCount(2);
+    await page.mouse.move(0, 0);
+    await revisar(page, anchos);
+    expect(await fondoDe(dialogo)).toBe(tema === "dark" ? "rgb(25, 29, 36)" : "rgb(255, 255, 255)");
+    expect(await fondoDe(dialogo.getByRole("button", { name: "Guardar paciente" }))).toBe(solido);
+    await foto("dialogo");
+    await dialogo.getByRole("textbox", { name: "Nombre completo" }).fill("Persona de Prueba");
+    await dialogo.getByRole("textbox", { name: "Teléfono" }).fill("449 555 0000");
+    await dialogo.getByRole("button", { name: "Guardar paciente" }).click();
+    await expect(dialogo).toBeHidden();
     await expect(page.getByRole("status")).toContainText("no se guarda");
+    await page.mouse.move(0, 0);
+    expect(await sinContraste(page), "contraste del aviso").toEqual([]);
 
     const busca = page.getByRole("searchbox");
     await busca.fill("zzz");
@@ -254,7 +290,7 @@ test("mostrador: el tema automático sigue al dispositivo, también mientras est
   const fondo = () => page.locator(".d-mostrador").evaluate((e) => getComputedStyle(e).backgroundColor);
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/");
-  await expect(page.getByRole("combobox", { name: "Tema" })).toHaveValue("auto");
+  await expect(page.getByRole("combobox", { name: "Tema" })).toHaveText(/Automático/);
   await expect(html).toHaveAttribute("data-theme", "dark");
   expect(await fondo()).toBe("rgb(18, 21, 26)");
   await page.emulateMedia({ colorScheme: "light" });
@@ -267,16 +303,16 @@ test("mostrador: el tema elegido gana al del dispositivo y se recuerda", async (
   const tema = page.getByRole("combobox", { name: "Tema" });
   await page.emulateMedia({ colorScheme: "light" });
   await page.goto("/");
-  await tema.selectOption("dark");
+  await elegir(page, "Tema", "Oscuro");
   await expect(html).toHaveAttribute("data-theme", "dark");
   await page.reload();
-  await expect(tema).toHaveValue("dark");
+  await expect(tema).toHaveText(/Oscuro/);
   await expect(html).toHaveAttribute("data-theme", "dark");
 
-  await tema.selectOption("light");
+  await elegir(page, "Tema", "Claro");
   await page.emulateMedia({ colorScheme: "dark" });
   await page.reload();
-  await expect(tema).toHaveValue("light");
+  await expect(tema).toHaveText(/Claro/);
   await expect(html).toHaveAttribute("data-theme", "light");
 });
 
@@ -285,7 +321,97 @@ test("mostrador: el tema funciona aunque el almacenamiento esté bloqueado", asy
   await page.emulateMedia({ colorScheme: "light" });
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  await page.getByRole("combobox", { name: "Tema" }).selectOption("dark");
+  await elegir(page, "Tema", "Oscuro");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+});
+
+test("componentes: el diálogo retiene el foco, se cierra con Escape y no con un toque fuera", async ({ page }) => {
+  await page.goto("/");
+  const abrir = page.getByRole("button", { name: "Nuevo paciente" });
+  await abrir.focus();
+  await page.keyboard.press("Enter");
+  const dialogo = registro(page);
+  const dentro = () => page.evaluate(() => !!document.activeElement?.closest("[role=dialog]"));
+  await expect(dialogo).toBeVisible();
+  await expect.poll(dentro).toBe(true);
+  for (const tecla of ["Tab", "Shift+Tab"]) for (let i = 0; i < 9; i++) {
+    await page.keyboard.press(tecla);
+    await expect.poll(dentro, `${tecla} ${i}`).toBe(true);
+  }
+
+  const nombre = dialogo.getByRole("textbox", { name: "Nombre completo" });
+  await nombre.fill("Persona de Prueba");
+  if (test.info().project.name === "celular") await page.touchscreen.tap(4, 4);
+  else await page.mouse.click(4, 4);
+  // Da tiempo a que un cierre indebido ocurra.
+  await page.waitForTimeout(300);
+  await expect(nombre).toHaveValue("Persona de Prueba");
+
+  // Con poco alto, como con el teclado abierto, se llega desplazando.
+  const v = page.viewportSize()!;
+  await page.setViewportSize({ width: v.width, height: 360 });
+  const guardar = dialogo.getByRole("button", { name: "Guardar paciente" });
+  await guardar.scrollIntoViewIfNeeded();
+  await expect(guardar).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize(v);
+
+  await page.keyboard.press("Escape");
+  await expect(dialogo).toBeHidden();
+  await expect(abrir).toBeFocused();
+});
+
+test("componentes: el formulario marca cada error, conserva lo escrito y avisa al terminar", async ({ page }) => {
+  await page.goto("/?p=pacientes");
+  await page.getByRole("button", { name: "Nuevo paciente" }).click();
+  const dialogo = registro(page);
+  const nombre = dialogo.getByRole("textbox", { name: "Nombre completo" });
+  const telefono = dialogo.getByRole("textbox", { name: "Teléfono" });
+  const correo = dialogo.getByRole("textbox", { name: "Correo (opcional)" });
+  const guardar = dialogo.getByRole("button", { name: "Guardar paciente" });
+
+  await guardar.click();
+  await expect(nombre).toBeFocused();
+  await expect(nombre).toHaveAttribute("aria-invalid", "true");
+  await expect(nombre).toHaveAccessibleDescription("Escribe el nombre completo");
+  await expect(telefono).toHaveAccessibleDescription("10 dígitos El teléfono debe tener 10 dígitos");
+  await expect(correo).not.toHaveAttribute("aria-invalid", "true");
+
+  await nombre.fill("Persona de Prueba");
+  await telefono.fill("123");
+  await correo.fill("sin-arroba");
+  await guardar.click();
+  await expect(telefono).toBeFocused();
+  await expect(correo).toHaveAccessibleDescription("Correo no válido");
+  await expect(nombre).toHaveValue("Persona de Prueba");
+  await expect(nombre).not.toHaveAttribute("aria-invalid", "true");
+
+  await telefono.fill("449 555 0000");
+  await correo.fill("");
+  await guardar.click();
+  await expect(dialogo).toBeHidden();
+  await expect(page.getByRole("status")).toContainText("no se guarda");
+  await expect(page.locator("[data-paciente]")).toHaveCount(PACIENTES.length);
+
+  // La siguiente vez empieza en blanco.
+  await page.getByRole("button", { name: "Nuevo paciente" }).click();
+  await expect(nombre).toHaveValue("");
+});
+
+test("componentes: el selector se usa con teclado y la elección se conserva", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/");
+  const tema = page.getByRole("combobox", { name: "Tema" });
+  await tema.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("option", { name: "Automático" })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByRole("option", { name: "Oscuro" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(tema).toBeFocused();
+  await page.reload();
+  await expect(tema).toHaveText(/Oscuro/);
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 });
 

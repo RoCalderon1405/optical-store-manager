@@ -1,14 +1,4 @@
 .d-mostrador {
-  /* System fonts only: San Francisco, Roboto and Segoe. The identity is in weight, figures and colour. */
-  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", Roboto, sans-serif;
-  --display: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Display", "Segoe UI", Roboto, sans-serif;
-  /* Type scale */
-  --t1: 13px; --t2: 15px; --t3: 17px; --t4: 22px; --t5: clamp(27px, 7vw, 34px); --t6: 44px;
-  /* Spacing scale */
-  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px;
-  --tinta: #14171d; --gris: #555c68; --linea: #dfe2e8; --fondo: #f6f7f9; --alerta: #a81f16; --bien: #11633c;
-  --superficie: #fff; --regla: var(--tinta); --tinte: 9%;
-  --suave: color-mix(in srgb, var(--primario) var(--tinte), var(--superficie));
   --margen-izq: max(var(--s4), env(safe-area-inset-left)); --margen-der: max(var(--s4), env(safe-area-inset-right));
 
   background: var(--superficie); color: var(--tinta); min-height: calc(100dvh - var(--tira));
@@ -18,8 +8,6 @@
   h1 { font: 700 var(--t5)/1.12 var(--display); letter-spacing: -0.022em; }
   h2 { font: 700 var(--t3)/1.3 var(--display); }
   small { display: block; font-size: var(--t1); color: var(--gris); }
-  a { color: inherit; text-decoration: none; }
-  button { font-family: var(--sans); color: inherit; }
 
   header { display: flex; align-items: stretch; justify-content: space-between; gap: var(--s3); padding: 0 var(--margen-der) 0 var(--margen-izq); background: var(--solido); color: #fff; --foco: #fff; }
   header .logo { height: 36px; align-self: center; }
@@ -49,8 +37,6 @@
   .teclas b { font: 700 var(--t5)/1 var(--display); }
   .teclas .unidad { font-size: var(--t1); }
   .teclas button[aria-pressed="true"] { background: var(--suave); color: var(--primario); box-shadow: inset 0 0 0 3px var(--primario); --foco: var(--acento); }
-  .nuevo, .barra > *, .vacio button { display: flex; align-items: center; justify-content: center; min-height: 52px; padding: var(--s1) var(--s4); border: 1.5px solid var(--primario); border-radius: 10px; background: var(--superficie); color: var(--primario); font: 700 var(--t2)/1.2 var(--sans); text-align: center; }
-  .principal { background: var(--solido) !important; border-color: var(--solido) !important; color: #fff !important; }
   .compactas .teclas button { min-height: 72px; gap: var(--s1); }
   .compactas .teclas b { font-size: var(--t4); }
   .compactas .teclas .unidad { display: none; }
@@ -155,8 +141,6 @@
   }
 }
 
-/* Dark theme: only the variables change. The list pane (--fondo) sits one step above the detail. */
-:root[data-theme="dark"] .d-mostrador {
-  --superficie: #12151a; --fondo: #191d24; --tinta: #e6e8ec; --gris: #a3aab6; --linea: #2b313b; --regla: #4a5261;
-  --alerta: #ff8f85; --bien: #6dd39b; --tinte: 10%;
-}
+/* The dialog renders outside .d-mostrador. */
+.registro-acciones { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s2); margin-top: var(--s5); }
+.registro-acciones > * { flex: 1 1 auto; }

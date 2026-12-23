@@ -1,4 +1,5 @@
 /** Navegación por URL y avisos. Lo visual vive en Mostrador. */
+import { Button } from "../src/common/Button";
 import { createContext, useContext, type AnchorHTMLAttributes, type ReactNode } from "react";
 
 export const MARCAS = [
@@ -53,9 +54,9 @@ export function Logo({ oscuro = false, className }: { oscuro?: boolean; classNam
 }
 
 /** Acciones que en la maqueta no guardan nada. */
-export function Accion({ children, texto, className }: { children: ReactNode; texto?: string; className?: string }) {
+export function Accion({ children, variant }: { children: ReactNode; variant?: "solid" | "outline" }) {
   const { aviso } = useMaqueta();
-  return <button type="button" className={className} onClick={() => aviso(texto ?? "Es una maqueta: aquí no se guarda nada.")}>{children}</button>;
+  return <Button variant={variant} onClick={() => aviso("Es una maqueta: aquí no se guarda nada.")}>{children}</Button>;
 }
 
 export const FUTURAS = "Próximamente: Inventario, Ventas y Agenda completa.";

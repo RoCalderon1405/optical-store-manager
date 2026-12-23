@@ -12,6 +12,8 @@ Which file corresponds to each thing. Updated when each stage closes.
 | Rules for merging devices | `src/modules/backup/domain.ts` | `browser-tests/sync.spec.ts` |
 | Sync, check, import, export, change password | `src/modules/backup/use-cases.ts` | same |
 | Reading and writing the backup; editable fields (`FIELDS`) | `src/modules/backup/repository.ts` | same |
+| Common components (button, field, select, checkbox, dialog, notices) | `src/common/*.tsx` | `disenos/disenos.spec.ts` |
+| Colors, type and spacing, light and dark | `src/common/common.css` | same |
 | Colors from the logo | `src/shared/palette.ts`, `src/app/image.ts` | `test/brand.test.ts` |
 
 ## Development only, never reaches production

@@ -5,5 +5,5 @@
     "jsx": "react-jsx", "strict": true, "noEmit": true, "skipLibCheck": true, "noUncheckedIndexedAccess": true,
     "noUnusedLocals": true, "types": ["vite/client", "node"], "isolatedModules": true
   },
-  "include": ["src/app", "src/shared", "src/core", "src/modules", "browser-tests", "e2e", "scripts", "disenos", "*.config.ts"]
+  "include": ["src/app", "src/shared", "src/common", "src/core", "src/modules", "browser-tests", "e2e", "scripts", "disenos", "*.config.ts"]
 }

@@ -7,24 +7,24 @@ Read at the start of every session and updated at the end.
 
 ## Next step
 1. **Stage B, real screens:** the owner approved Mostrador on 2026-12-23, asked for a dark theme (done in the mockup) and for a component library (Base UI, see `DECISIONS.md`). In this order, each one tested:
-   - Common components in `src/common/` on Base UI, with the Mostrador look and both themes.
+   - Done: common components in `src/common/` on Base UI, with the Mostrador look and both themes, tried in the mockup (branch `common-components`).
    - Access, brand and patients on top of `src/core/database/`, following `PLAN.md`. The theme selector goes in Configuración.
    - Mockup for reference: `npm run disenos`, then http://localhost:5196/
-2. **Pull requests:** `optical-store-manager` is connected, private, with `main`, the `version-nube` tag and all branches pushed. The GitHub connector gets 404 on it: the owner must give the Claude app access to the repository. Then open pull requests for `ci`, `prueba-tecnica`, `disenos`, `focus`, `english` and `final-design`, in that order, each based on the previous one; merge only with green CI.
+2. **Pull requests:** `optical-store-manager` is connected, private, with `main`, the `version-nube` tag and all branches pushed. The GitHub connector gets 404 on it: the owner must give the Claude app access to the repository. Then open pull requests for `ci`, `prueba-tecnica`, `disenos`, `focus`, `english`, `final-design` and `common-components`, in that order, each based on the previous one; merge only with green CI.
 3. Manual CI job with WebKit on macOS. If it does not support the storage, record it as "not verified".
 
 ## Later ideas
 Ideas that come up along the way are written here, not built.
 
 ## Done
-**Git:** pushed to GitHub on 2026-12-23. Chained branches: `main`, `ci`, `prueba-tecnica`, `disenos`, `focus`, `english`, `final-design`.
+**Git:** pushed to GitHub on 2026-12-23. Chained branches: `main`, `ci`, `prueba-tecnica`, `disenos`, `focus`, `english`, `final-design`, `common-components`.
 
 **Technical proof passed on 2026-12-23**, in Edge, desktop and phone sizes: 80 tests (`npm run test:browser`, about 5 min).
 - `src/core/database/`: persistent SQLite, offline, migrations with a prior copy.
 - `src/core/encryption/`: backup that opens with a password or a code.
 - `src/modules/backup/`: merges three devices by history, with a simulated Drive.
 
-**Final design** in `disenos/`: Mostrador, approved, light and dark, with fictional data and two brands: 23 tests (`npm run test:disenos`). The other five proposals were removed; they remain in the `disenos` branch.
+**Final design** in `disenos/`: Mostrador, approved, light and dark, with fictional data and two brands: 29 tests (`npm run test:disenos`). The other five proposals were removed; they remain in the `disenos` branch.
 
 **Closing review (2026-12-23):** no serious failures. Three findings fixed: lack of space mistaken for a damaged file, a truncated backup displacing the good one of the day, and `.gitignore`.
 
@@ -59,6 +59,10 @@ Ideas that come up along the way are written here, not built.
 - **Future migrations** that modify `patient`: set `merging = 1`, or they will create false conflicts. Every new editable field goes in `FIELDS` with its trigger.
 - **Truncated backup:** if the app closes or the network drops between uploading and verifying, the damaged file may stay in Drive and retention may prefer it over that day's good one. Current data is not affected. Check what the real Drive leaves behind.
 - **Production:** `public/_headers` needs `script-src 'self' 'wasm-unsafe-eval'`. It blocks inline scripts, so the theme script of the mockup must become a separate file loaded before the first paint.
+- **Dialogs with typed data:** Escape discards it, and Android's back button probably changes page instead of closing. Solve both when a form really saves.
+- **zod** probes `eval` once and logs a CSP violation; try `z.config({ jitless: true })` at the app entry.
+- **Base UI weight:** about 80 kB gzip in the mockup. Load screens on demand if startup is slow on a real phone.
+- **Checkbox** in `src/common/` has not been rendered yet; test it with its first use.
 - **Size:** exporting and merging load the whole database in memory; measure on a real phone.
 
 ## To verify

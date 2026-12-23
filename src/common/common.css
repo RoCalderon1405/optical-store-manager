@@ -1,0 +1,61 @@
+/* Shared look: variables for light and dark, store colours and the styles of the common components. Import once, at the root. */
+
+:root {
+  /* System fonts only: San Francisco, Roboto and Segoe. */
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", Roboto, sans-serif;
+  --display: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Display", "Segoe UI", Roboto, sans-serif;
+  /* Type scale */
+  --t1: 13px; --t2: 15px; --t3: 17px; --t4: 22px; --t5: clamp(27px, 7vw, 34px); --t6: 44px;
+  /* Spacing scale */
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px;
+  color-scheme: light;
+  --tinta: #14171d; --gris: #555c68; --linea: #dfe2e8; --fondo: #f6f7f9; --alerta: #a81f16; --bien: #11633c;
+  --superficie: #fff; --elevado: #fff; --regla: var(--tinta); --tinte: 9%;
+  /* Store colours: whoever knows the logo sets the --*-claro, --*-oscuro and --primario-solido values on :root. */
+  --primario: var(--primario-claro); --acento: var(--acento-claro); --solido: var(--primario-claro);
+  --suave: color-mix(in srgb, var(--primario) var(--tinte), var(--superficie));
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark; background: #12151a;
+  --tinta: #e6e8ec; --gris: #a3aab6; --linea: #2b313b; --fondo: #191d24; --alerta: #ff8f85; --bien: #6dd39b;
+  --superficie: #12151a; --elevado: #191d24; --regla: #4a5261; --tinte: 10%;
+  --primario: var(--primario-oscuro); --acento: var(--acento-oscuro); --solido: var(--primario-solido);
+}
+
+/* Lets iOS Safari paint the dialog backdrop over the whole page. */
+body { position: relative; }
+
+.ui-button { display: flex; align-items: center; justify-content: center; min-height: 52px; min-width: 44px; padding: var(--s1) var(--s4); border: 1.5px solid var(--primario); border-radius: 10px; background: var(--superficie); color: var(--primario); font: 700 var(--t2)/1.2 var(--sans); text-align: center; text-decoration: none; cursor: pointer; touch-action: manipulation; }
+.ui-button[data-variant="solid"] { border-color: var(--solido); background: var(--solido); color: #fff; }
+@media (hover: hover) { .ui-button:hover { filter: brightness(0.94); } }
+
+.ui-button, .ui-input, .ui-select, .ui-checkbox input { &:focus-visible { outline: 3px solid var(--foco, var(--acento)); outline-offset: 2px; } }
+
+.ui-field { display: flex; flex-direction: column; gap: var(--s1); margin-top: var(--s4); }
+.ui-field label { font-weight: 700; }
+.ui-input { box-sizing: border-box; width: 100%; min-width: 0; height: 52px; padding: 0 var(--s3); border: 1.5px solid var(--gris); border-radius: 10px; background: var(--superficie); color: inherit; font: var(--t3) var(--sans); }
+.ui-input[aria-invalid="true"] { border: 2px solid var(--alerta); }
+.ui-hint { color: var(--gris); font-size: var(--t1); }
+.ui-error { color: var(--alerta); font-size: var(--t1); font-weight: 700; }
+
+.ui-checkbox { display: flex; align-items: center; gap: var(--s3); min-height: 44px; cursor: pointer; }
+.ui-checkbox input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--solido); }
+
+.ui-select { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); width: 100%; min-width: 0; min-height: 44px; padding: 0 var(--s3); border: 1.5px solid var(--gris); border-radius: 10px; background: var(--superficie); color: var(--tinta); font: 16px var(--sans); white-space: nowrap; cursor: pointer; }
+.ui-select > :first-child { overflow: hidden; text-overflow: ellipsis; }
+.ui-select-positioner { z-index: 45; }
+.ui-select-popup { box-sizing: border-box; min-width: var(--anchor-width); max-width: var(--available-width); max-height: var(--available-height); overflow-y: auto; padding: var(--s1); border: 1px solid var(--linea); border-radius: 10px; background: var(--elevado); color: var(--tinta); font: 16px var(--sans); box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); }
+.ui-option { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); min-height: 44px; padding: 0 var(--s3); border-radius: 6px; cursor: pointer; outline: none; }
+.ui-option[data-highlighted] { background: var(--suave); box-shadow: inset 0 0 0 2px var(--primario); }
+
+.ui-backdrop { position: fixed; inset: 0; z-index: 40; background: rgb(10 12 16 / 0.55); }
+/* The viewport scrolls, so the whole dialog stays reachable when the keyboard leaves little room. */
+.ui-dialog-viewport { position: fixed; inset: 0; z-index: 41; display: flex; overflow-y: auto; overscroll-behavior: contain; padding: max(var(--s3), env(safe-area-inset-top)) max(var(--s3), env(safe-area-inset-right)) max(var(--s3), env(safe-area-inset-bottom)) max(var(--s3), env(safe-area-inset-left)); }
+.ui-dialog { box-sizing: border-box; width: 100%; max-width: 440px; height: fit-content; margin: auto; padding: var(--s5); border: 1px solid var(--linea); border-radius: 14px; background: var(--elevado); color: var(--tinta); font: var(--t2)/1.45 var(--sans); box-shadow: 0 16px 48px rgb(0 0 0 / 0.25); }
+.ui-dialog-title { margin: 0; padding-bottom: var(--s2); border-bottom: 2px solid var(--regla); font: 700 var(--t4)/1.2 var(--display); }
+
+.ui-toasts { position: fixed; z-index: 50; left: 16px; right: 16px; bottom: calc(96px + env(safe-area-inset-bottom)); display: flex; justify-content: center; pointer-events: none; }
+.ui-toast { pointer-events: auto; }
+.ui-toast p { margin: 0; padding: 12px 18px; max-width: 420px; background: #111; color: #fff; border-radius: 8px; font: 15px/1.4 var(--sans); }
+:root[data-theme="dark"] .ui-toast p { background: #e8eaee; color: #12151a; }

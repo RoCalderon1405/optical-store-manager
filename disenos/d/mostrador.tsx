@@ -1,5 +1,10 @@
 /** Mostrador: buscar es lo primero; acciones grandes que llevan a la persona en dos toques. */
+import { Form } from "@base-ui/react/form";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Button } from "../../src/common/Button";
+import { Dialog } from "../../src/common/Dialog";
+import { Field } from "../../src/common/Field";
+import { patientChange, patientNew } from "../../src/shared/validation";
 import { Accion, Enlace, FUTURAS, Logo, useMaqueta } from "../comun";
 import { buscar, citaHoy, dinero, edad, fechaCorta, HOY, INVENTARIO_BAJO, PACIENTES, porId, RESPALDO, RESUMEN, saldo, saldoOrden, saldoVencido, telHref, type Paciente } from "../datos";
 import "./mostrador.css";
@@ -26,7 +31,7 @@ const onWideChange = (notify: () => void) => {
 };
 const useWide = () => useSyncExternalStore(onWideChange, () => wideQuery.matches);
 
-type Search = { q: string; setQ: (q: string) => void; modo: Modo | undefined; setModo: (m?: Modo) => void; lista: Paciente[] };
+type Search = { q: string; setQ: (q: string) => void; modo: Modo | undefined; setModo: (m?: Modo) => void; lista: Paciente[]; registrar: () => void };
 
 function Buscador({ q, setQ, lista }: Search) {
   const { ir } = useMaqueta();
@@ -37,7 +42,7 @@ function Buscador({ q, setQ, lista }: Search) {
   );
 }
 
-function Acciones({ modo, setModo, compactas }: Search & { compactas?: boolean }) {
+function Acciones({ modo, setModo, registrar, compactas }: Search & { compactas?: boolean }) {
   return (
     <div className={"acciones" + (compactas ? " compactas" : "")}>
       <div className="teclas">
@@ -51,12 +56,12 @@ function Acciones({ modo, setModo, compactas }: Search & { compactas?: boolean }
           );
         })}
       </div>
-      <Accion className="nuevo">Nuevo paciente</Accion>
+      <Button className="nuevo" onClick={registrar}>Nuevo paciente</Button>
     </div>
   );
 }
 
-function Resultados({ q, modo, lista }: Search) {
+function Resultados({ q, modo, lista, registrar }: Search) {
   const { ruta } = useMaqueta();
   const ref = useRef<HTMLDivElement>(null);
   // Opening someone from the day's summary must also reveal them in the list.
@@ -95,10 +100,39 @@ function Resultados({ q, modo, lista }: Search) {
         <div className="vacio">
           <p><b>Nadie coincide con “{q}”{modo && ` en ${MODOS[modo].tecla.toLowerCase()}`}.</b></p>
           <p>Revisa cómo lo escribiste o regístralo.</p>
-          <Accion className="principal">Registrar paciente nuevo</Accion>
+          <Button variant="solid" onClick={registrar}>Registrar paciente nuevo</Button>
         </div>
       )}
     </div>
+  );
+}
+
+const patientForm = patientNew.extend({ nacimiento: patientChange.shape.nacimiento });
+
+/** The form of the new patient. It validates with the app's rules and saves nothing. */
+function NuevoPaciente({ cerrar }: { cerrar: () => void }) {
+  const { aviso } = useMaqueta();
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  return (
+    <Form
+      className="registro"
+      errors={errors}
+      onFormSubmit={(values) => {
+        const result = patientForm.safeParse({ ...values, nacimiento: values.nacimiento || null });
+        if (!result.success) return setErrors(Object.fromEntries(result.error.issues.map((i) => [String(i.path[0]), i.message])));
+        cerrar();
+        aviso("Datos correctos. Es una maqueta: aquí no se guarda nada.");
+      }}
+    >
+      <Field name="nombre" label="Nombre completo" autoComplete="off" autoCapitalize="words" />
+      <Field name="telefono" label="Teléfono" hint="10 dígitos" type="tel" autoComplete="off" />
+      <Field name="correo" label="Correo (opcional)" inputMode="email" autoCapitalize="none" autoComplete="off" spellCheck={false} />
+      <Field name="nacimiento" label="Fecha de nacimiento (opcional)" type="date" />
+      <div className="registro-acciones">
+        <Button onClick={cerrar}>Cancelar</Button>
+        <Button type="submit" variant="solid">Guardar paciente</Button>
+      </div>
+    </Form>
   );
 }
 
@@ -160,8 +194,8 @@ function Cliente({ wide }: { wide: boolean }) {
           {parcial && <span>{vencido}</span>}
         </p>
         <div className="barra">
-          {debe > 0 && <Accion className="principal">Registrar abono</Accion>}
-          <a href={telHref(telefono)} aria-label={`Llamar al ${telefono}`}>Llamar</a>
+          {debe > 0 && <Accion variant="solid">Registrar abono</Accion>}
+          <a className="ui-button" href={telHref(telefono)} aria-label={`Llamar al ${telefono}`}>Llamar</a>
           <Accion>Nueva orden</Accion>
         </div>
       </div>
@@ -224,8 +258,10 @@ export default function Mostrador() {
   // Search and filter live above the route switch so opening a patient never loses them.
   const [q, setQ] = useState("");
   const [modo, setModo] = useState<Modo>();
+  const [registrando, setRegistrando] = useState(false);
   const lista = buscar(q, modo ? PACIENTES.filter(MODOS[modo].filtro) : PACIENTES);
-  const search: Search = { q, setQ, modo, setModo, lista };
+  const search: Search = { q, setQ, modo, setModo, lista, registrar: () => setRegistrando(true) };
+  const cerrar = () => setRegistrando(false);
   const ficha = ruta.p === "ficha";
   // On phone, the list makes the actions shrink so that more people fit on screen.
   const listando = ruta.p === "pacientes" || !!q || !!modo;
@@ -274,6 +310,9 @@ export default function Mostrador() {
           {futuras}
         </main>
       </div>
+      <Dialog open={registrando} onClose={cerrar} title="Nuevo paciente">
+        <NuevoPaciente cerrar={cerrar} />
+      </Dialog>
     </div>
   );
 }
