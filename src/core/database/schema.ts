@@ -5,6 +5,11 @@ export const patient = sqliteTable("patient", {
   id: text().primaryKey(),
   name: text().notNull(),
   phone: text().notNull(),
+  // '' means absent.
+  email: text().notNull().default(""),
+  birthDate: text("birth_date").notNull().default(""),
+  guardianName: text("guardian_name").notNull().default(""),
+  guardianPhone: text("guardian_phone").notNull().default(""),
 });
 
 export const payment = sqliteTable("payment", {

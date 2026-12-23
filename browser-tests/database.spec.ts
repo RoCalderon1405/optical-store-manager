@@ -135,12 +135,12 @@ test("migrating keeps the data and saves a recoverable copy", async ({ launch })
   await seed(page);
   await closeDb(page);
 
-  expect(await openDb(page, ["ALTER TABLE patient ADD COLUMN email TEXT"])).toBe("opened");
+  expect(await openDb(page, ["ALTER TABLE patient ADD COLUMN nickname TEXT"])).toBe("opened");
   const migrated = await readState(page);
   const originals = await page.evaluate(() => window.testApi.MIGRATIONS.length);
   const latest = String(originals + 1);
   expect(migrated).toMatchObject({ version: latest, patients: ["Persona Ficticia"], payments: ["15050|2026-12-23"] });
-  expect(migrated.columns).toContain("email");
+  expect(migrated.columns).toContain("nickname");
 
   // The copy is the version 1 database and can be loaded again.
   const copies = await page.evaluate(async () => {
@@ -162,7 +162,7 @@ test("a failing migration leaves everything the same", async ({ launch }) => {
   const bytes = await fingerprint(page);
   await closeDb(page);
 
-  const broken = ["ALTER TABLE patient ADD COLUMN email TEXT", "UPDATE patient SET name = 'Cambiada'; INSERT INTO no_existe VALUES (1)"];
+  const broken = ["ALTER TABLE patient ADD COLUMN nickname TEXT", "UPDATE patient SET name = 'Cambiada'; INSERT INTO no_existe VALUES (1)"];
   expect(await openDb(page, broken)).toBe("migration");
   expect(await openDb(page, broken)).toBe("migration"); // repeating does no harm either
   expect(await openDb(page)).toBe("opened");
@@ -172,7 +172,7 @@ test("a failing migration leaves everything the same", async ({ launch }) => {
 
 test("a database from a newer version is rejected without touching it", async ({ launch }) => {
   const page = await withDatabase(await launch());
-  const newer = ["ALTER TABLE patient ADD COLUMN email TEXT"];
+  const newer = ["ALTER TABLE patient ADD COLUMN nickname TEXT"];
   await openDb(page, newer);
   await seed(page);
   const bytes = await fingerprint(page);

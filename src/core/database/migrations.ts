@@ -1,6 +1,18 @@
 /** Identifies the file as a database of this manager ("GEST"). */
 export const APPLICATION_ID = 0x47455354;
 
+// Shared by the versions that add triggers: changing what they produce would edit a published migration.
+const local = "(SELECT merging FROM local) = 0";
+const advance = `INSERT INTO version SELECT device, 1 FROM local WHERE true
+       ON CONFLICT (device) DO UPDATE SET number = number + 1;`;
+// Upsert and not OR REPLACE: the OR of the statement that fires the trigger would override it.
+const mark = (key: string) => `INSERT INTO mark SELECT ${key}, v.device, v.number FROM version v JOIN local l ON l.device = v.device WHERE true
+       ON CONFLICT (key) DO UPDATE SET device = excluded.device, number = excluded.number;`;
+const trigger = (name: string, when: string, body: string, condition = "") =>
+  `CREATE TRIGGER ${name} AFTER ${when} WHEN ${local}${condition} BEGIN ${body} END;`;
+const field = (f: string) => mark(`'patient/' || NEW.id || '/${f}'`);
+const setting = advance + mark("'setting/' || NEW.key");
+
 /**
  * The position is the version: MIGRATIONS[0] takes the database to 1.
  * A published migration is not edited; another one is added at the end.
@@ -31,6 +43,7 @@ export const MIGRATIONS: readonly string[] = [
      store TEXT NOT NULL,
      code_envelope TEXT NOT NULL
    ) STRICT;`,
+  patientDetails(),
 ];
 
 /**
@@ -39,17 +52,6 @@ export const MIGRATIONS: readonly string[] = [
  * What came from version 1 carries no mark and counts as ('', 0): the same on every device.
  */
 function history() {
-  const local = "(SELECT merging FROM local) = 0";
-  const advance = `INSERT INTO version SELECT device, 1 FROM local WHERE true
-       ON CONFLICT (device) DO UPDATE SET number = number + 1;`;
-  // Upsert and not OR REPLACE: the OR of the statement that fires the trigger would override it.
-  const mark = (key: string) => `INSERT INTO mark SELECT ${key}, v.device, v.number FROM version v JOIN local l ON l.device = v.device WHERE true
-       ON CONFLICT (key) DO UPDATE SET device = excluded.device, number = excluded.number;`;
-  const trigger = (name: string, when: string, body: string, condition = "") =>
-    `CREATE TRIGGER ${name} AFTER ${when} WHEN ${local}${condition} BEGIN ${body} END;`;
-  const field = (f: string) => mark(`'patient/' || NEW.id || '/${f}'`);
-  const setting = advance + mark("'setting/' || NEW.key");
-
   return `
    CREATE TABLE local (
      id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -74,4 +76,22 @@ function history() {
    -- Deleting patients does not exist yet: they would reappear when merging. With payments the reference already prevents it.
    CREATE TRIGGER patient_no_delete BEFORE DELETE ON patient WHEN NOT EXISTS (SELECT 1 FROM payment WHERE patient_id = OLD.id)
      BEGIN SELECT RAISE(ABORT, 'Los pacientes no se borran'); END;`;
+}
+
+/**
+ * Version 4: the rest of the patient. '' means absent. No write and no mark for the patients that
+ * already exist: it counts as ('', 0) on every device, so migrating two of them invents no conflict.
+ */
+function patientDetails() {
+  const added = ["email", "birth_date", "guardian_name", "guardian_phone"];
+  const shape = "[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]";
+  return `
+   ALTER TABLE patient ADD COLUMN email TEXT NOT NULL DEFAULT '';
+   ALTER TABLE patient ADD COLUMN birth_date TEXT NOT NULL DEFAULT '' CHECK (birth_date = '' OR birth_date GLOB '${shape}');
+   ALTER TABLE patient ADD COLUMN guardian_name TEXT NOT NULL DEFAULT '';
+   ALTER TABLE patient ADD COLUMN guardian_phone TEXT NOT NULL DEFAULT '';
+   -- A new patient marks every field and is still one write.
+   DROP TRIGGER patient_new;
+   ${trigger("patient_new", "INSERT ON patient", advance + ["name", "phone", ...added].map(field).join(""))}
+   ${added.map((f) => trigger(`patient_${f}`, `UPDATE OF ${f} ON patient`, advance + field(f), ` AND NEW.${f} IS NOT OLD.${f}`)).join("\n   ")}`;
 }

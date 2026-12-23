@@ -9,6 +9,8 @@ Which file corresponds to each thing. Updated when each stage closes.
 | Access: create, unlock, recover (`AccessGate` holds the open keys) | `src/modules/access/` | `test/access.test.ts`, `browser-tests/access.spec.ts`, `e2e/access.spec.ts` |
 | Header, home and moving between screens (unsaved changes warning) | `src/app/Shell.tsx` | `e2e/store.spec.ts` |
 | Store name, logo and colors; Configuración | `src/modules/store/` | `test/store.test.ts`, `browser-tests/sync.spec.ts`, `e2e/store.spec.ts` |
+| Patients: validation, age, search, creating and editing (no screens yet) | `src/modules/patients/` | `test/patients.test.ts`, `browser-tests/patients.spec.ts`, `browser-tests/sync.spec.ts` |
+| Shared field rules (name, phone, email, birth date, age) | `src/shared/validation.ts` | `test/patients.test.ts` |
 | zod without `eval`; must be imported first | `src/app/zod.ts` | `e2e/` (CSP check) |
 | Theme before the first paint (`window.theme`) | `public/theme.js`, `src/common/theme.ts` | same |
 | Production headers and static hosting | `public/_headers`, `wrangler.jsonc` | same |

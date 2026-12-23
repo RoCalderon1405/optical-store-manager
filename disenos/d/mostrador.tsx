@@ -1,10 +1,11 @@
 /** Mostrador: buscar es lo primero; acciones grandes que llevan a la persona en dos toques. */
 import { Form } from "@base-ui/react/form";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { z } from "zod";
 import { Button } from "../../src/common/Button";
 import { Dialog } from "../../src/common/Dialog";
 import { Field } from "../../src/common/Field";
-import { patientChange, patientNew } from "../../src/shared/validation";
+import { birthDate, fullName, optionalEmail, phone } from "../../src/shared/validation";
 import { Accion, Enlace, FUTURAS, Logo, useMaqueta } from "../comun";
 import { buscar, citaHoy, dinero, edad, fechaCorta, HOY, INVENTARIO_BAJO, PACIENTES, porId, RESPALDO, RESUMEN, saldo, saldoOrden, saldoVencido, telHref, type Paciente } from "../datos";
 import "./mostrador.css";
@@ -107,7 +108,7 @@ function Resultados({ q, modo, lista, registrar }: Search) {
   );
 }
 
-const patientForm = patientNew.extend({ nacimiento: patientChange.shape.nacimiento });
+const patientForm = z.object({ nombre: fullName, telefono: phone, correo: optionalEmail, nacimiento: birthDate.nullable() });
 
 /** The form of the new patient. It validates with the app's rules and saves nothing. */
 function NuevoPaciente({ cerrar }: { cerrar: () => void }) {

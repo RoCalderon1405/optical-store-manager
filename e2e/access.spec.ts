@@ -61,7 +61,7 @@ test("first run, reload, unlock, block and forgotten password", async ({ page })
   await expect(field(page, "Últimos 4 caracteres del código")).toHaveAttribute("aria-invalid", "true");
   await field(page, "Últimos 4 caracteres del código").fill(code.slice(-4).toLowerCase());
   await press(page, "Guardar y entrar");
-    await expect(heading(page, "Configura tu óptica")).toBeFocused();
+  await expect(heading(page, "Configura tu óptica")).toBeFocused();
   await shot(page, "4-open");
 
   await page.reload();

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { BACKGROUND, contrast, DARK_BACKGROUND, isReadable, makeReadable, makeReadableOnDark, paletteFromPixels, READY_PALETTES } from "../src/shared/palette";
-import { age, patientNew } from "../src/shared/validation";
 import { storeColors } from "../src/common/storeColors";
 
 const paint = (...blocks: [number, number, number, number, number][]) =>
@@ -52,17 +51,5 @@ describe("store color variables", () => {
     expect(contrast(vars["--primario-oscuro"], DARK_BACKGROUND)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(vars["--acento-oscuro"], DARK_BACKGROUND)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(vars["--primario-solido"], "#FFFFFF")).toBeGreaterThanOrEqual(4.5);
-  });
-});
-
-describe("validation", () => {
-  it("cleans Mexican phone numbers", () => {
-    for (const t of ["449 123 4567", "+52 449-123-4567", "+52 1 449 123 4567"])
-      expect(patientNew.parse({ nombre: "Ana Ruiz", telefono: t }).telefono).toBe("4491234567");
-    expect(patientNew.safeParse({ nombre: "Ana Ruiz", telefono: "123" }).success).toBe(false);
-  });
-  it("computes the age around the birthday", () => {
-    expect(age("2008-12-23", "2026-12-22")).toBe(17);
-    expect(age("2008-12-22", "2026-12-22")).toBe(18);
   });
 });

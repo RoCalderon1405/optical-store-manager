@@ -1,0 +1,30 @@
+/** Listing, registering and editing patients. They are not deleted. */
+import type { Database } from "../../core/database/connection";
+import { type Patient, type PatientDraft, patientSchema } from "./domain";
+import { insertPatient, readPatient, readPatients, writePatient } from "./repository";
+
+export const listPatients = (database: Database): Promise<Patient[]> => readPatients(database);
+
+export async function createPatient(database: Database, data: unknown, today: string): Promise<Patient> {
+  const patient = { id: crypto.randomUUID(), ...patientSchema(today).parse(data) };
+  await insertPatient(database, patient);
+  return patient;
+}
+
+/**
+ * `changes` is only what the person edited (`changesOf`). The stored row is read inside the transaction,
+ * the result is validated as a whole and only the columns that differ are written: what arrived from
+ * another device in the other fields stays.
+ */
+export function updatePatient(database: Database, id: string, changes: Partial<PatientDraft>, today: string): Promise<Patient> {
+  return database.db.transaction(async (tx) => {
+    const stored = await readPatient(tx, id);
+    if (!stored) throw new Error("No se encontró a ese paciente; no se cambió nada.");
+    const asked = Object.fromEntries(Object.entries(changes).filter(([, v]) => v !== undefined));
+    const result = patientSchema(today).parse({ ...stored, ...asked });
+    const keys = (Object.keys(result) as (keyof PatientDraft)[]).filter((k) => k in asked && result[k] !== stored[k]);
+    const written: Partial<PatientDraft> = Object.fromEntries(keys.map((k) => [k, result[k]]));
+    if (keys.length) await writePatient(tx, id, written);
+    return { ...stored, ...written };
+  });
+}

@@ -4,7 +4,7 @@ import type { Database, Transaction } from "../../core/database/connection";
 import { type Choices, type Conflict, merge, sameState, type State } from "./domain";
 
 /** Editable patient fields; each one also needs its trigger in a migration. */
-export const FIELDS = ["name", "phone"] as const;
+export const FIELDS = ["name", "phone", "email", "birth_date", "guardian_name", "guardian_phone"] as const;
 export const PASSWORD_KEY = "setting/password";
 
 /** The same queries work for the local database and for a file from another device. */
@@ -77,9 +77,9 @@ export function apply(database: Database, remotes: State[], choices: Choices): P
     });
     const patients = new Set(changedFields.filter(([k]) => k.startsWith("patient/")).map(([k]) => k.split("/")[1]!));
     for (const id of patients) {
-      const [name, phone] = FIELDS.map((c) => after.fields[`patient/${id}/${c}`]!.value);
-      await tx.run(sql`INSERT INTO patient (id, name, phone) VALUES (${id}, ${name}, ${phone})
-        ON CONFLICT (id) DO UPDATE SET name = excluded.name, phone = excluded.phone`);
+      const values = [id, ...FIELDS.map((c) => after.fields[`patient/${id}/${c}`]!.value)];
+      await tx.run(sql`INSERT INTO patient (${sql.raw(["id", ...FIELDS].join(", "))}) VALUES (${sql.join(values.map((v) => sql`${v}`), sql`, `)})
+        ON CONFLICT (id) DO UPDATE SET ${sql.raw(FIELDS.map((c) => `${c} = excluded.${c}`).join(", "))}`);
     }
     for (const [key, c] of changedFields) {
       if (key.startsWith("setting/"))

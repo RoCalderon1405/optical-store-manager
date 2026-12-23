@@ -12,7 +12,8 @@ Read at the start of every session and updated at the end.
    - Done: access, `src/modules/access/`: first run with recovery code, unlock, lock and forgotten password (branch `access`).
    - Done: approved look for the access screens (blurred display wall, form inside a lens; see `DECISIONS.md`), light and dark, on branch `access`. Blur cost on a modest phone not verified.
    - Done: store brand, app header and Configuración with the theme selector, `src/modules/store/` (branch `brand`).
-   - Next: patients on top of `src/core/database/`, following `PLAN.md`.
+   - Done: patient data layer, `src/modules/patients/`: migration 4 with email, birth date and guardian, validation, search and merging (branch `patients`).
+   - Next: patient screens on top of it, following `PLAN.md`.
    - Mockup for reference: `npm run disenos`, then http://localhost:5196/
 2. **Pull requests:** the owner made `optical-store-manager` public on 2026-12-23 (recommended: private again). The GitHub connector now reads it but gets 403 when opening pull requests, and the owner does not want GitHub CLI installed. Once there is a way to open them: `ci`, `prueba-tecnica`, `disenos`, `focus`, `english`, `final-design`, `common-components`, `access` and `brand`, in that order, each based on the previous one; merge only with green CI.
 3. Manual CI job with WebKit on macOS. If it does not support the storage, record it as "not verified".
@@ -65,6 +66,7 @@ Its code was removed from the branch `access`. To adapt from the tag when each s
 - **Brand after a merge:** it is read on opening and after saving; the sync screens must reload it.
 - **Checkbox** in `src/common/` has not been rendered yet; test it with its first use.
 - **Size:** exporting and merging load the whole database in memory; measure on a real phone.
+- **Patient screens:** merging is field by field, so two devices can leave a minor without guardian (one changes the birth date, the other clears the name); the next edit of that patient asks for it. A conflict can offer an empty value. Edit with the patient the form was opened with (`changesOf`).
 
 ## To verify
 - iPhone, Safari and a real Android. Nothing from the technical proof has run there.

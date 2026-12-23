@@ -40,7 +40,8 @@ test("migrating from version 2 keeps the data and the password, with no access y
   await closeDb(page);
 
   expect(await openDb(page)).toBe("opened");
-  expect(await readState(page)).toEqual({ ...before, version: "3" });
+  const added = ["email", "birth_date", "guardian_name", "guardian_phone"];
+  expect(await readState(page)).toEqual({ ...before, version: "4", columns: [...before.columns, ...added] });
   expect(await saved(page)).toEqual({ access: 0, settings: 1 });
 });
 

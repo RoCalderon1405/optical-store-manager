@@ -116,7 +116,8 @@ const openKeys = (p: Page, file: number[], code: string) =>
 const addPatient = (p: Page, id: string = crypto.randomUUID(), name = NAME, phone = PHONE) =>
   p.evaluate(
     async (v) => {
-      await window.database.db.insert(window.testApi.patient).values(v);
+      // Raw SQL: it also writes into older versions, which lack columns that the Drizzle mirror names.
+      await window.database.db.run(window.testApi.sql`INSERT INTO patient (id, name, phone) VALUES (${v.id}, ${v.name}, ${v.phone})`);
       return v.id;
     },
     { id, name, phone },
@@ -163,7 +164,7 @@ const snapshot = (p: Page) =>
     const { sql } = window.testApi;
     const rows = async (c: string) => (await window.database.db.values(sql.raw(c))) as unknown as (string | number)[][];
     return {
-      patients: await rows("SELECT id, name, phone FROM patient ORDER BY id"),
+      patients: await rows("SELECT * FROM patient ORDER BY id"),
       payments: await rows("SELECT id, patient_id, cents, date FROM payment ORDER BY id"),
       vector: await rows("SELECT device, number FROM version ORDER BY device"),
     };
@@ -172,7 +173,7 @@ const total = (f: Awaited<ReturnType<typeof snapshot>>) => f.payments.reduce((t,
 const identity = (p: Page) => p.evaluate(async () => ((await window.database.db.values(window.testApi.sql`SELECT device FROM local`)) as unknown as string[][])[0]![0]!);
 const copies = (p: Page) => p.evaluate(() => window.database.copies());
 const undo = (p: Page, copy: string) => p.evaluate(async (n) => window.database.replace(await window.database.exportCopy(n)), copy);
-const patientFields = async (p: Page, id: string) => (await snapshot(p)).patients.find((f) => f[0] === id)!.slice(1);
+const patientFields = async (p: Page, id: string) => (await snapshot(p)).patients.find((f) => f[0] === id)!.slice(1, 3);
 const exportFrom = (p: Page) => p.evaluate(async () => Array.from(await window.testApi.backup.exportFile(window.database, window.keys)));
 const importInto = (p: Page, file: number[], choices: Choices = {}) =>
   p.evaluate(
@@ -418,7 +419,7 @@ test("unable to write the incoming file, everything stops, without taking it as 
   const replaceDb = () => b.evaluate((bytes) => window.database.replace(new Uint8Array(bytes)).then(() => "replaced", (e: { code: string }) => e.code), fromA);
 
   // It fails when importing the incoming one; and, with a new version of the app, when migrating it.
-  for (const [broken, migrations] of [["", []], ["/incoming.sqlite3", ["ALTER TABLE patient ADD COLUMN email TEXT"]]] as const) {
+  for (const [broken, migrations] of [["", []], ["/incoming.sqlite3", ["ALTER TABLE patient ADD COLUMN nickname TEXT"]]] as const) {
     await closeDb(b);
     expect(await openDb(b, [...migrations])).toBe("opened");
     const before = await snapshot(b);
@@ -775,21 +776,31 @@ test("every patient write gets marked", async ({ launch }) => {
     const number = async () => Number(((await db.values(sql`SELECT coalesce(max(number), 0) FROM version`)) as unknown as number[][])[0]![0]);
     const marks = async () => (await db.values(sql`SELECT key, number FROM mark ORDER BY key`)) as unknown as [string, number][];
     const columns = ((await db.values(sql`SELECT name FROM pragma_table_info('patient') WHERE name <> 'id'`)) as unknown as string[][]).map((f) => f[0]);
-    await db.run(sql`INSERT INTO patient VALUES ('p', 'Uno Ficticio', '1')`);
+    await db.run(sql`INSERT INTO patient (id, name, phone) VALUES ('p', 'Uno Ficticio', '1')`);
     const created = await marks();
     // The statement's OR IGNORE must not prevent the mark from being updated.
     await db.run(sql`UPDATE OR IGNORE patient SET phone = '2'`);
-    await db.run(sql`INSERT INTO patient VALUES ('p', 'Dos Ficticio', '2') ON CONFLICT (id) DO UPDATE SET name = excluded.name`);
+    await db.run(sql`INSERT INTO patient (id, name, phone) VALUES ('p', 'Dos Ficticio', '2') ON CONFLICT (id) DO UPDATE SET name = excluded.name`);
     const changed = await marks();
+    // Every other field has its own trigger too.
+    await db.run(sql`UPDATE patient SET email = 'a@ejemplo.com'`);
+    await db.run(sql`UPDATE patient SET birth_date = '2000-01-01'`);
+    await db.run(sql`UPDATE patient SET guardian_name = 'Tutora Ficticia'`);
+    await db.run(sql`UPDATE patient SET guardian_phone = '3'`);
+    const details = await marks();
     const before = await number();
     await db.run(sql`UPDATE patient SET name = name`);
     const forbidden: string[] = [];
     for (const q of [sql`UPDATE patient SET id = 'q'`, sql`DELETE FROM patient`]) forbidden.push(await db.run(q).then(() => "allowed", () => "rejected"));
-    return { columns, fields: [...FIELDS], created, changed, unchanged: (await number()) - before, forbidden };
+    return { columns, fields: [...FIELDS], created, changed, details, unchanged: (await number()) - before, forbidden };
   });
   expect(r.columns).toEqual(r.fields);
-  expect(r.created).toEqual([["patient/p/name", 1], ["patient/p/phone", 1]]);
-  expect(r.changed).toEqual([["patient/p/name", 3], ["patient/p/phone", 2]]);
+  const marked = (numbers: number[]) =>
+    ["birth_date", "email", "guardian_name", "guardian_phone", "name", "phone"].map((f, i) => [`patient/p/${f}`, numbers[i]]);
+  // A new patient is one write that marks every field.
+  expect(r.created).toEqual(marked([1, 1, 1, 1, 1, 1]));
+  expect(r.changed).toEqual(marked([1, 1, 1, 1, 3, 2]));
+  expect(r.details).toEqual(marked([5, 4, 6, 7, 3, 2]));
   expect(r.unchanged).toBe(0);
   expect(r.forbidden).toEqual(["rejected", "rejected"]);
 });
@@ -963,4 +974,121 @@ test("the brand reaches the other device, and two changes to it are one conflict
   await sync(b, choose(conflicts, theirs));
   await syncAll([a, b]);
   for (const p of [a, b]) expect(await loadStore(p)).toEqual({ name: "Óptica Ficticia", brand: brandOf("#1E4D3B", "light") });
+});
+
+/** The business data as a version 3 device leaves it: no new columns. */
+const writeV3 = (p: Page, statements: string[]) =>
+  p.evaluate(async (statements) => {
+    for (const q of statements) await window.database.db.run(window.testApi.sql.raw(q));
+  }, statements);
+const openV3 = (p: Page) =>
+  p.evaluate(async () => {
+    window.database = await window.testApi.openDatabase(window.testApi.MIGRATIONS.slice(0, 3));
+  });
+const bytesOf = (p: Page) => p.evaluate(async () => Array.from(await window.database.exportBytes()));
+const history = (p: Page) =>
+  p.evaluate(async () => {
+    const rows = async (c: string) => (await window.database.db.values(window.testApi.sql.raw(c))) as unknown as (string | number)[][];
+    return {
+      vector: await rows("SELECT device, number FROM version ORDER BY device"),
+      marks: await rows("SELECT key, device, number FROM mark ORDER BY key"),
+      patients: await rows("SELECT id, name, phone FROM patient ORDER BY id"),
+      payments: await rows("SELECT id, patient_id, cents, date FROM payment ORDER BY id"),
+    };
+  });
+const details = async (p: Page, id: string) => (await snapshot(p)).patients.find((f) => f[0] === id)!.slice(1);
+const change = (p: Page, id: string, changes: Record<string, string>) =>
+  p.evaluate(({ id, changes }) => window.testApi.patients.updatePatient(window.database, id, changes, "2026-12-23"), { id, changes });
+
+/** Two version 3 devices with the same patient and payment, and keys of the same store. */
+async function pairV3(launch: Launch) {
+  const pages: Page[] = [];
+  for (const name of ["phone", "computer"]) {
+    const p = await withDatabase(await launch(name));
+    await openV3(p);
+    pages.push(p);
+  }
+  const [a, b] = pages as [Page, Page];
+  await writeV3(a, [
+    "INSERT INTO patient VALUES ('uno', 'Uno Ficticio', '4495550101')",
+    "INSERT INTO patient VALUES ('dos', 'Dos Ficticio', '4495550102')",
+    "INSERT INTO payment VALUES ('abono', 'uno', 500, '2026-12-23')",
+  ]);
+  await b.evaluate((bytes) => window.database.replace(new Uint8Array(bytes)), await bytesOf(a));
+  const { code, file } = await a.evaluate(async (store) => {
+    const r = await window.testApi.encryption.createKeys("contraseña ficticia", store);
+    window.keys = r.keys;
+    return { code: r.recoveryCode, file: Array.from(await window.testApi.encryption.encrypt(r.keys, await window.database.exportBytes())) };
+  }, STORE);
+  await openKeys(b, file, code);
+  return [a, b] as const;
+}
+const upgrade = async (p: Page) => {
+  await closeDb(p);
+  expect(await openDb(p)).toBe("opened");
+};
+
+test("updating from version 3 keeps everything, writes nothing and two devices do not get conflicts", async ({ launch }) => {
+  const [a, b] = await pairV3(launch);
+  await writeV3(a, ["UPDATE patient SET name = 'Uno Corregido Ficticio' WHERE id = 'uno'"]);
+  await writeV3(b, ["UPDATE patient SET phone = '4495550199' WHERE id = 'uno'"]);
+  for (const p of [a, b]) {
+    const before = await history(p);
+    await upgrade(p);
+    expect(await history(p)).toEqual(before);
+    expect((await details(p, "dos")).slice(2)).toEqual(["", "", "", ""]);
+  }
+  expect(await importInto(a, await exportFrom(b))).toEqual({ changed: true, conflicts: [] });
+  expect(await importInto(b, await exportFrom(a))).toEqual({ changed: true, conflicts: [] });
+  expect(await snapshot(a)).toEqual(await snapshot(b));
+  expect(await patientFields(a, "uno")).toEqual(["Uno Corregido Ficticio", "4495550199"]);
+  expect(total(await snapshot(a))).toBe(500);
+});
+
+test("a version 3 backup merges without erasing the new fields that this device already has", async ({ launch }) => {
+  const [a, b] = await pairV3(launch);
+  await upgrade(a);
+  await change(a, "uno", { email: "uno@ejemplo.com", birthDate: "2015-05-01", guardianName: "Tutora Ficticia", guardianPhone: "4495550103" });
+  // b stays at version 3: it corrects a phone and registers someone.
+  await writeV3(b, [
+    "UPDATE patient SET phone = '4495550199' WHERE id = 'uno'",
+    "INSERT INTO patient VALUES ('tres', 'Tres Ficticio', '4495550104')",
+  ]);
+  const old = await b.evaluate(async () => Array.from(await window.testApi.encryption.encrypt(window.keys, await window.database.exportBytes())));
+
+  const expected = ["Uno Ficticio", "4495550199", "uno@ejemplo.com", "2015-05-01", "Tutora Ficticia", "4495550103"];
+  expect(await importInto(a, old)).toEqual({ changed: true, conflicts: [] });
+  expect(await details(a, "uno")).toEqual(expected);
+  expect(await details(a, "tres")).toEqual(["Tres Ficticio", "4495550104", "", "", "", ""]);
+  const after = await snapshot(a);
+  expect(await importInto(a, old)).toEqual({ changed: false, conflicts: [] });
+  expect(await snapshot(a)).toEqual(after);
+
+  // When b updates, it receives them.
+  await upgrade(b);
+  expect(await importInto(b, await exportFrom(a))).toEqual({ changed: true, conflicts: [] });
+  expect(await snapshot(b)).toEqual(await snapshot(a));
+});
+
+test("new fields from two devices both survive, and the same one asks once", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const [a, b] = (await team(launch, drive, ["phone", "computer"])).pages as [Page, Page];
+  const id = await addPatient(a);
+  await syncAll([a, b]);
+
+  await change(a, id, { email: "uno@ejemplo.com" });
+  await change(b, id, { birthDate: "2015-05-01", guardianName: "Tutora Ficticia" });
+  await syncAll([a, b]);
+  for (const p of [a, b]) expect(await details(p, id)).toEqual([NAME, PHONE, "uno@ejemplo.com", "2015-05-01", "Tutora Ficticia", ""]);
+
+  await change(a, id, { email: "a@ejemplo.com" });
+  await change(b, id, { email: "b@ejemplo.com" });
+  await sync(a);
+  const r = await sync(b);
+  expect(r.conflicts.map((c) => [c.key, c.options.map((o) => o.value)])).toEqual([[`patient/${id}/email`, ["a@ejemplo.com", "b@ejemplo.com"]]]);
+  await sync(b, choose(r.conflicts, "a@ejemplo.com"));
+  await syncAll([a, b]);
+  expect(await snapshot(a)).toEqual(await snapshot(b));
+  expect((await details(a, id))[2]).toBe("a@ejemplo.com");
+  drive.checkPrivacy();
 });
