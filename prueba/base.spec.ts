@@ -1,38 +1,10 @@
 /** La base local contra la página real en Edge, con perfil en disco. Solo datos ficticios. */
-import { mkdtempSync, rmSync } from "node:fs";
 import type { Server } from "node:http";
-import { tmpdir } from "node:os";
 import path from "node:path";
-import { type BrowserContext, chromium, expect, type Page, test as pruebaBase } from "@playwright/test";
+import { type BrowserContext, expect, type Page } from "@playwright/test";
 import { preview } from "vite";
-import type { Base } from "../src/nucleo/base/conexion";
+import { abrir, cerrar, conBase, estado, huella, sembrar, test, visitar } from "./ayuda";
 
-declare global {
-  interface Window {
-    base: Base;
-  }
-}
-
-/** Abre un navegador completo sobre el mismo perfil; cerrarlo equivale a cerrar la app. */
-const test = pruebaBase.extend<{ navegador: () => Promise<BrowserContext> }>({
-  navegador: async ({ viewport, userAgent, isMobile, hasTouch, deviceScaleFactor, locale, timezoneId, baseURL }, use) => {
-    const perfil = mkdtempSync(path.join(tmpdir(), "gestor-prueba-"));
-    const abiertos: BrowserContext[] = [];
-    await use(async () => {
-      const c = await chromium.launchPersistentContext(perfil, { channel: "msedge", viewport, userAgent, isMobile, hasTouch, deviceScaleFactor, locale, timezoneId, baseURL });
-      abiertos.push(c);
-      return c;
-    });
-    for (const c of abiertos) await c.close();
-    rmSync(perfil, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
-  },
-});
-
-async function visitar(contexto: BrowserContext, url = "/") {
-  const pagina = await contexto.newPage();
-  await pagina.goto(url);
-  return pagina;
-}
 const lista = (p: Page) => p.locator("#lista");
 
 async function agregarPaciente(p: Page, nombre: string) {
@@ -46,47 +18,6 @@ async function agregarPago(p: Page, nombre: string, importe: string) {
   await p.getByLabel("Importe en pesos").fill(importe);
   await p.getByRole("button", { name: "Agregar pago" }).click();
 }
-
-/** Página con la base abierta por la prueba, con las migraciones originales más las extra. */
-async function conBase(contexto: BrowserContext) {
-  const pagina = await visitar(contexto, "/?sin-abrir");
-  await pagina.waitForFunction(() => !!window.prueba);
-  return pagina;
-}
-/** Devuelve el código de error, o "abierta". */
-const abrir = (p: Page, extra: string[] = []) =>
-  p.evaluate(async (extra) => {
-    try {
-      window.base = await window.prueba.abrirBase([...window.prueba.MIGRACIONES, ...extra]);
-      return "abierta";
-    } catch (e) {
-      return (e as { codigo: string }).codigo;
-    }
-  }, extra);
-const cerrar = (p: Page) => p.evaluate(() => window.base.cerrar());
-const sembrar = (p: Page, nombre = "Persona Ficticia") =>
-  p.evaluate(async (nombre) => {
-    const { paciente, pago } = window.prueba;
-    const id = crypto.randomUUID();
-    await window.base.db.insert(paciente).values({ id, nombre, telefono: "449" });
-    await window.base.db.insert(pago).values({ id: crypto.randomUUID(), pacienteId: id, centavos: 15050, fecha: "2026-12-23" });
-  }, nombre);
-const estado = (p: Page) =>
-  p.evaluate(async () => {
-    const { sql } = window.prueba;
-    const valores = async (consulta: string) => (await window.base.db.values(sql.raw(consulta))).map((f) => (f as unknown[]).join("|"));
-    return {
-      version: (await valores("PRAGMA user_version"))[0],
-      columnas: await valores("SELECT name FROM pragma_table_info('paciente')"),
-      pacientes: await valores("SELECT nombre FROM paciente ORDER BY nombre"),
-      pagos: await valores("SELECT centavos, fecha FROM pago"),
-    };
-  });
-const huella = (p: Page) =>
-  p.evaluate(async () => {
-    const resumen = await crypto.subtle.digest("SHA-256", new Uint8Array(await window.base.exportar()));
-    return Array.from(new Uint8Array(resumen), (b) => b.toString(16).padStart(2, "0")).join("");
-  });
 
 test("los datos siguen al cerrar el navegador por completo", async ({ navegador }, info) => {
   let contexto = await navegador();

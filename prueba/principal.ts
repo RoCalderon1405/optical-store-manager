@@ -2,9 +2,10 @@ import { eq, sql } from "drizzle-orm";
 import { abrirBase, type Base, ErrorBase } from "../src/nucleo/base/conexion";
 import { paciente, pago } from "../src/nucleo/base/esquema";
 import { MIGRACIONES } from "../src/nucleo/base/migraciones";
+import * as cifrado from "../src/nucleo/cifrado/cifrado";
 
 // Acceso para las pruebas de Playwright; esta página no se publica.
-const api = { abrirBase, MIGRACIONES, ErrorBase, paciente, pago, eq, sql };
+const api = { cifrado, abrirBase, MIGRACIONES, ErrorBase, paciente, pago, eq, sql };
 declare global {
   interface Window {
     prueba: typeof api;

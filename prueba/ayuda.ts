@@ -1,0 +1,76 @@
+/** Ayudantes de las pruebas en Edge con perfil en disco. Solo datos ficticios. */
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { type BrowserContext, chromium, type Page, test as pruebaBase } from "@playwright/test";
+import type { Base } from "../src/nucleo/base/conexion";
+
+declare global {
+  interface Window {
+    base: Base;
+  }
+}
+
+/**
+ * Abre un navegador completo sobre un perfil en disco; cerrarlo equivale a cerrar la app.
+ * Cada nombre de dispositivo tiene su propio perfil.
+ */
+export const test = pruebaBase.extend<{ navegador: (dispositivo?: string) => Promise<BrowserContext> }>({
+  navegador: async ({ viewport, userAgent, isMobile, hasTouch, deviceScaleFactor, locale, timezoneId, baseURL }, use) => {
+    const perfiles = mkdtempSync(path.join(tmpdir(), "gestor-prueba-"));
+    const abiertos: BrowserContext[] = [];
+    await use(async (dispositivo = "uno") => {
+      const c = await chromium.launchPersistentContext(path.join(perfiles, dispositivo), { channel: "msedge", viewport, userAgent, isMobile, hasTouch, deviceScaleFactor, locale, timezoneId, baseURL });
+      abiertos.push(c);
+      return c;
+    });
+    for (const c of abiertos) await c.close();
+    rmSync(perfiles, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  },
+});
+
+export async function visitar(contexto: BrowserContext, url = "/") {
+  const pagina = await contexto.newPage();
+  await pagina.goto(url);
+  return pagina;
+}
+/** Página con la base abierta por la prueba, con las migraciones originales más las extra. */
+export async function conBase(contexto: BrowserContext) {
+  const pagina = await visitar(contexto, "/?sin-abrir");
+  await pagina.waitForFunction(() => !!window.prueba);
+  return pagina;
+}
+/** Devuelve el código de error, o "abierta". */
+export const abrir = (p: Page, extra: string[] = []) =>
+  p.evaluate(async (extra) => {
+    try {
+      window.base = await window.prueba.abrirBase([...window.prueba.MIGRACIONES, ...extra]);
+      return "abierta";
+    } catch (e) {
+      return (e as { codigo: string }).codigo;
+    }
+  }, extra);
+export const cerrar = (p: Page) => p.evaluate(() => window.base.cerrar());
+export const sembrar = (p: Page, nombre = "Persona Ficticia") =>
+  p.evaluate(async (nombre) => {
+    const { paciente, pago } = window.prueba;
+    const id = crypto.randomUUID();
+    await window.base.db.insert(paciente).values({ id, nombre, telefono: "449" });
+    await window.base.db.insert(pago).values({ id: crypto.randomUUID(), pacienteId: id, centavos: 15050, fecha: "2026-12-23" });
+  }, nombre);
+export const estado = (p: Page) =>
+  p.evaluate(async () => {
+    const { sql } = window.prueba;
+    const valores = async (consulta: string) => (await window.base.db.values(sql.raw(consulta))).map((f) => (f as unknown[]).join("|"));
+    return {
+      version: (await valores("PRAGMA user_version"))[0],
+      columnas: await valores("SELECT name FROM pragma_table_info('paciente')"),
+      pacientes: await valores("SELECT nombre FROM paciente ORDER BY nombre"),
+      pagos: await valores("SELECT centavos, fecha FROM pago"),
+    };
+  });
+export const huella = (p: Page) =>
+  p.evaluate(async () => {
+    const resumen = await crypto.subtle.digest("SHA-256", new Uint8Array(await window.base.exportar()));
+    return Array.from(new Uint8Array(resumen), (b) => b.toString(16).padStart(2, "0")).join("");
+  });
