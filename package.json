@@ -11,7 +11,7 @@
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.server.json",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "test:prueba": "playwright test -c prueba/playwright.config.ts",
+    "test:browser": "playwright test -c browser-tests/playwright.config.ts",
     "test:disenos": "playwright test -c disenos/playwright.config.ts",
     "test:hooks": "node --test .claude/hooks/focus.test.mjs",
     "check": "npm run lint && npm run typecheck && npm test && npm run test:hooks",

@@ -1,13 +1,13 @@
-// Service worker de la página de prueba. VERSION y ARCHIVOS los antepone vite.config.ts al compilar.
-/* global VERSION, ARCHIVOS */
+// Service worker of the test page. vite.config.ts prepends VERSION and FILES when building.
+/* global VERSION, FILES */
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(ARCHIVOS)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", (e) => {
   e.waitUntil(
     caches
       .keys()
-      .then((claves) => Promise.all(claves.filter((c) => c.startsWith("prueba-") && c !== VERSION).map((c) => caches.delete(c))))
+      .then((keys) => Promise.all(keys.filter((c) => c.startsWith("browser-tests-") && c !== VERSION).map((c) => caches.delete(c))))
       .then(() => self.clients.claim()),
   );
 });

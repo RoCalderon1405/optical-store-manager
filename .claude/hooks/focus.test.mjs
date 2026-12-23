@@ -34,7 +34,7 @@ function assertAllowed(result) {
 }
 
 test("main session cannot edit app code", () => {
-  for (const file of ["src/app/ui.tsx", "test/a.test.ts", "e2e/a.spec.ts", "prueba/a.ts", "disenos/a.tsx"]) {
+  for (const file of ["src/app/ui.tsx", "test/a.test.ts", "e2e/a.spec.ts", "browser-tests/a.ts", "disenos/a.tsx"]) {
     assertBlocked(edit(inRoot(file)), /developer/);
   }
   assertBlocked(run({ hook_event_name: "PreToolUse", tool_name: "Write", tool_input: { file_path: "src/a.ts" } }), /developer/);

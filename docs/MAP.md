@@ -5,19 +5,19 @@ Which file corresponds to each thing. Updated when each stage closes.
 ## Kept and built upon
 | Function | Where | Tests |
 |---|---|---|
-| Open the database and run transactions (`openDatabase`) | `src/core/database/connection.ts` | `prueba/base.spec.ts` |
+| Open the database and run transactions (`openDatabase`) | `src/core/database/connection.ts` | `browser-tests/database.spec.ts` |
 | SQLite inside the Worker, storage and copies | `src/core/database/worker.ts` | same |
 | Tables and migrations | `src/core/database/schema.ts`, `migrations.ts` | same |
-| Encryption, password and recovery code | `src/core/encryption/encryption.ts` | `prueba/cifrado.spec.ts` |
-| Rules for merging devices | `src/modulos/respaldo/dominio.ts` | `prueba/sincronizacion.spec.ts` |
-| Sync, check, import, export, change password | `src/modulos/respaldo/casos.ts` | same |
-| Reading and writing the backup; editable fields (`CAMPOS`) | `src/modulos/respaldo/repositorio.ts` | same |
+| Encryption, password and recovery code | `src/core/encryption/encryption.ts` | `browser-tests/encryption.spec.ts` |
+| Rules for merging devices | `src/modules/backup/domain.ts` | `browser-tests/sync.spec.ts` |
+| Sync, check, import, export, change password | `src/modules/backup/use-cases.ts` | same |
+| Reading and writing the backup; editable fields (`FIELDS`) | `src/modules/backup/repository.ts` | same |
 | Colors from the logo | `src/shared/paleta.ts`, `src/app/imagen.ts` | `test/marca.test.ts` |
 
 ## Development only, never reaches production
 | What | Where | Command |
 |---|---|---|
-| Page and tests of the technical base (simulated Drive in `ayuda.ts`) | `prueba/` | `npm run test:prueba` |
+| Page and tests of the technical base (simulated Drive in `sync.spec.ts`) | `browser-tests/` | `npm run test:browser` |
 | Six design proposals; fictional data in `datos.ts`, one pair per design in `d/` | `disenos/` | `npm run disenos`, `npm run test:disenos` |
 | Focus hooks: next step on session start, blocked edits | `.claude/hooks/focus.mjs`, `.claude/settings.json` | `npm run test:hooks` |
 | Checks on GitHub | `.github/workflows/ci.yml` | |

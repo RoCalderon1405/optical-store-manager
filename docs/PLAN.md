@@ -63,15 +63,15 @@ It replaces the previous plans. Roles, staff and the phase 1 server are removed.
 React 19, Vite, Tailwind 4, SQLite WASM with Drizzle, native browser encryption, Google Drive and Calendar APIs, Vitest and Playwright.
 
 ```
-src/modulos/<modulo>/   acceso, optica, pacientes, examenes, inventario, ventas,
-                        gastos, cortes, citas, tablero, respaldo
-  dominio.ts        pure rules
-  casos.ts          what the app does; receives what it needs as parameters
-  repositorio.ts    the only place in the module that queries the database
-  pantallas/
+src/modules/<module>/   access, store, patients, exams, inventory, sales,
+                        expenses, closings, appointments, dashboard, backup
+  domain.ts         pure rules
+  use-cases.ts      what the app does; receives what it needs as parameters
+  repository.ts     the only place in the module that queries the database
+  screens/
 src/core/           single connection, migrations, encryption, session, Google
-src/comun/          components and utilities
-src/registro/       patient page, without access to the database
+src/common/         components and utilities
+src/registration/   patient page, without access to the database
 ```
 Dependencies point inwards; a module does not use another module's internal files; no interfaces "just in case". Money in whole cents and UUID identifiers.
 

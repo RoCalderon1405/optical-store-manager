@@ -1,0 +1,92 @@
+/** The only place in the backup that queries the database. */
+import { sql } from "drizzle-orm";
+import type { Database, Transaction } from "../../core/database/connection";
+import { type Choices, type Conflict, merge, sameState, type State } from "./domain";
+
+/** Editable patient fields; each one also needs its trigger in a migration. */
+export const FIELDS = ["name", "phone"] as const;
+export const PASSWORD_KEY = "setting/password";
+
+/** The same queries work for the local database and for a file from another device. */
+const QUERIES = [
+  "SELECT device, number FROM version",
+  `SELECT c.key, c.value, coalesce(m.device, ''), coalesce(m.number, 0) FROM (
+     ${FIELDS.map((c) => `SELECT 'patient/' || id || '/${c}' AS key, ${c} AS value FROM patient`).join(" UNION ALL ")}
+     UNION ALL SELECT 'setting/' || key, value FROM setting
+   ) c LEFT JOIN mark m ON m.key = c.key`,
+  "SELECT id, patient_id, cents, date FROM payment",
+];
+
+function toState([version, fields, payments]: unknown[][][]): State {
+  return {
+    vector: Object.fromEntries(version as [string, number][]),
+    fields: Object.fromEntries((fields as [string, string, string, number][]).map(([key, value, device, number]) => [key, { value, device, number }])),
+    payments: Object.fromEntries((payments as [string, string, number, string][]).map(([id, patientId, cents, date]) => [id, { id, patientId, cents, date }])),
+  };
+}
+
+async function readFrom(tx: Transaction) {
+  const rows: unknown[][][] = [];
+  for (const c of QUERIES) rows.push((await tx.values(sql.raw(c))) as unknown[][]);
+  const [[device]] = (await tx.values(sql`SELECT device FROM local`)) as [[string]];
+  return { state: toState(rows), device };
+}
+
+export const readLocal = (database: Database) => database.db.transaction(readFrom);
+export const readFile = async (database: Database, content: Uint8Array) => toState(await database.read(content, QUERIES));
+
+export async function nextUpload(database: Database) {
+  const [[device, upload]] = (await database.db.values(sql`UPDATE local SET uploaded = uploaded + 1 RETURNING device, uploaded`)) as [[string, number]];
+  return { device, upload };
+}
+
+export async function savePassword(database: Database, value: string) {
+  await database.db.run(sql`INSERT INTO setting VALUES ('password', ${value}) ON CONFLICT (key) DO UPDATE SET value = excluded.value`);
+}
+
+const dataOnly = (s: State): State => ({
+  vector: {},
+  fields: Object.fromEntries(Object.entries(s.fields).map(([k, c]) => [k, { value: c.value, device: "", number: 0 }])),
+  payments: s.payments,
+});
+
+/**
+ * Merges the remotes with the database in a single transaction. The local data is read again inside it,
+ * so a choice made on data that has already changed is returned as a conflict.
+ */
+export function apply(database: Database, remotes: State[], choices: Choices): Promise<{ changed: boolean; conflicts: Conflict[] }> {
+  return database.withCopy(async (tx, copy) => {
+    const { state: before, device } = await readFrom(tx);
+    const r = merge([before, ...remotes], device, choices);
+    if ("conflicts" in r) return { changed: false, conflicts: r.conflicts };
+    const after = r.state;
+    if (sameState(before, after)) return { changed: false, conflicts: [] };
+    // Only if data changes: otherwise the copy from before the last real merge would be lost.
+    const changed = !sameState(dataOnly(before), dataOnly(after));
+    if (changed) await copy();
+
+    await tx.run(sql`UPDATE local SET merging = 1`);
+    const changedFields = Object.entries(after.fields).filter(([k, c]) => {
+      const a = before.fields[k];
+      return !a || a.value !== c.value || a.device !== c.device || a.number !== c.number;
+    });
+    const patients = new Set(changedFields.filter(([k]) => k.startsWith("patient/")).map(([k]) => k.split("/")[1]!));
+    for (const id of patients) {
+      const [name, phone] = FIELDS.map((c) => after.fields[`patient/${id}/${c}`]!.value);
+      await tx.run(sql`INSERT INTO patient (id, name, phone) VALUES (${id}, ${name}, ${phone})
+        ON CONFLICT (id) DO UPDATE SET name = excluded.name, phone = excluded.phone`);
+    }
+    for (const [key, c] of changedFields) {
+      if (key.startsWith("setting/"))
+        await tx.run(sql`INSERT INTO setting VALUES (${key.slice(8)}, ${c.value}) ON CONFLICT (key) DO UPDATE SET value = excluded.value`);
+      await tx.run(sql`INSERT INTO mark VALUES (${key}, ${c.device}, ${c.number})
+        ON CONFLICT (key) DO UPDATE SET device = excluded.device, number = excluded.number`);
+    }
+    for (const p of Object.values(after.payments))
+      if (!before.payments[p.id]) await tx.run(sql`INSERT INTO payment VALUES (${p.id}, ${p.patientId}, ${p.cents}, ${p.date})`);
+    for (const [d, n] of Object.entries(after.vector))
+      await tx.run(sql`INSERT INTO version VALUES (${d}, ${n}) ON CONFLICT (device) DO UPDATE SET number = excluded.number`);
+    await tx.run(sql`UPDATE local SET merging = 0`);
+    return { changed, conflicts: [] };
+  });
+}

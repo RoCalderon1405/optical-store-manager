@@ -1,0 +1,911 @@
+/**
+ * Several devices (one Edge profile each) against a simulated Drive that lives in the test.
+ * Fictional data only.
+ */
+import { type BrowserContext, expect, type Page } from "@playwright/test";
+import type { Drive } from "../src/modules/backup/use-cases";
+import type { Conflict, Choices, State } from "../src/modules/backup/domain";
+import type { Keys } from "../src/core/encryption/encryption";
+import { openDb, closeDb, withDatabase, breakableDisk, fingerprint, breakDisk, test } from "./helpers";
+
+const STORE = "11111111-2222-4333-8444-555555555555";
+const PASSWORD = "contraseña ficticia árbol";
+const NAME = "Zutano Ficticio";
+const PHONE = "449-555-0101";
+
+declare global {
+  interface Window {
+    keys: Keys;
+    drive: Drive;
+    callDrive: (op: string, a?: string, b?: string) => Promise<never>;
+    halfway: boolean;
+  }
+}
+
+type Operation = "list" | "upload" | "download" | "delete";
+
+/** It only sees names and bytes. `cut` leaves half the file and fails, like a network that drops. */
+class FakeDrive {
+  files = new Map<string, { name: string; bytes: Buffer }>();
+  received: { name: string; bytes: Buffer }[] = [];
+  failures: Partial<Record<Operation, "error" | "cut" | "truncate">> = {};
+  latency = 0;
+  private next = 0;
+
+  async call(op: Operation, a = "", b = "") {
+    if (this.latency) await new Promise((r) => setTimeout(r, this.latency));
+    const failure = this.failures[op];
+    if (failure === "error") throw new Error(`no network on ${op}`);
+    if (op === "list") return [...this.files].map(([id, { name }]) => ({ id, name }));
+    if (op === "delete") return void this.files.delete(a);
+    if (op === "download") return this.files.get(a)!.bytes.toString("base64");
+    const bytes = Buffer.from(b, "base64");
+    this.received.push({ name: a, bytes });
+    const id = `f${++this.next}`;
+    this.files.set(id, { name: a, bytes: failure === "cut" || failure === "truncate" ? bytes.subarray(0, bytes.length >> 1) : bytes });
+    if (failure === "cut") throw new Error("the upload was cut");
+    return id;
+  }
+
+  /** Files of a device, from the oldest to the newest. */
+  of(device: string) {
+    return [...this.files].filter(([, a]) => a.name.includes(device)).sort(([, a], [, b]) => (a.name < b.name ? -1 : 1));
+  }
+
+  checkPrivacy() {
+    expect(this.received.length).toBeGreaterThan(0);
+    for (const { name, bytes } of this.received) {
+      expect(name).toMatch(/^gestor_[0-9a-f]{32}_\d{8}_\d{4}-\d\d-\d\dT\d\d-\d\d-\d\dZ\.gop$/);
+      for (const forbidden of [NAME, PHONE, "Ficticio", "SQLite format 3"]) expect(bytes.includes(forbidden)).toBe(false);
+    }
+  }
+}
+
+async function connectDrive(p: Page, drive: FakeDrive) {
+  await p.exposeFunction("callDrive", (op: Operation, a?: string, b?: string) => drive.call(op, a, b));
+  await p.evaluate(() => {
+    const toText = (b: Uint8Array) =>
+      new Promise<string>((r) => {
+        const reader = new FileReader();
+        reader.onload = () => r((reader.result as string).split(",")[1]!);
+        reader.readAsDataURL(new Blob([b as Uint8Array<ArrayBuffer>]));
+      });
+    window.drive = {
+      list: () => window.callDrive("list"),
+      upload: async (name, bytes) => window.callDrive("upload", name, await toText(bytes)),
+      download: async (id) => Uint8Array.from(atob(await window.callDrive("download", id)), (c) => c.charCodeAt(0)),
+      delete: (id) => window.callDrive("delete", id),
+    };
+  });
+}
+
+type Launch = (device?: string) => Promise<BrowserContext>;
+
+/** Devices of the same store: the first one creates the keys and the others open them with the code. */
+async function team(launch: Launch, drive: FakeDrive, names = ["android", "iphone", "computer"]) {
+  const pages: Page[] = [];
+  let code = "";
+  let file: number[] = [];
+  for (const name of names) {
+    const p = await withDatabase(await launch(name));
+    expect(await openDb(p)).toBe("opened");
+    await connectDrive(p, drive);
+    if (!code) {
+      ({ code, file } = await p.evaluate(
+        async ([password, store]) => {
+          const r = await window.testApi.encryption.createKeys(password!, store!);
+          window.keys = r.keys;
+          return { code: r.recoveryCode, file: Array.from(await window.testApi.backup.exportFile(window.database, window.keys)) };
+        },
+        [PASSWORD, STORE],
+      ));
+    } else await openKeys(p, file, code);
+    pages.push(p);
+  }
+  return { pages, code, file };
+}
+
+const openKeys = (p: Page, file: number[], code: string) =>
+  p.evaluate(
+    async ({ file, code }) => {
+      window.keys = (await window.testApi.encryption.openBackup(new Uint8Array(file), { recoveryCode: code })).keys;
+    },
+    { file, code },
+  );
+
+const addPatient = (p: Page, id: string = crypto.randomUUID(), name = NAME, phone = PHONE) =>
+  p.evaluate(
+    async (v) => {
+      await window.database.db.insert(window.testApi.patient).values(v);
+      return v.id;
+    },
+    { id, name, phone },
+  );
+const addPayment = (p: Page, patientId: string, cents: number, id: string = crypto.randomUUID()) =>
+  p.evaluate(
+    async (v) => {
+      await window.database.db.insert(window.testApi.payment).values(v);
+      return v.id;
+    },
+    { id, patientId, cents, date: "2026-12-23" },
+  );
+const edit = (p: Page, id: string, changes: { name?: string; phone?: string }) =>
+  p.evaluate(
+    async ({ id, changes }) => {
+      const { patient, eq } = window.testApi;
+      await window.database.db.update(patient).set(changes).where(eq(patient.id, id));
+    },
+    { id, changes },
+  );
+
+const sync = (p: Page, choices: Choices = {}, now?: string) =>
+  p.evaluate(
+    async ({ choices, now }) => {
+      const r = await window.testApi.backup.sync({ database: window.database, drive: window.drive, keys: window.keys, choices, now: now ? new Date(now) : undefined });
+      window.keys = r.keys;
+      return { comparison: r.comparison, time: r.time, changed: r.changed, uploaded: r.uploaded, conflicts: r.conflicts, notices: r.notices.map((a) => a.code) };
+    },
+    { choices, now },
+  );
+/** Returns "ok" or the error message. */
+const trySync = (p: Page) => sync(p).then(() => "ok", (e: Error) => e.message);
+const comparisonOf = (p: Page) => p.evaluate(async () => (await window.testApi.backup.check({ database: window.database, drive: window.drive, keys: window.keys })).comparison);
+const syncAll = async (pages: Page[]) => {
+  for (const p of [...pages, ...pages]) expect((await sync(p)).conflicts).toEqual([]);
+};
+
+/** Chooses the given value in each conflict. */
+const choose = (conflicts: Conflict[], value: string) => Object.fromEntries(conflicts.map((c) => [c.id, value]));
+
+/** The business data, without the identity of each device. */
+const snapshot = (p: Page) =>
+  p.evaluate(async () => {
+    const { sql } = window.testApi;
+    const rows = async (c: string) => (await window.database.db.values(sql.raw(c))) as unknown as (string | number)[][];
+    return {
+      patients: await rows("SELECT id, name, phone FROM patient ORDER BY id"),
+      payments: await rows("SELECT id, patient_id, cents, date FROM payment ORDER BY id"),
+      vector: await rows("SELECT device, number FROM version ORDER BY device"),
+    };
+  });
+const total = (f: Awaited<ReturnType<typeof snapshot>>) => f.payments.reduce((t, p) => t + Number(p[2]), 0);
+const identity = (p: Page) => p.evaluate(async () => ((await window.database.db.values(window.testApi.sql`SELECT device FROM local`)) as unknown as string[][])[0]![0]!);
+const copies = (p: Page) => p.evaluate(() => window.database.copies());
+const undo = (p: Page, copy: string) => p.evaluate(async (n) => window.database.replace(await window.database.exportCopy(n)), copy);
+const patientFields = async (p: Page, id: string) => (await snapshot(p)).patients.find((f) => f[0] === id)!.slice(1);
+const exportFrom = (p: Page) => p.evaluate(async () => Array.from(await window.testApi.backup.exportFile(window.database, window.keys)));
+const importInto = (p: Page, file: number[], choices: Choices = {}) =>
+  p.evaluate(
+    async ({ file, choices }) => {
+      try {
+        const r = await window.testApi.backup.importFile({ database: window.database, keys: window.keys, file: new Uint8Array(file), choices });
+        return { changed: r.changed, conflicts: r.conflicts };
+      } catch (e) {
+        return { error: (e as { code: string }).code };
+      }
+    },
+    { file, choices },
+  );
+
+test("compares by history: the four cases", async ({ launch }) => {
+  const p = await withDatabase(await launch());
+  const cases = await p.evaluate(() => {
+    const { compare } = window.testApi.rules;
+    return [compare({ a: 2 }, { a: 2 }), compare({ a: 2 }, { a: 3 }), compare({ a: 2, b: 1 }, { a: 2 }), compare({ a: 2 }, { b: 1 }), compare({}, {})];
+  });
+  expect(cases).toEqual(["same", "drive", "here", "both", "same"]);
+});
+
+test("merging does not depend on the order in which the others arrive", async ({ launch }) => {
+  const p = await withDatabase(await launch());
+  const results = await p.evaluate(() => {
+    const field = (value: string, device: string, number: number) => ({ value, device, number });
+    const state = (vector: State["vector"], c: ReturnType<typeof field>): State => ({ vector, fields: { x: c }, payments: {} });
+    const base = state({ a: 1 }, field("viejo", "a", 1));
+    const b = state({ a: 1, b: 1 }, field("de b", "b", 1));
+    const c = state({ a: 1, b: 1, c: 1 }, field("de c", "c", 1)); // c already knew b
+    const d = state({ a: 1, d: 1 }, field("de d", "d", 1));
+    const { merge } = window.testApi.rules;
+    return [
+      [merge([base, b, c], "a"), merge([base, c, b], "a"), merge([c, b, base], "a")],
+      [merge([base, b, c, d], "a"), merge([base, d, c, b], "a")],
+    ];
+  });
+  for (const r of results[0]!) expect(r).toMatchObject({ state: { fields: { x: { value: "de c" } } } });
+  const [one, two] = results[1] as { conflicts: Conflict[] }[];
+  expect(one!.conflicts.map((c) => c.options.map((o) => o.value))).toEqual([["de c", "de d"]]);
+  expect(two).toEqual(one);
+});
+
+test("the plan's table: update, upload and merge", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const [a, b] = (await team(launch, drive, ["phone", "computer"])).pages as [Page, Page];
+  const id = await addPatient(a);
+  expect(await comparisonOf(a)).toBe("here");
+  expect(await sync(a)).toMatchObject({ comparison: "here", uploaded: true, changed: false });
+  expect(await sync(a)).toMatchObject({ comparison: "same", uploaded: false, changed: false });
+
+  // Drive newer and no changes here: it is offered, and looking changes nothing.
+  const before = await fingerprint(b);
+  const offer = await b.evaluate(() => window.testApi.backup.check({ database: window.database, drive: window.drive, keys: window.keys }));
+  expect(offer).toMatchObject({ comparison: "drive", time: expect.stringMatching(/Z$/) });
+  expect(await fingerprint(b)).toBe(before);
+  expect(await sync(b)).toMatchObject({ comparison: "drive", changed: true });
+  expect(await snapshot(b)).toEqual(await snapshot(a));
+
+  await addPayment(a, id, 100);
+  await addPayment(b, id, 250);
+  await sync(a);
+  expect(await sync(b)).toMatchObject({ comparison: "both", changed: true, uploaded: true, conflicts: [] });
+  await sync(a);
+  expect(total(await snapshot(a))).toBe(350);
+  expect(await snapshot(a)).toEqual(await snapshot(b));
+  drive.checkPrivacy();
+});
+
+test("three offline devices sync in different orders and end up identical", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const { pages } = await team(launch, drive);
+  const [a, b, c] = pages as [Page, Page, Page];
+  const shared = await addPatient(a);
+  await syncAll(pages);
+
+  let expected = 0;
+  for (const [order, cents] of [
+    [[a, b, c], [101, 2_033, 99]],
+    [[c, a, b], [7, 500_000, 15_050]],
+  ] as const) {
+    for (const [i, p] of pages.entries()) {
+      await addPayment(p, shared, cents[i]!);
+      await addPayment(p, await addPatient(p), cents[i]!);
+      expected += 2 * cents[i]!;
+    }
+    await syncAll([...order]);
+    const f = await snapshot(a);
+    expect(total(f)).toBe(expected);
+    expect(await snapshot(b)).toEqual(f);
+    expect(await snapshot(c)).toEqual(f);
+  }
+  expect((await snapshot(a)).payments).toHaveLength(12);
+  for (const p of pages) expect(await sync(p)).toMatchObject({ comparison: "same", changed: false, uploaded: false });
+  drive.checkPrivacy();
+});
+
+test("different fields are merged; the same field asks, and choosing differently asks again", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const { pages } = await team(launch, drive);
+  const [a, b, c] = pages as [Page, Page, Page];
+  const id = await addPatient(a);
+  await syncAll(pages);
+
+  await edit(a, id, { name: "Nombre Ficticio A" });
+  await edit(b, id, { phone: "449-000-000B" });
+  await syncAll(pages);
+  for (const p of pages) expect(await patientFields(p, id)).toEqual(["Nombre Ficticio A", "449-000-000B"]);
+
+  await edit(a, id, { phone: "tel A" });
+  await edit(b, id, { phone: "tel B" });
+  await sync(a);
+  const paymentB = await addPayment(b, id, 700);
+  const before = await snapshot(b);
+  const r = await sync(b);
+  expect(r.conflicts.map((x) => x.options)).toEqual([[{ value: "tel A", here: false }, { value: "tel B", here: true }]]);
+  // Nothing was applied, but what is here did get backed up.
+  expect(await snapshot(b)).toEqual(before);
+  expect(r).toMatchObject({ changed: false, uploaded: true });
+
+  // Choosing only one of two questions does not apply anything either.
+  await edit(a, id, { name: "Otro A" });
+  await edit(b, id, { name: "Otro B" });
+  await sync(a);
+  const two = await sync(b);
+  expect(two.conflicts).toHaveLength(2);
+  const beforeChoosing = await snapshot(b);
+  expect((await sync(b, { [two.conflicts[0]!.id]: two.conflicts[0]!.options[0]!.value })).conflicts).toHaveLength(2);
+  expect(await snapshot(b)).toEqual(beforeChoosing);
+
+  // Between showing and applying, the phone changed: that choice is no longer valid.
+  const choices = Object.fromEntries(two.conflicts.map((x) => [x.id, x.options.find((o) => !o.here)!.value]));
+  await edit(b, id, { phone: "tel B corregido" });
+  const tooLate = await sync(b, choices);
+  expect(tooLate.conflicts.flatMap((x) => x.options.map((o) => o.value))).toContain("tel B corregido");
+  expect((await patientFields(b, id))[1]).toBe("tel B corregido");
+
+  // a and b choose different things without seeing each other: it asks again, nobody wins silently.
+  const fromA = await sync(a);
+  expect(fromA.conflicts.length).toBeGreaterThan(0);
+  // b does not see a's choice yet.
+  const chooseSide = (x: Conflict[], here: boolean) => Object.fromEntries(x.map((k) => [k.id, k.options.find((o) => o.here === here)!.value]));
+  const fromB = await sync(b);
+  drive.failures.upload = "error";
+  await expect(sync(a, chooseSide(fromA.conflicts, true))).rejects.toThrow("no network");
+  drive.failures = {};
+  expect((await sync(b, chooseSide(fromB.conflicts, true))).conflicts).toEqual([]);
+  const again = await sync(a);
+  expect(again.conflicts.length).toBeGreaterThan(0);
+  expect(await patientFields(a, id)).not.toEqual(await patientFields(b, id));
+
+  const final = again.conflicts.map((x) => [x.id, x.options.find((o) => !o.here)!.value]);
+  expect((await sync(a, Object.fromEntries(final))).conflicts).toEqual([]);
+  await syncAll(pages);
+  const f = await snapshot(a);
+  expect(await snapshot(b)).toEqual(f);
+  expect(await snapshot(c)).toEqual(f);
+  expect(f.payments.map((x) => x[0])).toEqual([paymentB]);
+  drive.checkPrivacy();
+});
+
+test("two different choices for the same conflict ask again", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const [a, b, c] = (await team(launch, drive)).pages as [Page, Page, Page];
+  const id = await addPatient(a);
+  await syncAll([a, b, c]);
+  await edit(a, id, { phone: "tel A" });
+  await edit(b, id, { phone: "tel B" });
+  const fileA = await exportFrom(a);
+  const fileB = await exportFrom(b);
+  expect((await importInto(b, fileA, choose((await importInto(b, fileA)).conflicts!, "tel A"))).conflicts).toEqual([]);
+  expect((await importInto(a, fileB, choose((await importInto(a, fileB)).conflicts!, "tel B"))).conflicts).toEqual([]);
+  await sync(a);
+  const r = await sync(b);
+  expect(r.conflicts.map((x) => x.options.map((o) => o.value))).toEqual([["tel A", "tel B"]]);
+  // What a had discarded is chosen: the new choice must also beat its own.
+  await sync(b, choose(r.conflicts, "tel A"));
+  await syncAll([a, b, c]);
+  for (const p of [a, b, c]) expect((await patientFields(p, id))[1]).toBe("tel A");
+});
+
+test("simultaneous uploads, a cut upload and a dropped network neither lose nor duplicate", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const [a, b] = (await team(launch, drive, ["phone", "computer"])).pages as [Page, Page];
+  const id = await addPatient(a);
+  await syncAll([a, b]);
+
+  drive.latency = 60;
+  await addPayment(a, id, 1);
+  await addPayment(b, id, 2);
+  await Promise.all([sync(a), sync(b)]);
+  drive.latency = 0;
+  await syncAll([a, b]);
+  expect(total(await snapshot(a))).toBe(3);
+  expect(await snapshot(a)).toEqual(await snapshot(b));
+
+  await addPayment(a, id, 4);
+  const goodOnes = drive.of(await identity(a)).map(([k]) => k);
+  drive.failures.upload = "cut";
+  expect(await trySync(a)).toContain("the upload was cut");
+  drive.failures = {};
+  // Nothing was deleted and the other one uses the previous one.
+  for (const k of goodOnes) expect(drive.files.has(k)).toBe(true);
+  expect(await sync(b)).toMatchObject({ notices: ["invalid-file"], changed: false });
+  expect(await sync(a)).toMatchObject({ uploaded: true });
+  await sync(b);
+  expect(total(await snapshot(b))).toBe(7);
+
+  await addPayment(a, id, 8);
+  await sync(a);
+  await addPayment(b, id, 16);
+  for (const op of ["list", "download"] as const) {
+    const before = await fingerprint(b);
+    const uploads = drive.received.length;
+    drive.failures = { [op]: "error" };
+    expect(await trySync(b)).toContain(`no network on ${op}`);
+    drive.failures = {};
+    expect(await fingerprint(b)).toBe(before);
+    expect(drive.received).toHaveLength(uploads);
+  }
+  await syncAll([a, b]);
+  expect(total(await snapshot(a))).toBe(31);
+  expect((await snapshot(a)).payments).toHaveLength(5);
+  expect(await snapshot(a)).toEqual(await snapshot(b));
+  drive.checkPrivacy();
+});
+
+test("unable to write the incoming file, everything stops, without taking it as damaged", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const breakable: Launch = async (name) => {
+    const context = await launch(name);
+    if (name === "computer") await breakableDisk(context);
+    return context;
+  };
+  const [a, b] = (await team(breakable, drive, ["phone", "computer"])).pages as [Page, Page];
+  const id = await addPatient(a);
+  await addPayment(a, id, 100);
+  await sync(a);
+  await addPatient(b); // has something of its own that must not be uploaded while it fails
+  const file = await exportFrom(a);
+  const fromA = await a.evaluate(async () => Array.from(await window.database.exportBytes()));
+  const replaceDb = () => b.evaluate((bytes) => window.database.replace(new Uint8Array(bytes)).then(() => "replaced", (e: { code: string }) => e.code), fromA);
+
+  // It fails when importing the incoming one; and, with a new version of the app, when migrating it.
+  for (const [broken, migrations] of [["", []], ["/incoming.sqlite3", ["ALTER TABLE patient ADD COLUMN email TEXT"]]] as const) {
+    await closeDb(b);
+    expect(await openDb(b, [...migrations])).toBe("opened");
+    const before = await snapshot(b);
+    const uploads = drive.received.length;
+    await breakDisk(b, broken);
+    expect(await trySync(b)).toContain("espacio");
+    await expect(comparisonOf(b)).rejects.toThrow("espacio");
+    expect(await importInto(b, file)).toEqual({ error: "failure" });
+    expect(await replaceDb()).toBe("failure");
+    expect(await snapshot(b)).toEqual(before);
+    expect(drive.received).toHaveLength(uploads);
+    await breakDisk(b);
+  }
+  expect(await sync(b)).toMatchObject({ changed: true, notices: [], uploaded: true });
+  expect(total(await snapshot(b))).toBe(100);
+});
+
+test("a backup left truncated is deleted and does not displace the good one of the day", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const [a, b] = (await team(launch, drive, ["phone", "computer"])).pages as [Page, Page];
+  const id = await addPatient(a);
+  await addPayment(a, id, 1);
+  await sync(a, {}, "2026-03-01T10:00:00Z");
+  const [good] = drive.files.keys();
+
+  await addPayment(a, id, 2);
+  drive.failures.upload = "truncate";
+  await expect(sync(a, {}, "2026-03-01T18:00:00Z")).rejects.toThrow("no quedó completo");
+  expect([...drive.files.keys()]).toEqual([good]);
+  // If it cannot be deleted either, the error that arrives is still the same.
+  drive.failures.delete = "error";
+  await expect(sync(a, {}, "2026-03-01T19:00:00Z")).rejects.toThrow("no quedó completo");
+  drive.failures = {};
+  const notDeleted = [...drive.files.keys()].filter((k) => k !== good);
+  expect(notDeleted).toHaveLength(1);
+  drive.files.delete(notDeleted[0]!);
+
+  await sync(a, {}, "2026-03-02T10:00:00Z");
+  expect(drive.files.size).toBe(2);
+  expect(await importInto(b, [...drive.files.get(good!)!.bytes])).toEqual({ changed: true, conflicts: [] });
+  expect(total(await snapshot(b))).toBe(1);
+});
+
+test("a failure or a close in the middle of applying leaves nothing half done", async ({ launch }) => {
+  test.setTimeout(90_000);
+  const drive = new FakeDrive();
+  const initialTeam = await team(launch, drive, ["phone", "computer"]);
+  const [a, b] = initialTeam.pages as [Page, Page];
+  // Enough volume for SQLite to write to the file before the cut.
+  await a.evaluate(async () => {
+    for (let i = 0; i < 40; i++) await window.database.db.insert(window.testApi.patient).values({ id: crypto.randomUUID(), name: "x".repeat(200_000), phone: "" });
+  });
+  await sync(a);
+  await addPatient(b);
+  const before = await snapshot(b);
+
+  const applyWithStumble = (p: Page, how: "fail" | "hang") =>
+    p.evaluate((how) => {
+      const slow: typeof window.database = {
+        ...window.database,
+        withCopy: (work) =>
+          window.database.withCopy((tx, copy) => {
+            const run = tx.run.bind(tx);
+            let n = 0;
+            tx.run = (async (query: Parameters<typeof run>[0]) => {
+              const r = await run(query);
+              if (++n === 40) {
+                if (how === "fail") throw new Error("fails halfway");
+                window.halfway = true;
+                await new Promise(() => {});
+              }
+              return r;
+            }) as unknown as typeof tx.run;
+            return work(tx, copy);
+          }),
+      };
+      const done = window.testApi.backup.sync({ database: slow, drive: window.drive, keys: window.keys });
+      return how === "fail" ? done.then(() => "ok", (e: Error) => e.message) : "running";
+    }, how);
+
+  expect(await applyWithStumble(b, "fail")).toBe("fails halfway");
+  expect(await snapshot(b)).toEqual(before);
+  // The "merging" switch was also undone: the next thing written gets numbered.
+  await applyWithStumble(b, "hang");
+  await b.waitForFunction(() => window.halfway);
+  await b.context().close();
+
+  const other = await withDatabase(await launch("computer"));
+  expect(await openDb(other)).toBe("opened");
+  await connectDrive(other, drive);
+  await openKeys(other, initialTeam.file, initialTeam.code);
+  expect(await snapshot(other)).toEqual(before);
+  expect(await sync(other)).toMatchObject({ changed: true, conflicts: [] });
+  expect((await snapshot(other)).patients).toHaveLength(41);
+});
+
+test("importing the same thing twice changes nothing and can be undone", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const [a, b] = (await team(launch, drive, ["phone", "computer"])).pages as [Page, Page];
+  const id = await addPatient(a);
+  await addPayment(a, id, 1234);
+  const file = await exportFrom(a);
+  await addPatient(b);
+  const before = await snapshot(b);
+
+  expect(await importInto(b, file)).toEqual({ changed: true, conflicts: [] });
+  const after = await fingerprint(b);
+  const [copy, ...others] = await copies(b);
+  expect(others).toEqual([]);
+  expect(await importInto(b, file)).toEqual({ changed: false, conflicts: [] });
+  expect(await fingerprint(b)).toBe(after);
+  expect(await copies(b)).toEqual([copy]);
+  await undo(b, copy!);
+  expect(await snapshot(b)).toEqual(before);
+});
+
+test("the same payment with different data applies nothing", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const [a, b] = (await team(launch, drive, ["phone", "computer"])).pages as [Page, Page];
+  const id = await addPatient(a);
+  await syncAll([a, b]);
+  const repeated = crypto.randomUUID();
+  await addPayment(a, id, 100, repeated);
+  await addPatient(a);
+  await addPayment(b, id, 999, repeated);
+  await sync(a);
+  const before = await snapshot(b);
+  expect(await importInto(b, await exportFrom(a))).toEqual({ error: "payment-mismatch" });
+  expect(await sync(b)).toMatchObject({ changed: false, notices: ["payment-mismatch"], uploaded: true });
+  expect(await snapshot(b)).toEqual(before);
+});
+
+test("a clock one year ahead or behind decides nothing", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const [a, b] = (await team(launch, drive, ["phone", "computer"])).pages as [Page, Page];
+  const id = await addPatient(a);
+  await syncAll([a, b]);
+  await edit(a, id, { phone: "primero" });
+  await sync(a, {}, "2027-12-23T12:00:00Z");
+  await sync(b, {}, "2025-12-23T12:00:00Z");
+  await edit(b, id, { phone: "después" });
+  await addPayment(b, id, 50);
+  await sync(b, {}, "2025-12-23T12:05:00Z");
+  expect(await sync(a, {}, "2027-12-23T12:10:00Z")).toMatchObject({ comparison: "drive", conflicts: [] });
+  expect((await patientFields(a, id))[1]).toBe("después");
+
+  // a's clock returns to the real time: its files "from the future" are not preferred over the new one.
+  await addPayment(a, id, 70);
+  await sync(a, {}, "2026-12-23T12:00:00Z");
+  await sync(b);
+  expect(total(await snapshot(b))).toBe(120);
+  expect(await snapshot(a)).toEqual(await snapshot(b));
+});
+
+test("retention: 7 days per device, without deleting the newest or that of whoever has not come back", async ({ launch }) => {
+  test.setTimeout(90_000);
+  const drive = new FakeDrive();
+  const [a, b] = (await team(launch, drive, ["phone", "forgotten"])).pages as [Page, Page];
+  const id = await addPatient(a);
+  await addPayment(b, await addPatient(b), 5);
+  await sync(b, {}, "2026-01-01T12:00:00Z");
+  const forgotten = drive.of(await identity(b)).map(([k]) => k);
+  const ofA = await identity(a);
+  const days = () => drive.of(ofA).map(([, x]) => x.name.split("_")[3]!.slice(0, 10));
+  const upload = async (time: string) => {
+    await addPayment(a, id, 1);
+    expect(await sync(a, {}, time)).toMatchObject({ uploaded: true });
+  };
+
+  for (let day = 1; day <= 10; day++) {
+    await upload(`2026-03-${String(day).padStart(2, "0")}T10:00:00Z`);
+    await upload(`2026-03-${String(day).padStart(2, "0")}T18:00:00Z`);
+  }
+  // One for each of the last 7 days (the last day keeps its two uploads).
+  expect(days().sort()).toEqual(["04", "05", "06", "07", "08", "09", "10", "10"].map((d) => `2026-03-${d}`));
+  for (const k of forgotten) expect(drive.files.has(k)).toBe(true);
+
+  // Clock one year behind: what was just uploaded is not deleted even though its date is the oldest.
+  const before = new Set(drive.files.keys());
+  await upload("2025-03-01T10:00:00Z");
+  const fresh = [...drive.files.keys()].filter((k) => !before.has(k));
+  expect(fresh).toHaveLength(1);
+  await upload("2027-03-01T10:00:00Z");
+  await upload("2026-03-11T10:00:00Z");
+  expect(drive.of(ofA).some(([k]) => k === fresh[0])).toBe(true);
+  expect(drive.of(ofA).length).toBeLessThanOrEqual(8);
+  for (const k of forgotten) expect(drive.files.has(k)).toBe(true);
+
+  // Drive says yes but saves half: it is detected and no earlier backup is deleted.
+  const saved = [...drive.files.keys()];
+  drive.failures.upload = "truncate";
+  await addPayment(a, id, 1);
+  await expect(sync(a, {}, "2026-04-01T10:00:00Z")).rejects.toThrow("no quedó completo");
+  drive.failures = {};
+  for (const k of saved) expect(drive.files.has(k)).toBe(true);
+
+  // Months later it comes back, with its payment intact in the total of both.
+  await syncAll([b, a]);
+  expect(total(await snapshot(a))).toBe(29);
+  expect(await snapshot(a)).toEqual(await snapshot(b));
+});
+
+test("restoring on an empty device does not inherit the identity", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const { pages, code } = await team(launch, drive, ["phone"]);
+  const a = pages[0]!;
+  const id = await addPatient(a);
+  await addPayment(a, id, 10);
+  const file = await exportFrom(a);
+
+  const fresh = await withDatabase(await launch("new"));
+  await openDb(fresh);
+  await connectDrive(fresh, drive);
+  await openKeys(fresh, file, code);
+  await fresh.evaluate(
+    async ({ file, code }) => window.database.replace((await window.testApi.encryption.openBackup(new Uint8Array(file), { recoveryCode: code })).content),
+    { file, code },
+  );
+  expect(await identity(fresh)).not.toBe(await identity(a));
+
+  // With the identity repeated, both would use the same number and a change would disappear.
+  await edit(a, id, { phone: "desde el original" });
+  await edit(fresh, id, { name: "Desde el nuevo Ficticio" });
+  await addPayment(a, id, 20);
+  await addPayment(fresh, id, 40);
+  await syncAll([a, fresh]);
+  for (const p of [a, fresh]) {
+    expect(await patientFields(p, id)).toEqual(["Desde el nuevo Ficticio", "desde el original"]);
+    expect(total(await snapshot(p))).toBe(70);
+  }
+});
+
+test("after undoing, what gets captured is not ignored", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const [a, b] = (await team(launch, drive, ["phone", "computer"])).pages as [Page, Page];
+  const id = await addPatient(a);
+  await syncAll([a, b]);
+  await addPayment(b, id, 5);
+  await sync(b);
+  await sync(a); // leaves a previous copy
+  const [copy] = await copies(a);
+  await edit(a, id, { phone: "uno" });
+  await addPayment(a, id, 10);
+  await sync(a);
+  await sync(b);
+
+  const previous = await identity(a);
+  await undo(a, copy!);
+  expect(await identity(a)).not.toBe(previous);
+  await edit(a, id, { name: "Tras Deshacer Ficticio" });
+  await addPayment(a, id, 20);
+  await syncAll([a, b]);
+  // What was already uploaded comes back and the new data reaches the other one.
+  for (const p of [a, b]) {
+    expect(await patientFields(p, id)).toEqual(["Tras Deshacer Ficticio", "uno"]);
+    expect(total(await snapshot(p))).toBe(35);
+  }
+});
+
+test("a file that is damaged, from another store or from a newer version is reported and does not get in the way", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const [a, b] = (await team(launch, drive, ["phone", "computer"])).pages as [Page, Page];
+  const id = await addPatient(a);
+  await addPayment(a, id, 3);
+  await sync(a);
+  await addPayment(a, id, 9);
+  await sync(a);
+  const last = drive.of(await identity(a)).at(-1)![1];
+  last.bytes = Buffer.from(last.bytes);
+  last.bytes[last.bytes.length - 1]! ^= 1;
+
+  const badOnes = await a.evaluate(async (store) => {
+    const { encryption } = window.testApi;
+    const foreign = (await encryption.createKeys("otra contraseña ficticia", store)).keys;
+    const content = await window.database.exportBytes();
+    const newer = new Uint8Array(content);
+    newer[63] = 99; // user_version
+    return [await encryption.encrypt(foreign, content), await encryption.encrypt(window.keys, newer), new TextEncoder().encode("basura")].map((x) => Array.from(x));
+  }, "99999999-2222-4333-8444-555555555555");
+  for (const [i, bytes] of badOnes.entries()) await drive.call("upload", `gestor_${String(i).repeat(32)}_00000001_2026-12-23T10-00-00Z.gop`, Buffer.from(bytes).toString("base64"));
+
+  const r = await sync(b);
+  expect(r.notices.sort()).toEqual(["invalid-file", "invalid-file", "newer-version", "other-store"]);
+  expect(r.changed).toBe(true);
+  expect(total(await snapshot(b))).toBe(3);
+  // The owner of the damaged one uploads a good one again.
+  expect(await sync(a)).toMatchObject({ uploaded: true });
+  await sync(b);
+  expect(total(await snapshot(b))).toBe(12);
+
+  const before = await fingerprint(b);
+  for (const [bytes, code] of [[badOnes[0], "other-store"], [badOnes[1], "newer-version"], [badOnes[2], "invalid-file"]] as const)
+    expect(await importInto(b, bytes!)).toEqual({ error: code });
+  expect(await fingerprint(b)).toBe(before);
+});
+
+test("two devices migrated from the same version 1 database do not invent conflicts", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const same = crypto.randomUUID();
+  const different = crypto.randomUUID();
+  const charge = crypto.randomUUID();
+  const pages: Page[] = [];
+  let code = "";
+  let file: number[] = [];
+  let v1: number[] = [];
+  for (const [name, differentPhone] of [["phone", "v1 celular"], ["computer", "v1 compu"]] as const) {
+    const p = await withDatabase(await launch(name));
+    await p.evaluate(async () => {
+      window.database = await window.testApi.openDatabase([window.testApi.MIGRATIONS[0]!]);
+    });
+    await addPatient(p, same);
+    await addPatient(p, different, NAME, differentPhone);
+    await addPayment(p, same, 500, charge);
+    v1 = await p.evaluate(async () => Array.from(await window.database.exportBytes()));
+    await p.evaluate(() => window.database.close());
+    expect(await openDb(p)).toBe("opened");
+    await connectDrive(p, drive);
+    if (!code)
+      ({ code, file } = await p.evaluate(async (store) => {
+        const r = await window.testApi.encryption.createKeys("contraseña ficticia", store);
+        window.keys = r.keys;
+        return { code: r.recoveryCode, file: Array.from(await window.testApi.backup.exportFile(window.database, window.keys)) };
+      }, STORE));
+    else await openKeys(p, file, code);
+    pages.push(p);
+  }
+  const [a, b] = pages as [Page, Page];
+  await edit(a, same, { phone: "editado tras migrar" });
+  await sync(a);
+  // It only asks about what really was already different in version 1.
+  const r = await sync(b);
+  expect(r.comparison).toBe("both");
+  expect(r.conflicts.map((x) => x.options.map((o) => o.value))).toEqual([["v1 celular", "v1 compu"]]);
+  await sync(b, choose(r.conflicts, "v1 compu"));
+  await syncAll([a, b]);
+  expect(await snapshot(a)).toEqual(await snapshot(b));
+  expect((await patientFields(a, same))[1]).toBe("editado tras migrar");
+  expect((await patientFields(a, different))[1]).toBe("v1 compu");
+  expect(total(await snapshot(a))).toBe(500);
+
+  // A file that stayed at version 1 can be imported any number of times without dirtying the history.
+  const old = await a.evaluate(async (v1) => Array.from(await window.testApi.encryption.encrypt(window.keys, new Uint8Array(v1))), v1);
+  const before = await snapshot(a);
+  for (let i = 0; i < 2; i++) expect(await importInto(a, old)).toEqual({ changed: false, conflicts: [] });
+  expect(await snapshot(a)).toEqual(before);
+});
+
+test("every patient write gets marked", async ({ launch }) => {
+  const p = await withDatabase(await launch());
+  await openDb(p);
+  const r = await p.evaluate(async () => {
+    const { sql, FIELDS } = window.testApi;
+    const { db } = window.database;
+    const number = async () => Number(((await db.values(sql`SELECT coalesce(max(number), 0) FROM version`)) as unknown as number[][])[0]![0]);
+    const marks = async () => (await db.values(sql`SELECT key, number FROM mark ORDER BY key`)) as unknown as [string, number][];
+    const columns = ((await db.values(sql`SELECT name FROM pragma_table_info('patient') WHERE name <> 'id'`)) as unknown as string[][]).map((f) => f[0]);
+    await db.run(sql`INSERT INTO patient VALUES ('p', 'Uno Ficticio', '1')`);
+    const created = await marks();
+    // The statement's OR IGNORE must not prevent the mark from being updated.
+    await db.run(sql`UPDATE OR IGNORE patient SET phone = '2'`);
+    await db.run(sql`INSERT INTO patient VALUES ('p', 'Dos Ficticio', '2') ON CONFLICT (id) DO UPDATE SET name = excluded.name`);
+    const changed = await marks();
+    const before = await number();
+    await db.run(sql`UPDATE patient SET name = name`);
+    const forbidden: string[] = [];
+    for (const q of [sql`UPDATE patient SET id = 'q'`, sql`DELETE FROM patient`]) forbidden.push(await db.run(q).then(() => "allowed", () => "rejected"));
+    return { columns, fields: [...FIELDS], created, changed, unchanged: (await number()) - before, forbidden };
+  });
+  expect(r.columns).toEqual(r.fields);
+  expect(r.created).toEqual([["patient/p/name", 1], ["patient/p/phone", 1]]);
+  expect(r.changed).toEqual([["patient/p/name", 3], ["patient/p/phone", 2]]);
+  expect(r.unchanged).toBe(0);
+  expect(r.forbidden).toEqual(["rejected", "rejected"]);
+});
+
+test("the new password reaches the others and the previous one is not uploaded again", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const [a, b] = (await team(launch, drive, ["phone", "computer"])).pages as [Page, Page];
+  await addPatient(a);
+  await syncAll([a, b]);
+  await a.evaluate(async (current) => {
+    window.keys = await window.testApi.backup.changeBackupPassword({ database: window.database, keys: window.keys, current: { password: current }, next: "contraseña nueva ficticia" });
+  }, PASSWORD);
+  await sync(a);
+  await addPayment(b, await addPatient(b), 1); // b still has the old keys in memory
+  expect(await sync(b)).toMatchObject({ conflicts: [], notices: [], changed: true, uploaded: true });
+
+  const fromB = drive.of(await identity(b)).at(-1)![1].bytes;
+  const opens = (password: string) =>
+    a.evaluate(
+      async ({ file, password }) => window.testApi.encryption.openBackup(new Uint8Array(file), { password }).then(() => true, () => false),
+      { file: Array.from(fromB), password },
+    );
+  expect(await opens("contraseña nueva ficticia")).toBe(true);
+  expect(await opens(PASSWORD)).toBe(false);
+});
+
+/** mulberry32: the same seed repeats the same history. */
+function random(seed: number) {
+  return () => {
+    let t = (seed += 0x6d2b79f5);
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * "Undo" takes this device back to an earlier local copy. A payment that had already reached Drive
+ * (or that another device has) comes back on syncing; only one that never left can disappear.
+ */
+test("random history among three devices: they converge and no confirmed payment is missing or extra", async ({ launch }) => {
+  test.setTimeout(240_000);
+  const SEED = 20261223;
+  const STEPS = 300;
+  const next = random(SEED);
+  const pick = <T>(list: T[]) => list[Math.floor(next() * list.length)]!;
+  const drive = new FakeDrive();
+  const { pages } = await team(launch, drive);
+  const captured = new Map<string, number>();
+  const confirmed = new Set<string>();
+  const counts = { payments: 0, cuts: 0, undos: 0, conflicts: 0 };
+  const ids = async (p: Page) => (await snapshot(p)).payments.map((f) => String(f[0]));
+
+  const syncDevice = async (p: Page, resolve: boolean) => {
+    let r = await sync(p);
+    if (r.conflicts.length && resolve) {
+      counts.conflicts += r.conflicts.length;
+      const inOrder = [...r.conflicts].sort((x, y) => (x.key < y.key ? -1 : 1));
+      r = await sync(p, Object.fromEntries(inOrder.map((x) => [x.id, pick(x.options).value])));
+      expect(r.conflicts).toEqual([]);
+    }
+    if (r.uploaded) for (const id of await ids(p)) confirmed.add(id);
+    return r;
+  };
+
+  try {
+    for (let step = 0; step < STEPS; step++) {
+      const p = pick(pages);
+      const roll = next();
+      const patients = (await snapshot(p)).patients.map((f) => String(f[0]));
+      if (roll < 0.08 || !patients.length) await addPatient(p, `p${String(step).padStart(3, "0")}`);
+      else if (roll < 0.43) {
+        const cents = 1 + Math.floor(next() * 100_000);
+        captured.set(await addPayment(p, pick(patients), cents), cents);
+        counts.payments++;
+      } else if (roll < 0.63) await edit(p, pick(patients), next() < 0.5 ? { phone: `t${step}` } : { name: `Editado Ficticio ${step}` });
+      else if (roll < 0.87) await syncDevice(p, next() < 0.6);
+      else if (roll < 0.95) {
+        const [op, how] = pick([["list", "error"], ["download", "error"], ["upload", "cut"], ["upload", "error"]] as const);
+        drive.failures = { [op]: how };
+        // With unchanged data it may not reach the operation that fails.
+        await syncDevice(p, false).catch((e: Error) => expect(e.message).toMatch(/no network|was cut/));
+        drive.failures = {};
+        counts.cuts++;
+      } else {
+        const list = await copies(p);
+        if (list.length) {
+          await undo(p, pick(list));
+          counts.undos++;
+        }
+      }
+    }
+
+    const alive = new Set((await Promise.all(pages.map(ids))).flat());
+    let quiet = false;
+    for (let round = 0; round < 6 && !quiet; round++) {
+      quiet = true;
+      for (const p of pages) {
+        const r = await syncDevice(p, true);
+        quiet &&= !r.changed && !r.uploaded;
+      }
+    }
+    expect(quiet).toBe(true);
+
+    const final = await snapshot(pages[0]!);
+    for (const p of pages.slice(1)) expect(await snapshot(p)).toEqual(final);
+    const finals = new Set(final.payments.map((f) => String(f[0])));
+    expect(finals.size).toBe(final.payments.length);
+    expect([...confirmed, ...alive].filter((id) => !finals.has(id))).toEqual([]);
+    for (const f of final.payments) expect(f[2]).toBe(captured.get(String(f[0])));
+    expect(total(final)).toBe([...finals].reduce((t, id) => t + captured.get(id)!, 0));
+    for (const [what, howMany] of Object.entries(counts)) expect(howMany, what).toBeGreaterThan(0);
+    console.log(`seed ${SEED}: ${JSON.stringify(counts)}; captured ${captured.size}, final ${finals.size}`);
+    drive.checkPrivacy();
+  } catch (e) {
+    console.log(`FAILED with seed ${SEED}: ${JSON.stringify(counts)}`);
+    throw e;
+  }
+});

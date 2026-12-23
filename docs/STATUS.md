@@ -17,12 +17,12 @@ Read at the start of every session and updated at the end.
 Ideas that come up along the way are written here, not built.
 
 ## Done
-**Git:** local only, no copy on GitHub. Chained branches: `main`, `ci`, `prueba-tecnica`, `disenos`, `focus`.
+**Git:** local only, no copy on GitHub. Chained branches: `main`, `ci`, `prueba-tecnica`, `disenos`, `focus`, `english`.
 
-**Technical proof passed on 2026-12-23**, in Edge, desktop and phone sizes: 80 tests (`npm run test:prueba`, about 5 min).
+**Technical proof passed on 2026-12-23**, in Edge, desktop and phone sizes: 80 tests (`npm run test:browser`, about 5 min).
 - `src/core/database/`: persistent SQLite, offline, migrations with a prior copy.
 - `src/core/encryption/`: backup that opens with a password or a code.
-- `src/modulos/respaldo/`: merges three devices by history, with a simulated Drive.
+- `src/modules/backup/`: merges three devices by history, with a simulated Drive.
 
 **Six designs** in `disenos/`, with fictional data and two brands: 27 tests (`npm run test:disenos`). When building the chosen one: decide whether to bundle a font (Mostrador and Tablero use fonts that only Windows has) and remove the other proposals.
 
@@ -51,10 +51,10 @@ Ideas that come up along the way are written here, not built.
 
 ## To solve in stage B
 - **Before undoing or restoring:** sync first and warn. Anything that never left the device is discarded, and only one "before replacing" copy remains, which the next one overwrites.
-- **Password:** require a minimum length; an empty one is accepted today. Always store the `claves` returned by `sincronizar`. A password conflict needs its own screen: the value is not readable.
+- **Password:** require a minimum length; an empty one is accepted today. Always store the `keys` returned by `sync`. A password conflict needs its own screen: the value is not readable.
 - **Renewing keys** (before selling): changing the password does not lock out someone who knows the old one and has an old backup; the recovery code cannot be changed.
 - **Orphan backups:** each restore starts a series of files that nobody deletes.
-- **Future migrations** that modify `patient`: set `merging = 1`, or they will create false conflicts. Every new editable field goes in `CAMPOS` with its trigger.
+- **Future migrations** that modify `patient`: set `merging = 1`, or they will create false conflicts. Every new editable field goes in `FIELDS` with its trigger.
 - **Truncated backup:** if the app closes or the network drops between uploading and verifying, the damaged file may stay in Drive and retention may prefer it over that day's good one. Current data is not affected. Check what the real Drive leaves behind.
 - **Production:** `public/_headers` needs `script-src 'self' 'wasm-unsafe-eval'`.
 - **Size:** exporting and merging load the whole database in memory; measure on a real phone.

@@ -1,6 +1,6 @@
 node_modules/
 dist/
-dist-prueba/
+dist-browser-tests/
 .wrangler/
 .dev.vars
 .env
