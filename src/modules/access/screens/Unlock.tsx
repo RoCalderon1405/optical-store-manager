@@ -27,12 +27,12 @@ export function Unlock({ database, email, onOpen }: { database: Database; email:
   );
 
   return (
-    <Screen key="unlock" title="Entrar">
+    <Screen key="unlock" title="Entrar" round>
       <AccessForm action="Entrar" working="Entrando…" save={async (values) => onOpen(await unlock(database, String(values.password)))}>
         {who}
         <PasswordField name="password" label="Contraseña" autoComplete="current-password" />
       </AccessForm>
-      <Button className="mt-3" onClick={() => setForgot(true)}>Olvidé mi contraseña</Button>
+      <Button variant="text" className="mx-auto mt-2" onClick={() => setForgot(true)}>Olvidé mi contraseña</Button>
     </Screen>
   );
 }

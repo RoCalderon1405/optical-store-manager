@@ -2,17 +2,28 @@ import { Form } from "@base-ui/react/form";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "../../../common/Button";
 import { fieldErrors } from "../domain";
+import "./access.css";
+import { Wall } from "./Wall";
 
-/** One step on its own page. The focus goes to its heading, so it is announced and Tab starts there. */
-export function Screen({ title, children }: { title: string; children: ReactNode }) {
+/**
+ * One step on its own page. The focus goes to its heading, so it is announced and Tab starts there.
+ * `round` is for a step short enough to fit a whole lens.
+ */
+export function Screen({ title, round, children }: { title: string; round?: boolean; children: ReactNode }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { heading.current?.focus(); }, []);
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center p-6">
-      <p className="font-bold text-(--gris)">Gestor óptica</p>
-      <h1 ref={heading} tabIndex={-1} className="mb-2 font-(family-name:--display) text-(length:--t5) leading-tight font-bold outline-none">{title}</h1>
-      {children}
-    </main>
+    <div className="access">
+      <Wall />
+      <main className="access-lens" data-round={round || undefined}>
+        <div className="access-content">
+          {/* The logo takes this place once there is a brand. */}
+          <p className="access-brand">Gestor óptica</p>
+          <h1 ref={heading} tabIndex={-1}>{title}</h1>
+          {children}
+        </div>
+      </main>
+    </div>
   );
 }
 

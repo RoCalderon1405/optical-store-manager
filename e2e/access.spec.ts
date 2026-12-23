@@ -3,13 +3,14 @@ import { EMAIL, field, fillSetup, heading, PASSWORD, press, secret, watch } from
 
 const NEXT = "otra clave ficticia 2";
 
-/** Screenshots: light on the desktop, dark on the phone. */
-test.beforeEach(async ({ page }, info) => {
-  await page.emulateMedia({ colorScheme: info.project.name === "celular" ? "dark" : "light" });
-});
-
-const shot = (page: Page, step: string) =>
-  page.screenshot({ path: `test-results/capturas/access-${step}-${test.info().project.name}.png`, fullPage: true });
+/** Each step in both themes; the app follows the device while it is open. */
+async function shot(page: Page, step: string) {
+  for (const theme of ["dark", "light"] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    await page.screenshot({ path: `test-results/capturas/access-${step}-${theme}-${test.info().project.name}.png`, fullPage: true });
+  }
+}
 
 test("first run, reload, unlock, block and forgotten password", async ({ page }) => {
   const problems = await watch(page);
@@ -104,4 +105,99 @@ test("first run, reload, unlock, block and forgotten password", async ({ page })
   await press(page, "Entrar");
   await expect(heading(page, "Todo listo")).toBeVisible();
   expect(problems).toEqual([]);
+});
+
+/** The last one is what 1280x800 becomes at 200% zoom. */
+const SIZES = [[1280, 800], [1280, 600], [390, 844], [320, 568], [640, 400]] as const;
+
+/**
+ * At every size: no sideways scroll, and each text, field and button is reachable by scrolling and
+ * lies inside the screen and inside the rim of the lens.
+ */
+async function fits(page: Page, step: string) {
+  const original = page.viewportSize()!;
+  for (const [width, height] of SIZES) {
+    await page.setViewportSize({ width, height });
+    const problems = await page.evaluate(() => {
+      const root = document.documentElement;
+      const lens = document.querySelector("main")!;
+      // With the content out of the way, a point hits the lens only if it is inside its curved edge.
+      const bare = document.head.appendChild(document.createElement("style"));
+      bare.textContent = "main * { pointer-events: none !important } .ui-toasts { display: none }";
+      const found: string[] = root.scrollWidth > root.clientWidth ? ["sideways scroll"] : [];
+      for (const element of lens.querySelectorAll("h1, p, label, input, button, code, .ui-hint, .ui-error")) {
+        element.scrollIntoView({ block: "center" });
+        const control = element.matches("input, button, code");
+        const text = document.createRange();
+        text.selectNodeContents(element);
+        for (const box of control ? [element.getBoundingClientRect()] : text.getClientRects()) {
+          // Controls have rounded corners of their own, so they are probed a little inwards.
+          const inset = control ? 4 : 1;
+          for (const x of [box.left + inset, box.right - inset])
+            for (const y of [box.top + inset, box.bottom - inset])
+              if (x < 0 || x > root.clientWidth || y < 0 || y > root.clientHeight || document.elementFromPoint(x, y) !== lens)
+                found.push(`${element.tagName} "${element.textContent || element.getAttribute("name")}" at ${Math.round(x)},${Math.round(y)}`);
+        }
+      }
+      bare.remove();
+      scrollTo(0, 0);
+      return found;
+    });
+    expect(problems, `${step} at ${width}x${height}`).toEqual([]);
+    const name = `test-results/capturas/size-${step}-${width}x${height}-${test.info().project.name}`;
+    await page.screenshot({ path: `${name}.png` });
+    if (await page.evaluate(() => document.documentElement.scrollHeight > innerHeight)) {
+      await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+      await page.screenshot({ path: `${name}-bottom.png` });
+      await page.evaluate(() => scrollTo(0, 0));
+    }
+  }
+  await page.setViewportSize(original);
+}
+
+test("every step fits any window, also with errors, and the decoration stays out of the way", async ({ page }) => {
+  await page.goto("/");
+  await expect(heading(page, "Crea tu acceso")).toBeFocused();
+  const wall = page.locator(".access-wall");
+  await expect(wall).toHaveAttribute("aria-hidden", "true");
+  await expect(wall).toHaveCSS("pointer-events", "none");
+  await expect(wall.locator("a, button, input, [tabindex]")).toHaveCount(0);
+  await expect(page.getByRole("img")).toHaveCount(0);
+
+  await fits(page, "setup");
+  await press(page, "Continuar");
+  await expect(field(page, "Correo")).toHaveAttribute("aria-invalid", "true");
+  await fits(page, "setup-errors");
+
+  await page.reload();
+  const code = await fillSetup(page);
+  await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error("no")); });
+  await press(page, "Copiar");
+  await press(page, "Guardar y entrar");
+  await expect(field(page, "Últimos 4 caracteres del código")).toHaveAttribute("aria-invalid", "true");
+  await fits(page, "code-errors");
+  await field(page, "Últimos 4 caracteres del código").fill(code.slice(-4));
+  await press(page, "Guardar y entrar");
+  await expect(heading(page, "Todo listo")).toBeVisible();
+
+  await press(page, "Bloquear");
+  await fits(page, "unlock");
+  // The plain text button keeps a target a finger can hit and a visible focus.
+  const forgot = page.getByRole("button", { name: "Olvidé mi contraseña" });
+  expect((await forgot.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await secret(page, "Contraseña").focus();
+  for (let i = 0; i < 3; i++) await page.keyboard.press("Tab");
+  await expect(forgot).toBeFocused();
+  await expect(forgot).toHaveCSS("outline-style", "solid");
+  await secret(page, "Contraseña").fill("clave equivocada");
+  await press(page, "Entrar");
+  await expect(secret(page, "Contraseña")).toHaveAttribute("aria-invalid", "true");
+  await fits(page, "unlock-error");
+
+  await press(page, "Olvidé mi contraseña");
+  await fits(page, "recover");
+  await secret(page, "Contraseña nueva").fill("corta");
+  await press(page, "Cambiar contraseña y entrar");
+  await expect(field(page, "Código de recuperación")).toHaveAttribute("aria-invalid", "true");
+  await fits(page, "recover-errors");
 });
