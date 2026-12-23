@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Prueba de base local</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/estilos.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Prueba de base local</h1>
+      <p>Usa solo datos ficticios.</p>
+      <p id="estado" role="status">Abriendo la base…</p>
+      <p id="sin-internet"></p>
+      <p id="error" role="alert" hidden></p>
+      <button id="reintentar" type="button" hidden>Reintentar</button>
+      <div id="contenido" hidden>
+        <form id="paciente">
+          <h2>Paciente</h2>
+          <label>Nombre <input name="nombre" required /></label>
+          <label>Teléfono <input name="telefono" type="tel" /></label>
+          <button>Agregar paciente</button>
+        </form>
+        <form id="pago">
+          <h2>Pago</h2>
+          <label>De quién <select name="paciente" required></select></label>
+          <label>Importe en pesos <input name="importe" inputmode="decimal" required pattern="\d{1,7}(\.\d{1,2})?" /></label>
+          <button>Agregar pago</button>
+        </form>
+        <h2>Lista</h2>
+        <ul id="lista"></ul>
+        <p>Total: <output id="total"></output></p>
+      </div>
+    </main>
+    <script type="module" src="./principal.ts"></script>
+  </body>
+</html>

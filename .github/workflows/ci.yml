@@ -28,6 +28,7 @@ jobs:
       - name: Edge (se instala solo si la imagen no lo trae)
         run: command -v microsoft-edge-stable || npx playwright install msedge
       - run: npm run test:e2e
+      - run: npm run test:prueba
       - if: failure()
         uses: actions/upload-artifact@v7
         with:

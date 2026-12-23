@@ -1,5 +1,6 @@
 node_modules/
 dist/
+dist-prueba/
 .wrangler/
 .dev.vars
 .env

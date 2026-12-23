@@ -12,5 +12,5 @@ export default defineConfig([
     ignores: ["src/server/rutas/publico.ts"],
     rules: { "no-restricted-imports": ["error", { patterns: ["drizzle-orm/d1", "**/db/conexion"] }] },
   },
-  globalIgnores(["dist", ".wrangler", "worker-configuration.d.ts", "test-results", "playwright-report"]),
+  globalIgnores(["dist", "dist-prueba", ".wrangler", "worker-configuration.d.ts", "test-results", "playwright-report"]),
 ]);
