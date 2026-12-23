@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { api, type Marca } from "../api";
 import { aplicarMarca, opticaRecordada } from "../marca";
-import { Boton, Campo, Logo, Mensaje } from "../ui";
-import { useEnvio } from "../usar";
+import { Button as Boton, Field as Campo, Logo, Message as Mensaje } from "../ui";
+import { useSubmit as useEnvio } from "../hooks";
 
 export function Entrar() {
   const ir = useNavigate();
@@ -11,7 +11,7 @@ export function Entrar() {
   const [correo, setCorreo] = useState("");
   const [codigo, setCodigo] = useState("");
   const [paso, setPaso] = useState<"correo" | "codigo">("correo");
-  const { enviando, error, enviar } = useEnvio();
+  const { submitting: enviando, error, submit: enviar } = useEnvio();
 
   useEffect(() => {
     const slug = opticaRecordada();
@@ -32,14 +32,14 @@ export function Entrar() {
   return (
     <main className="grid min-h-dvh place-items-center p-5">
       <form className="panel w-full max-w-sm space-y-5" onSubmit={(e) => { e.preventDefault(); if (paso === "correo") pedir(); else entrar(); }}>
-        {marca && <Logo marca={marca} className="h-14" />}
+        {marca && <Logo brand={marca} className="h-14" />}
         <h1 className="text-2xl font-semibold tracking-tight">Entrar al gestor</h1>
         {paso === "correo" ? (
-          <Campo etiqueta="Correo" type="email" autoComplete="email" required autoFocus value={correo} onChange={(e) => setCorreo(e.target.value)} />
+          <Campo label="Correo" type="email" autoComplete="email" required autoFocus value={correo} onChange={(e) => setCorreo(e.target.value)} />
         ) : (
           <>
             <p className="text-sm text-suave">Si {correo} tiene acceso, recibirá un código de 6 dígitos. Vence en 10 minutos.</p>
-            <Campo etiqueta="Código" inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} required autoFocus
+            <Campo label="Código" inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} required autoFocus
               value={codigo} onChange={(e) => setCodigo(e.target.value.replace(/\D/g, ""))} />
           </>
         )}

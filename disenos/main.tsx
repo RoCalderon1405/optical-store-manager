@@ -1,6 +1,6 @@
 import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { createRoot } from "react-dom/client";
-import { paletaDesdePixeles, PALETAS_LISTAS, type Paleta } from "../src/shared/paleta";
+import { paletteFromPixels as paletaDesdePixeles, READY_PALETTES as PALETAS_LISTAS, type Palette as Paleta } from "../src/shared/palette";
 import { Contexto, DISENOS, Enlace, leerRuta, Logo, MARCAS, url, type Ruta } from "./comun";
 import Agenda from "./d/agenda";
 import Cine from "./d/cine";
@@ -84,7 +84,7 @@ function App() {
   const Propuesta = ruta.d ? PROPUESTAS[ruta.d]! : null;
   return (
     <Contexto.Provider value={valor}>
-      <div style={{ "--primario": paleta.primario, "--acento": paleta.acento } as React.CSSProperties}>
+      <div style={{ "--primario": paleta.primary, "--acento": paleta.accent } as React.CSSProperties}>
         <a className="saltar" href="#contenido">Saltar al contenido</a>
         <nav className="maqueta" aria-label="Controles de la maqueta">
           <Enlace a={{ d: null }} aria-current={ruta.d ? undefined : "page"}>Comparar</Enlace>

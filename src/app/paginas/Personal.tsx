@@ -1,25 +1,25 @@
 import { useState } from "react";
 import { api } from "../api";
 import { useSesion } from "../sesion";
-import { Boton, Campo, Cargando, Casilla, Mensaje, Titulo } from "../ui";
-import { useDatos, useEnvio } from "../usar";
+import { Button as Boton, Field as Campo, Loading as Cargando, Checkbox as Casilla, Message as Mensaje, Title as Titulo } from "../ui";
+import { useData as useDatos, useSubmit as useEnvio } from "../hooks";
 
 type Persona = { id: string; nombre: string; correo: string; rol: "admin" | "optometrista"; accesoTotal: boolean; activo: boolean };
 
 export function Personal() {
   const { sesion } = useSesion();
-  const { datos, error, recargar } = useDatos<Persona[]>("/api/personal");
+  const { data: datos, error, reload: recargar } = useDatos<Persona[]>("/api/personal");
   const [nuevo, setNuevo] = useState(false);
   const [aviso, setAviso] = useState("");
   const cambio = useEnvio();
   const cambiar = (p: Persona, cuerpo: Partial<Persona>) =>
-    cambio.enviar(async () => { await api(`/api/personal/${p.id}`, { metodo: "PATCH", cuerpo }); recargar(); });
+    cambio.submit(async () => { await api(`/api/personal/${p.id}`, { metodo: "PATCH", cuerpo }); recargar(); });
   return (
     <>
       <Titulo extra={<Boton onClick={() => { setNuevo(!nuevo); setAviso(""); }}>{nuevo ? "Cancelar" : "Agregar persona"}</Boton>}>Personal</Titulo>
       <div className="space-y-4">
         {nuevo && <Nueva alCrear={(m) => { setNuevo(false); setAviso(m); recargar(); }} />}
-        {aviso && <Mensaje tipo="bien">{aviso}</Mensaje>}
+        {aviso && <Mensaje tone="success">{aviso}</Mensaje>}
         <Mensaje>{error || cambio.error}</Mensaje>
         {!datos && !error && <Cargando />}
         {datos?.map((p) => {
@@ -30,9 +30,9 @@ export function Personal() {
               <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
                 <span className="text-sm">{p.rol === "admin" ? "Administrador" : "Optometrista"}</span>
                 {p.rol === "optometrista" && p.activo && (
-                  <Casilla checked={p.accesoTotal} disabled={cambio.enviando} onChange={(e) => cambiar(p, { accesoTotal: e.target.checked })}>Acceso total</Casilla>
+                  <Casilla checked={p.accesoTotal} disabled={cambio.submitting} onChange={(e) => cambiar(p, { accesoTotal: e.target.checked })}>Acceso total</Casilla>
                 )}
-                {!yo && <Boton tono="linea" disabled={cambio.enviando} onClick={() => cambiar(p, { activo: !p.activo })}>{p.activo ? "Quitar acceso" : "Reactivar"}</Boton>}
+                {!yo && <Boton variant="outline" disabled={cambio.submitting} onClick={() => cambiar(p, { activo: !p.activo })}>{p.activo ? "Quitar acceso" : "Reactivar"}</Boton>}
               </div>
             </section>
           );
@@ -45,7 +45,7 @@ export function Personal() {
 
 function Nueva({ alCrear }: { alCrear: (mensaje: string) => void }) {
   const [rol, setRol] = useState<Persona["rol"]>("optometrista");
-  const { enviando, error, enviar } = useEnvio();
+  const { submitting: enviando, error, submit: enviar } = useEnvio();
   return (
     <form className="panel grid gap-4 sm:grid-cols-3" onSubmit={(e) => {
       e.preventDefault();
@@ -57,8 +57,8 @@ function Nueva({ alCrear }: { alCrear: (mensaje: string) => void }) {
         alCrear(r.invitacion === "enviada" ? "Acceso creado. Le mandamos un correo." : "Acceso creado, pero el correo no salió. Pídele que entre con su correo.");
       });
     }}>
-      <Campo etiqueta="Nombre completo" name="nombre" required autoFocus />
-      <Campo etiqueta="Correo" name="correo" type="email" required />
+      <Campo label="Nombre completo" name="nombre" required autoFocus />
+      <Campo label="Correo" name="correo" type="email" required />
       <label className="block text-sm font-medium">Rol
         <select className="campo font-normal" value={rol} onChange={(e) => setRol(e.target.value as Persona["rol"])}>
           <option value="optometrista">Optometrista</option><option value="admin">Administrador</option>

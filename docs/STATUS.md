@@ -34,10 +34,10 @@ Ideas that come up along the way are written here, not built.
 
 | Reused | Removed when stage B starts |
 |---|---|
-| `src/shared/paleta.ts`, `src/shared/validacion.ts`, `src/shared/aviso.ts` | `src/server/`, except the table ideas in `src/server/db/schema.ts` |
-| `src/app/imagen.ts`, `src/app/ui.tsx`, `src/app/usar.ts`, `src/app/estilos.css` | `src/app/api.ts`, `src/app/paginas/Personal.tsx`, `src/app/paginas/Entrar.tsx` |
+| `src/shared/palette.ts`, `src/shared/validation.ts`, `src/shared/privacy-notice.ts` | `src/server/` and `src/shared/validacion.ts` (old names it imports), except the table ideas in `src/server/db/schema.ts` |
+| `src/app/image.ts`, `src/app/ui.tsx`, `src/app/hooks.ts`, `src/app/estilos.css` | `src/app/api.ts`, `src/app/paginas/Personal.tsx`, `src/app/paginas/Entrar.tsx` |
 | `src/app/paginas/Pacientes.tsx`, `Ficha.tsx`, `Configuracion.tsx`, `Registro.tsx` (to be adapted) | `migrations/`, `scripts/crear-optica.ts`, `test/acceso.test.ts`, `test/registro.test.ts` |
-| Palette and validation tests in `test/marca.test.ts` | Better Auth, Hono, D1, Resend |
+| Palette and validation tests in `test/brand.test.ts` | Better Auth, Hono, D1, Resend |
 
 ## Pending from the owner
 - [x] Create the repository: `optical-store-manager`

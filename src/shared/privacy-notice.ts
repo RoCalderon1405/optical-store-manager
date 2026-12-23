@@ -1,7 +1,7 @@
-type Datos = { nombre: string; direccion: string; correo: string; telefono: string };
+type StoreDetails = { nombre: string; direccion: string; correo: string; telefono: string };
 
-/** Punto de partida. Un abogado debe revisarlo antes de usarlo con pacientes reales. */
-export const borradorAviso = (o: Datos) => `AVISO DE PRIVACIDAD
+/** Starting point. A lawyer must review it before it is used with real patients. */
+export const draftPrivacyNotice = (o: StoreDetails) => `AVISO DE PRIVACIDAD
 
 ${o.nombre}, con domicilio en ${o.direccion || "[ESCRIBE TU DOMICILIO]"}, es responsable del tratamiento de tus datos personales.
 

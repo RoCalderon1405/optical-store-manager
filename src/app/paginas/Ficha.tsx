@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router";
-import type { Antecedentes } from "../../shared/validacion";
+import type { MedicalHistory as Antecedentes } from "../../shared/validation";
 import { api } from "../api";
 import { useSesion } from "../sesion";
-import { Boton, Campo, Cargando, Mensaje, Titulo } from "../ui";
-import { useDatos, useEnvio } from "../usar";
+import { Button as Boton, Field as Campo, Loading as Cargando, Message as Mensaje, Title as Titulo } from "../ui";
+import { useData as useDatos, useSubmit as useEnvio } from "../hooks";
 import { Estado } from "./Pacientes";
 
 type Paciente = {
@@ -15,7 +15,7 @@ type Paciente = {
 
 export function Ficha() {
   const { id } = useParams();
-  const { datos: p, error, recargar } = useDatos<Paciente>(`/api/pacientes/${id}`);
+  const { data: p, error, reload: recargar } = useDatos<Paciente>(`/api/pacientes/${id}`);
   if (error) return <Mensaje>{error}</Mensaje>;
   if (!p) return <Cargando />;
   return (
@@ -41,7 +41,7 @@ function Enlace({ p }: { p: Paciente }) {
   const { sesion: { optica } } = useSesion();
   const [r, setR] = useState<{ url: string; correo: "enviado" | "sin-correo" | "error" }>();
   const [copiado, setCopiado] = useState(false);
-  const { enviando, error, enviar } = useEnvio();
+  const { submitting: enviando, error, submit: enviar } = useEnvio();
   const texto = r && `Hola, ${p.nombre.split(" ")[0]}. Completa tu registro en ${optica.nombre} antes de tu visita: ${r.url}`;
   return (
     <section className="panel space-y-4">
@@ -56,12 +56,12 @@ function Enlace({ p }: { p: Paciente }) {
         </>
       ) : (
         <>
-          {r.correo === "enviado" && <Mensaje tipo="bien">Enlace enviado a {p.correo}.</Mensaje>}
+          {r.correo === "enviado" && <Mensaje tone="success">Enlace enviado a {p.correo}.</Mensaje>}
           {r.correo === "error" && <Mensaje>No se pudo enviar el correo. Compártelo por WhatsApp.</Mensaje>}
           <div className="flex flex-wrap gap-3">
             <a href={`https://wa.me/52${p.telefono}?text=${encodeURIComponent(texto!)}`} target="_blank" rel="noopener noreferrer"
               className="inline-flex min-h-12 items-center rounded-lg bg-primario px-5 font-medium text-white hover:opacity-90">Compartir por WhatsApp</a>
-            <Boton tono="linea" onClick={async () => { await navigator.clipboard.writeText(r.url); setCopiado(true); }}>{copiado ? "Copiado" : "Copiar enlace"}</Boton>
+            <Boton variant="outline" onClick={async () => { await navigator.clipboard.writeText(r.url); setCopiado(true); }}>{copiado ? "Copiado" : "Copiar enlace"}</Boton>
           </div>
         </>
       )}
@@ -70,7 +70,7 @@ function Enlace({ p }: { p: Paciente }) {
 }
 
 function Datos({ p, alGuardar }: { p: Paciente; alGuardar: () => void }) {
-  const { enviando, error, enviar } = useEnvio();
+  const { submitting: enviando, error, submit: enviar } = useEnvio();
   const [guardado, setGuardado] = useState(false);
   return (
     <form className="panel grid gap-4 sm:grid-cols-2" onChange={() => setGuardado(false)} onSubmit={(e) => {
@@ -85,19 +85,19 @@ function Datos({ p, alGuardar }: { p: Paciente; alGuardar: () => void }) {
       });
     }}>
       <h2 className="text-lg font-semibold sm:col-span-2">Datos</h2>
-      <Campo etiqueta="Nombre completo" name="nombre" required defaultValue={p.nombre} />
-      <Campo etiqueta="Teléfono" name="telefono" type="tel" required defaultValue={p.telefono} />
-      <Campo etiqueta="Correo" name="correo" type="email" defaultValue={p.correo} />
-      <Campo etiqueta="Fecha de nacimiento" name="nacimiento" type="date" defaultValue={p.nacimiento ?? ""} />
-      <Campo etiqueta="Ocupación" name="ocupacion" defaultValue={p.ocupacion} />
-      <Campo etiqueta="Madre, padre o tutor" name="tutor" defaultValue={p.tutor} />
+      <Campo label="Nombre completo" name="nombre" required defaultValue={p.nombre} />
+      <Campo label="Teléfono" name="telefono" type="tel" required defaultValue={p.telefono} />
+      <Campo label="Correo" name="correo" type="email" defaultValue={p.correo} />
+      <Campo label="Fecha de nacimiento" name="nacimiento" type="date" defaultValue={p.nacimiento ?? ""} />
+      <Campo label="Ocupación" name="ocupacion" defaultValue={p.ocupacion} />
+      <Campo label="Madre, padre o tutor" name="tutor" defaultValue={p.tutor} />
       <label className="block text-sm font-medium sm:col-span-2">Notas internas
         <textarea name="notas" rows={3} maxLength={2000} className="campo font-normal" defaultValue={p.notas} />
       </label>
       <div className="space-y-3 sm:col-span-2">
         <Mensaje>{error}</Mensaje>
-        {guardado && <Mensaje tipo="bien">Cambios guardados.</Mensaje>}
-        <Boton type="submit" tono="linea" disabled={enviando}>Guardar cambios</Boton>
+        {guardado && <Mensaje tone="success">Cambios guardados.</Mensaje>}
+        <Boton type="submit" variant="outline" disabled={enviando}>Guardar cambios</Boton>
       </div>
     </form>
   );

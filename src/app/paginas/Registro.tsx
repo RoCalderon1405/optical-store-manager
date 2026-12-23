@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import { edad } from "../../shared/validacion";
+import { age as edad } from "../../shared/validation";
 import { api, mensajeDe, type Marca } from "../api";
 import { aplicarMarca } from "../marca";
-import { Boton, Campo, Cargando, Casilla, Logo, Mensaje } from "../ui";
-import { useEnvio } from "../usar";
+import { Button as Boton, Field as Campo, Loading as Cargando, Checkbox as Casilla, Logo, Message as Mensaje } from "../ui";
+import { useSubmit as useEnvio } from "../hooks";
 
 type Vista = { optica: Marca; aviso: { texto: string; version: number }; hoy: string; paciente: { nombre: string; telefono: string; correo: string } };
 
@@ -14,7 +14,7 @@ export function Registro() {
   const [falla, setFalla] = useState("");
   const [listo, setListo] = useState(false);
   const [nacimiento, setNacimiento] = useState("");
-  const { enviando, error, enviar } = useEnvio();
+  const { submitting: enviando, error, submit: enviar } = useEnvio();
 
   useEffect(() => {
     api<Vista>("/api/registro/consultar", { cuerpo: { token } })
@@ -26,7 +26,7 @@ export function Registro() {
   const { optica, paciente, aviso, hoy } = vista;
   if (listo) return (
     <main className="mx-auto max-w-md space-y-6 p-6 pt-20">
-      <Logo marca={optica} className="h-16" />
+      <Logo brand={optica} className="h-16" />
       <h1 className="text-3xl font-semibold tracking-tight">Tu registro está completo</h1>
       <p className="text-suave">Gracias. {optica.nombre} ya tiene tus datos. Puedes cerrar esta página.</p>
     </main>
@@ -35,7 +35,7 @@ export function Registro() {
 
   return (
     <main className="mx-auto max-w-2xl px-5 py-8 sm:py-14">
-      <Logo marca={optica} className="h-14" />
+      <Logo brand={optica} className="h-14" />
       <h1 className="mt-8 text-3xl font-semibold tracking-tight">Completa tu registro</h1>
       <p className="mt-2 mb-8 text-suave">Toma unos minutos y nos ayuda a atenderte mejor.</p>
       <form className="space-y-5" onSubmit={(e) => {
@@ -60,12 +60,12 @@ export function Registro() {
       }}>
         <fieldset className="panel grid gap-4 sm:grid-cols-2">
           <legend className="float-left mb-4 text-lg font-semibold sm:col-span-2">Tus datos</legend>
-          <Campo etiqueta="Nombre completo" name="nombre" autoComplete="name" required defaultValue={paciente.nombre} />
-          <Campo etiqueta="Teléfono" name="telefono" type="tel" autoComplete="tel" required defaultValue={paciente.telefono} />
-          <Campo etiqueta="Correo (opcional)" name="correo" type="email" autoComplete="email" defaultValue={paciente.correo} />
-          <Campo etiqueta="Fecha de nacimiento" name="nacimiento" type="date" required min="1900-01-01" max={hoy} value={nacimiento} onChange={(e) => setNacimiento(e.target.value)} />
-          <Campo etiqueta="Ocupación (opcional)" name="ocupacion" />
-          {menor && <Campo etiqueta="Madre, padre o tutor" name="tutor" required minLength={3} />}
+          <Campo label="Nombre completo" name="nombre" autoComplete="name" required defaultValue={paciente.nombre} />
+          <Campo label="Teléfono" name="telefono" type="tel" autoComplete="tel" required defaultValue={paciente.telefono} />
+          <Campo label="Correo (opcional)" name="correo" type="email" autoComplete="email" defaultValue={paciente.correo} />
+          <Campo label="Fecha de nacimiento" name="nacimiento" type="date" required min="1900-01-01" max={hoy} value={nacimiento} onChange={(e) => setNacimiento(e.target.value)} />
+          <Campo label="Ocupación (opcional)" name="ocupacion" />
+          {menor && <Campo label="Madre, padre o tutor" name="tutor" required minLength={3} />}
         </fieldset>
         <fieldset className="panel space-y-4">
           <legend className="float-left mb-2 w-full text-lg font-semibold">Tu salud visual</legend>
@@ -74,15 +74,15 @@ export function Registro() {
             <Casilla name="usaLentes">Uso lentes o lentes de contacto</Casilla><Casilla name="diabetes">Tengo diabetes</Casilla>
             <Casilla name="hipertension">Tengo presión alta</Casilla><Casilla name="cirugiaOcular">Me han operado de los ojos</Casilla>
           </div>
-          <Campo etiqueta="Alergias (opcional)" name="alergias" maxLength={500} />
-          <Campo etiqueta="Medicamentos que tomas (opcional)" name="medicamentos" maxLength={500} />
-          <Campo etiqueta="¿Algo más que debamos saber? (opcional)" name="otros" maxLength={1000} />
+          <Campo label="Alergias (opcional)" name="alergias" maxLength={500} />
+          <Campo label="Medicamentos que tomas (opcional)" name="medicamentos" maxLength={500} />
+          <Campo label="¿Algo más que debamos saber? (opcional)" name="otros" maxLength={1000} />
         </fieldset>
         <section className="panel space-y-4">
           <h2 className="text-lg font-semibold">Aviso de privacidad</h2>
           <div tabIndex={0} role="region" aria-label="Texto del aviso de privacidad" className="max-h-72 overflow-y-auto rounded-lg bg-fondo p-4 text-sm leading-relaxed whitespace-pre-wrap">{aviso.texto}</div>
           <Casilla name="acepta" required>Leí el aviso y doy mi consentimiento expreso para el uso de {menor ? "los datos personales y de salud del menor" : "mis datos personales y de salud"}.</Casilla>
-          <Campo etiqueta={menor ? "Firma: nombre completo de la madre, padre o tutor" : "Firma: escribe tu nombre completo"} name="firma" required minLength={3} />
+          <Campo label={menor ? "Firma: nombre completo de la madre, padre o tutor" : "Firma: escribe tu nombre completo"} name="firma" required minLength={3} />
         </section>
         <Mensaje>{error}</Mensaje>
         <Boton type="submit" disabled={enviando} className="w-full">{enviando ? "Enviando…" : "Terminar registro"}</Boton>

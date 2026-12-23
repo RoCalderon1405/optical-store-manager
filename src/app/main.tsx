@@ -11,11 +11,11 @@ import { Pacientes } from "./paginas/Pacientes";
 import { Personal } from "./paginas/Personal";
 import { Registro } from "./paginas/Registro";
 import { ContextoSesion, useSesion } from "./sesion";
-import { Boton, Cargando, Logo, Mensaje } from "./ui";
-import { useDatos } from "./usar";
+import { Button as Boton, Loading as Cargando, Logo, Message as Mensaje } from "./ui";
+import { useData as useDatos } from "./hooks";
 
 function Privado() {
-  const { datos: sesion, error, recargar } = useDatos<Sesion>("/api/sesion");
+  const { data: sesion, error, reload: recargar } = useDatos<Sesion>("/api/sesion");
   useEffect(() => { if (sesion) aplicarMarca(sesion.optica); }, [sesion]);
   if (error === "Inicia sesión") return <Navigate to="/entrar" replace />;
   if (error) return <div className="mx-auto max-w-md space-y-4 p-6"><Mensaje>{error}</Mensaje><Boton onClick={recargar}>Reintentar</Boton></div>;
@@ -35,7 +35,7 @@ function Marco() {
   return (
     <div className="min-h-dvh md:grid md:grid-cols-[240px_1fr]">
       <aside className="flex items-center justify-between border-b border-linea bg-white px-5 py-4 md:sticky md:top-0 md:h-dvh md:flex-col md:items-stretch md:justify-start md:gap-8 md:border-r md:border-b-0 md:p-7">
-        <Logo marca={optica} className="h-9 md:h-14" />
+        <Logo brand={optica} className="h-9 md:h-14" />
         <nav aria-label="Secciones" className="fixed inset-x-0 bottom-0 z-10 flex border-t border-linea bg-white pb-[env(safe-area-inset-bottom)] md:static md:flex-col md:gap-1 md:border-0">
           {secciones.map(([a, texto]) => (
             <NavLink key={a} to={a} className={({ isActive }) =>

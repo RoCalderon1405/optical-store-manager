@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { contraste } from "../src/shared/paleta";
+import { contrast as contraste } from "../src/shared/palette";
 import { DISENOS, MARCAS } from "./comun";
 import { PACIENTES, RESUMEN, saldo } from "./datos";
 

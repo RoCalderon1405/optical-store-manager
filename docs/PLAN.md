@@ -75,7 +75,7 @@ src/registration/   patient page, without access to the database
 ```
 Dependencies point inwards; a module does not use another module's internal files; no interfaces "just in case". Money in whole cents and UUID identifiers.
 
-**Reused from phase 1:** `src/shared/paleta.ts`, `src/shared/validacion.ts`, `src/app/imagen.ts`, `src/app/ui.tsx`, patient and settings screens, and the useful tables. **Removed:** `src/server/`, Better Auth, Hono, D1 and Resend; they stay in git under the tag `version-nube`.
+**Reused from phase 1:** `src/shared/palette.ts`, `src/shared/validation.ts`, `src/app/image.ts`, `src/app/ui.tsx`, patient and settings screens, and the useful tables. **Removed:** `src/server/`, Better Auth, Hono, D1 and Resend; they stay in git under the tag `version-nube`.
 
 ## Quality, memory and agents
 - **Repeated code:** `fallow` detects duplicates, dead code and layer violations (if it fails on Windows: `jscpd` and `dependency-cruiser`). It runs when Claude finishes with changes in `src/`, before `git push` and on every pull request. Claude fixes what it detects.

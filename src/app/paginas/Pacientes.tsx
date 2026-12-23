@@ -1,8 +1,8 @@
 import { useDeferredValue, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { api } from "../api";
-import { Boton, Campo, Cargando, Mensaje, Titulo } from "../ui";
-import { useDatos, useEnvio } from "../usar";
+import { Button as Boton, Field as Campo, Loading as Cargando, Message as Mensaje, Title as Titulo } from "../ui";
+import { useData as useDatos, useSubmit as useEnvio } from "../hooks";
 
 type Fila = { id: string; nombre: string; telefono: string; estado: "pendiente" | "completo" };
 
@@ -15,7 +15,7 @@ export const Estado = ({ estado }: { estado: Fila["estado"] }) => (
 export function Pacientes() {
   const [q, setQ] = useState("");
   const [nuevo, setNuevo] = useState(false);
-  const { datos, error } = useDatos<Fila[]>(`/api/pacientes?q=${encodeURIComponent(useDeferredValue(q))}`);
+  const { data: datos, error } = useDatos<Fila[]>(`/api/pacientes?q=${encodeURIComponent(useDeferredValue(q))}`);
   return (
     <>
       <Titulo extra={<Boton onClick={() => setNuevo(!nuevo)}>{nuevo ? "Cancelar" : "Nuevo paciente"}</Boton>}>Pacientes</Titulo>
@@ -41,16 +41,16 @@ export function Pacientes() {
 
 function Nuevo() {
   const ir = useNavigate();
-  const { enviando, error, enviar } = useEnvio();
+  const { submitting: enviando, error, submit: enviar } = useEnvio();
   return (
     <form className="panel mb-6 grid gap-4 sm:grid-cols-3" onSubmit={(e) => {
       e.preventDefault();
       const cuerpo = Object.fromEntries(new FormData(e.currentTarget));
       enviar(async () => { ir(`/pacientes/${(await api<{ id: string }>("/api/pacientes", { cuerpo })).id}`); });
     }}>
-      <Campo etiqueta="Nombre completo" name="nombre" required autoFocus />
-      <Campo etiqueta="Teléfono" name="telefono" type="tel" required />
-      <Campo etiqueta="Correo (opcional)" name="correo" type="email" />
+      <Campo label="Nombre completo" name="nombre" required autoFocus />
+      <Campo label="Teléfono" name="telefono" type="tel" required />
+      <Campo label="Correo (opcional)" name="correo" type="email" />
       <div className="space-y-3 sm:col-span-3">
         <Mensaje>{error}</Mensaje>
         <Boton type="submit" disabled={enviando}>Guardar y continuar</Boton>

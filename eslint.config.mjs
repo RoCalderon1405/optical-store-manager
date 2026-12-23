@@ -7,7 +7,7 @@ export default defineConfig([
   { rules: { "@typescript-eslint/no-unused-vars": ["error", { ignoreRestSiblings: true, varsIgnorePattern: "^_" }] } },
   { files: ["src/app/**/*.tsx"], ...reactHooks.configs.flat.recommended },
   {
-    // Las rutas solo tocan datos a través de por-optica.ts, que filtra por óptica.
+    // Routes only touch data through por-optica.ts, which filters by store.
     files: ["src/server/rutas/**/*.ts"],
     ignores: ["src/server/rutas/publico.ts"],
     rules: { "no-restricted-imports": ["error", { patterns: ["drizzle-orm/d1", "**/db/conexion"] }] },

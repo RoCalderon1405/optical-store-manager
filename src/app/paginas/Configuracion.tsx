@@ -1,16 +1,16 @@
 import { useState } from "react";
-import { borradorAviso } from "../../shared/aviso";
-import { esLegible, hacerLegible, PALETAS_LISTAS } from "../../shared/paleta";
+import { draftPrivacyNotice as borradorAviso } from "../../shared/privacy-notice";
+import { isReadable as esLegible, makeReadable as hacerLegible, READY_PALETTES as PALETAS_LISTAS } from "../../shared/palette";
 import { api, mensajeDe, type Marca } from "../api";
-import { leerLogo, prepararLogo, type LogoLeido } from "../imagen";
+import { prepareLogo as prepararLogo, readLogo as leerLogo, type LoadedLogo as LogoLeido } from "../image";
 import { useSesion } from "../sesion";
-import { Boton, Campo, Cargando, Logo, Mensaje, Titulo } from "../ui";
-import { useDatos, useEnvio } from "../usar";
+import { Button as Boton, Field as Campo, Loading as Cargando, Logo, Message as Mensaje, Title as Titulo } from "../ui";
+import { useData as useDatos, useSubmit as useEnvio } from "../hooks";
 
 type Optica = Marca & { telefono: string; correo: string; direccion: string; aviso: string; avisoVersion: number; configurada: boolean };
 
 export function Configuracion() {
-  const { datos, error } = useDatos<Optica>("/api/optica");
+  const { data: datos, error } = useDatos<Optica>("/api/optica");
   if (error) return <Mensaje>{error}</Mensaje>;
   return datos ? <Formulario o={datos} /> : <Cargando />;
 }
@@ -22,7 +22,7 @@ function Formulario({ o }: { o: Optica }) {
   const [nota, setNota] = useState("");
   const [errorLogo, setErrorLogo] = useState("");
   const [guardado, setGuardado] = useState(false);
-  const { enviando, error, enviar } = useEnvio();
+  const { submitting: enviando, error, submit: enviar } = useEnvio();
   const poner = (cambio: Partial<Optica>) => { setF((x) => ({ ...x, ...cambio })); setGuardado(false); };
 
   const elegir = async (archivo?: File) => {
@@ -31,9 +31,9 @@ function Formulario({ o }: { o: Optica }) {
     try {
       const l = await leerLogo(archivo);
       setLogo(l);
-      if (l.paleta) poner({ colorPrimario: l.paleta.primario, colorAcento: l.paleta.acento });
+      if (l.palette) poner({ colorPrimario: l.palette.primary, colorAcento: l.palette.accent });
       else setGuardado(false);
-      setNota(l.paleta ? "Tomamos estos colores de tu logo. Puedes cambiarlos." : "Tu logo no tiene color propio. Elige una paleta.");
+      setNota(l.palette ? "Tomamos estos colores de tu logo. Puedes cambiarlos." : "Tu logo no tiene color propio. Elige una paleta.");
     } catch (e) { setErrorLogo(mensajeDe(e)); }
   };
 
@@ -65,25 +65,25 @@ function Formulario({ o }: { o: Optica }) {
       <div className="space-y-5">
         <section className="panel grid gap-4 sm:grid-cols-2">
           <h2 className="text-lg font-semibold sm:col-span-2">Tu óptica</h2>
-          <Campo etiqueta="Nombre" required value={f.nombre} onChange={(e) => poner({ nombre: e.target.value })} />
-          <Campo etiqueta="Teléfono" type="tel" value={f.telefono} onChange={(e) => poner({ telefono: e.target.value })} />
-          <Campo etiqueta="Correo" type="email" value={f.correo} onChange={(e) => poner({ correo: e.target.value })} ayuda="Aquí llegan las respuestas de tus pacientes." />
-          <Campo etiqueta="Dirección" value={f.direccion} onChange={(e) => poner({ direccion: e.target.value })} />
+          <Campo label="Nombre" required value={f.nombre} onChange={(e) => poner({ nombre: e.target.value })} />
+          <Campo label="Teléfono" type="tel" value={f.telefono} onChange={(e) => poner({ telefono: e.target.value })} />
+          <Campo label="Correo" type="email" value={f.correo} onChange={(e) => poner({ correo: e.target.value })} hint="Aquí llegan las respuestas de tus pacientes." />
+          <Campo label="Dirección" value={f.direccion} onChange={(e) => poner({ direccion: e.target.value })} />
         </section>
 
         <section className="panel space-y-5">
           <h2 className="text-lg font-semibold">Logo y colores</h2>
           <div className="grid gap-6 sm:grid-cols-2">
             <div className="space-y-5">
-              <Campo etiqueta="Logo" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onChange={(e) => elegir(e.target.files?.[0])} ayuda="PNG, JPG, WebP o SVG." />
+              <Campo label="Logo" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onChange={(e) => elegir(e.target.files?.[0])} hint="PNG, JPG, WebP o SVG." />
               <Mensaje>{errorLogo}</Mensaje>
-              {nota && <Mensaje tipo="aviso">{nota}</Mensaje>}
+              {nota && <Mensaje tone="warning">{nota}</Mensaje>}
               <div className="flex flex-wrap gap-6">{color("colorPrimario", "Principal")}{color("colorAcento", "Acento")}</div>
               <div className="flex flex-wrap gap-2" role="group" aria-label="Paletas listas">
                 {PALETAS_LISTAS.map((p) => (
-                  <button key={p.nombre} type="button" onClick={() => { poner({ colorPrimario: p.primario, colorAcento: p.acento }); setNota(""); }}
+                  <button key={p.name} type="button" onClick={() => { poner({ colorPrimario: p.primary, colorAcento: p.accent }); setNota(""); }}
                     className="flex min-h-11 items-center gap-2 rounded-lg border border-linea px-3 text-sm hover:border-acento">
-                    <span aria-hidden className="size-4 rounded-full" style={{ background: p.primario }} /><span aria-hidden className="-ml-3 size-4 rounded-full" style={{ background: p.acento }} />{p.nombre}
+                    <span aria-hidden className="size-4 rounded-full" style={{ background: p.primary }} /><span aria-hidden className="-ml-3 size-4 rounded-full" style={{ background: p.accent }} />{p.name}
                   </button>
                 ))}
               </div>
@@ -92,8 +92,8 @@ function Formulario({ o }: { o: Optica }) {
               style={{ "--primario": f.colorPrimario, "--acento": f.colorAcento } as React.CSSProperties}>
               <p className="text-xs text-suave">Vista previa</p>
               {logo
-                ? <img src={logo.imagen.src} alt="Logo nuevo" className="h-14 max-w-full object-contain object-left" style={logo.claro ? { background: f.colorPrimario, padding: 8, borderRadius: 6 } : undefined} />
-                : <Logo marca={{ ...f, colorPrimario: f.colorPrimario }} className="h-14" />}
+                ? <img src={logo.image.src} alt="Logo nuevo" className="h-14 max-w-full object-contain object-left" style={logo.light ? { background: f.colorPrimario, padding: 8, borderRadius: 6 } : undefined} />
+                : <Logo brand={{ ...f, colorPrimario: f.colorPrimario }} className="h-14" />}
               <p className="text-2xl font-semibold" style={{ color: f.colorPrimario }}>Bienvenido</p>
               <p className="text-sm font-medium" style={{ color: f.colorAcento }}>Tu registro está casi listo</p>
               <span className="inline-block rounded-lg px-5 py-3 font-medium text-white" style={{ background: f.colorPrimario }}>Continuar</span>
@@ -104,13 +104,13 @@ function Formulario({ o }: { o: Optica }) {
         <section className="panel space-y-4">
           <h2 className="text-lg font-semibold">Aviso de privacidad</h2>
           <p className="text-sm text-suave">Tus pacientes lo aceptan al registrarse. Sin él no se pueden enviar enlaces. Al cambiar el texto se guarda como una versión nueva.</p>
-          <Mensaje tipo="aviso">Pide a un abogado que lo revise antes de registrar pacientes reales.</Mensaje>
+          <Mensaje tone="warning">Pide a un abogado que lo revise antes de registrar pacientes reales.</Mensaje>
           <textarea aria-label="Texto del aviso de privacidad" rows={12} maxLength={20000} className="campo" value={f.aviso} onChange={(e) => poner({ aviso: e.target.value })} />
-          {!f.aviso && <Boton tono="linea" onClick={() => poner({ aviso: borradorAviso(f) })}>Usar un borrador</Boton>}
+          {!f.aviso && <Boton variant="outline" onClick={() => poner({ aviso: borradorAviso(f) })}>Usar un borrador</Boton>}
         </section>
 
         <Mensaje>{error}</Mensaje>
-        {guardado && <Mensaje tipo="bien">Configuración guardada.</Mensaje>}
+        {guardado && <Mensaje tone="success">Configuración guardada.</Mensaje>}
         <Boton type="submit" disabled={enviando}>{enviando ? "Guardando…" : "Guardar"}</Boton>
       </div>
     </form>

@@ -12,7 +12,7 @@ Which file corresponds to each thing. Updated when each stage closes.
 | Rules for merging devices | `src/modules/backup/domain.ts` | `browser-tests/sync.spec.ts` |
 | Sync, check, import, export, change password | `src/modules/backup/use-cases.ts` | same |
 | Reading and writing the backup; editable fields (`FIELDS`) | `src/modules/backup/repository.ts` | same |
-| Colors from the logo | `src/shared/paleta.ts`, `src/app/imagen.ts` | `test/marca.test.ts` |
+| Colors from the logo | `src/shared/palette.ts`, `src/app/image.ts` | `test/brand.test.ts` |
 
 ## Development only, never reaches production
 | What | Where | Command |
@@ -23,4 +23,4 @@ Which file corresponds to each thing. Updated when each stage closes.
 | Checks on GitHub | `.github/workflows/ci.yml` | |
 
 ## Phase 1, removed in stage B
-`src/server/`, `migrations/`, `scripts/`, `e2e/fase1.spec.ts` and part of `src/app/`. What is reused: table in `STATUS.md`.
+`src/server/`, `src/shared/validacion.ts` (old names, only for `src/server/`), `migrations/`, `scripts/`, `e2e/fase1.spec.ts` and part of `src/app/`. What is reused: table in `STATUS.md`.
