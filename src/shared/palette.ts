@@ -40,6 +40,20 @@ export function makeReadable(hex: string) {
 
 export const isReadable = (hex: string) => isColor(hex) && contrast(hex, BACKGROUND) >= MIN_CONTRAST;
 
+/** The lightest surface of the dark theme: what reads on it reads on the darker ones too. */
+export const DARK_BACKGROUND = "#1D222B";
+
+/** Counterpart of makeReadable: lightens the color, without changing its hue, until it stands out on the dark theme. */
+export function makeReadableOnDark(hex: string, min = MIN_CONTRAST) {
+  let rgb = toRgb(hex);
+  while (contrast(toHex(rgb), DARK_BACKGROUND) < min) {
+    const max = Math.max(...rgb);
+    // Brighten first, which keeps the saturation; then mix with white, short of full intensity so it does not glare.
+    rgb = rgb.map((v) => (max > 0 && max < 219.5 ? v * Math.min(1.03, 220 / max) : v + (255 - v) * 0.03)) as Rgb;
+  }
+  return toHex(rgb);
+}
+
 /**
  * Proposes colors from the logo's RGBA pixels. Returns null if the logo has no
  * color of its own; READY_PALETTES are offered then.

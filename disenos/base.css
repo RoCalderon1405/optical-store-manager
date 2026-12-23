@@ -1,6 +1,6 @@
 @import "tailwindcss" source("./");
 
-/* Lo común a las seis: tacto, foco, áreas seguras y el control de la maqueta. */
+/* Base: tacto, foco, áreas seguras, tema de la marca y el control de la maqueta. */
 @layer base {
   :root { --tira: calc(57px + env(safe-area-inset-top)); color-scheme: light; -webkit-text-size-adjust: 100%; }
   body { margin: 0; -webkit-tap-highlight-color: transparent; -webkit-font-smoothing: antialiased; overflow-wrap: break-word; }
@@ -24,30 +24,25 @@
 .saltar { position: absolute; left: 8px; top: -100px; z-index: 60; display: flex; align-items: center; padding: 0 16px; background: #fff; color: #000; border: 2px solid #000; }
 .saltar:focus { top: 8px; }
 
+/* Store colours per theme. Dark values are derived from the logo in main.tsx. */
+.marca { --primario: var(--primario-claro); --acento: var(--acento-claro); --solido: var(--primario-claro); }
+:root[data-theme="dark"] {
+  color-scheme: dark; background: #12151a;
+  .marca { --primario: var(--primario-oscuro); --acento: var(--acento-oscuro); --solido: var(--primario-solido); }
+  .maqueta { --foco: #fff; background: #23262b; border-color: #6b7078; color: #e3e5e8; }
+  .maqueta select { background: #12151a; color: #e3e5e8; border-color: #6b7078; }
+  .aviso p { background: #e8eaee; color: #12151a; }
+}
+
 /* Control de la maqueta: gris, punteado y en letra de máquina para que no parezca parte de la app. */
 .maqueta {
   --foco: #000;
   display: flex; gap: 8px; align-items: center; justify-content: flex-end;
   height: var(--tira); padding: env(safe-area-inset-top) max(8px, env(safe-area-inset-right)) 0 max(8px, env(safe-area-inset-left));
   background: #e9e9e9; border-bottom: 1px dashed #777; color: #222; font: 14px ui-monospace, Consolas, Menlo, monospace;
-  a { display: flex; align-items: center; margin-right: auto; padding: 0 6px; color: #222; }
   label { min-width: 0; }
   select { max-width: 100%; width: 100%; font: 16px system-ui, "Segoe UI", Roboto, sans-serif; background: #fff; color: #222; border: 1px solid #777; border-radius: 4px; padding: 0 6px; }
 }
 
 .aviso { position: fixed; z-index: 50; left: 16px; right: 16px; bottom: calc(96px + env(safe-area-inset-bottom)); display: flex; justify-content: center; pointer-events: none;
   p { margin: 0; padding: 12px 18px; max-width: 420px; background: #111; color: #fff; border-radius: 8px; font: 15px/1.4 system-ui, sans-serif; } }
-
-.inicio {
-  max-width: 920px; margin: 0 auto; padding: 40px max(20px, env(safe-area-inset-left)) calc(64px + env(safe-area-inset-bottom));
-  font: 17px/1.55 "Segoe UI Variable Text", "Segoe UI", -apple-system, Roboto, sans-serif; color: #1b2430;
-  .logo { height: 52px; }
-  h1 { font-size: clamp(28px, 5vw, 42px); line-height: 1.15; font-weight: 300; color: var(--primario); margin: 32px 0 12px; }
-  ul { list-style: none; margin: 40px 0 0; padding: 0; border-top: 1px solid #d5dae1; }
-  li { display: grid; gap: 4px 32px; padding: 20px 0; border-bottom: 1px solid #d5dae1; }
-  h2 { margin: 0; font-size: 22px; font-weight: 600; }
-  h2 a { display: inline-flex; align-items: center; color: var(--primario); }
-  li p { margin: 0; }
-  .limite { color: #5a6573; font-size: 15px; }
-  @media (min-width: 720px) { li { grid-template-columns: 230px 1fr; } li h2 { grid-row: span 2; } }
-}

@@ -3,12 +3,13 @@
 Read at the start of every session and updated at the end.
 
 **Last updated:** 2026-12-23
-**Current stage:** B started: final design waiting for the owner's approval. Pull requests and WebKit are still pending
+**Current stage:** B in progress: design approved; building the real screens. Pull requests and WebKit are still pending
 
 ## Next step
-1. **Stage B, final design:** built on branch `final-design` (`disenos/d/mostrador.*`), verified with screenshots in both sizes and brands. **Waiting for the owner's approval**; do not build the real screens before it.
-   - To see it: `npm run disenos`, then http://localhost:5196/?d=mostrador
-   - Once approved: remove the other five proposals. Next: access, brand and patients on top of `src/core/database/`, following `PLAN.md`.
+1. **Stage B, real screens:** the owner approved Mostrador on 2026-12-23, asked for a dark theme (done in the mockup) and for a component library (Base UI, see `DECISIONS.md`). In this order, each one tested:
+   - Common components in `src/common/` on Base UI, with the Mostrador look and both themes.
+   - Access, brand and patients on top of `src/core/database/`, following `PLAN.md`. The theme selector goes in Configuración.
+   - Mockup for reference: `npm run disenos`, then http://localhost:5196/
 2. **Pull requests:** `optical-store-manager` is connected, private, with `main`, the `version-nube` tag and all branches pushed. The GitHub connector gets 404 on it: the owner must give the Claude app access to the repository. Then open pull requests for `ci`, `prueba-tecnica`, `disenos`, `focus`, `english` and `final-design`, in that order, each based on the previous one; merge only with green CI.
 3. Manual CI job with WebKit on macOS. If it does not support the storage, record it as "not verified".
 
@@ -23,7 +24,7 @@ Ideas that come up along the way are written here, not built.
 - `src/core/encryption/`: backup that opens with a password or a code.
 - `src/modules/backup/`: merges three devices by history, with a simulated Drive.
 
-**Six designs** in `disenos/`, with fictional data and two brands: 33 tests (`npm run test:disenos`). Mostrador is the final one and uses only system fonts.
+**Final design** in `disenos/`: Mostrador, approved, light and dark, with fictional data and two brands: 23 tests (`npm run test:disenos`). The other five proposals were removed; they remain in the `disenos` branch.
 
 **Closing review (2026-12-23):** no serious failures. Three findings fixed: lack of space mistaken for a damaged file, a truncated backup displacing the good one of the day, and `.gitignore`.
 
@@ -42,7 +43,7 @@ Ideas that come up along the way are written here, not built.
 - [x] Create the repository: `optical-store-manager`
 - [x] Design: delegated the choice on 2026-12-23; Mostrador with adjustments
 - [x] Phones: Android and iPhone
-- [ ] Approve the final design
+- [x] Approve the final design (2026-12-23)
 - [ ] Give the Claude GitHub app access to `optical-store-manager`
 - [ ] Borrow an iPhone for testing, before offering the app for iPhone
 - [ ] Create the Google Cloud project, with guidance, and authorize the first release (stage B)
@@ -57,7 +58,7 @@ Ideas that come up along the way are written here, not built.
 - **Orphan backups:** each restore starts a series of files that nobody deletes.
 - **Future migrations** that modify `patient`: set `merging = 1`, or they will create false conflicts. Every new editable field goes in `FIELDS` with its trigger.
 - **Truncated backup:** if the app closes or the network drops between uploading and verifying, the damaged file may stay in Drive and retention may prefer it over that day's good one. Current data is not affected. Check what the real Drive leaves behind.
-- **Production:** `public/_headers` needs `script-src 'self' 'wasm-unsafe-eval'`.
+- **Production:** `public/_headers` needs `script-src 'self' 'wasm-unsafe-eval'`. It blocks inline scripts, so the theme script of the mockup must become a separate file loaded before the first paint.
 - **Size:** exporting and merging load the whole database in memory; measure on a real phone.
 
 ## To verify
@@ -65,6 +66,7 @@ Ideas that come up along the way are written here, not built.
 - The browser did not promise to keep the data if space runs low (`persist()` answered no). See whether it changes with the installed app.
 - If the system restores the browser profile from a copy, the device identity would be repeated and a change could be ignored. No protection.
 - A real full disk (only simulated on write) and a power cut in the middle of an operation.
+- Dark theme: flash on load and browser bar color on real devices.
 - Designs: screen reader, 200% zoom, and fonts on Android and iPhone.
 - One run of `npm run check` in a clean clone had 2 failures in about 57 minutes; the computer may have been suspended. It has not been repeated.
 - Connecting Google from the installed app on iPhone may fail; test on a real device before promising it.

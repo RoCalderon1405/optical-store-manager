@@ -18,7 +18,7 @@ Which file corresponds to each thing. Updated when each stage closes.
 | What | Where | Command |
 |---|---|---|
 | Page and tests of the technical base (simulated Drive in `sync.spec.ts`) | `browser-tests/` | `npm run test:browser` |
-| Six design proposals; fictional data in `datos.ts`, one pair per design in `d/` | `disenos/` | `npm run disenos`, `npm run test:disenos` |
+| Approved design (Mostrador), light and dark; fictional data in `datos.ts`, theme script in `index.html` | `disenos/` | `npm run disenos`, `npm run test:disenos` |
 | Focus hooks: next step on session start, blocked edits | `.claude/hooks/focus.mjs`, `.claude/settings.json` | `npm run test:hooks` |
 | Checks on GitHub | `.github/workflows/ci.yml` | |
 

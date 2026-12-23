@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { contrast as contraste } from "../src/shared/palette";
-import { DISENOS, MARCAS } from "./comun";
+import { MARCAS } from "./comun";
 import { PACIENTES, RESUMEN, saldo } from "./datos";
 
 /** Lo que se ve y se puede tocar mide al menos 44 px. */
@@ -64,17 +64,17 @@ async function revisar(page: Page, anchos: number[]) {
   expect(await sinContraste(page), "contraste").toEqual([]);
 }
 
-test("la página para comparar enlaza las seis", async ({ page }) => {
-  await page.goto("/");
-  await expect(page.locator(".inicio li")).toHaveCount(6);
-  await revisar(page, [360, 390, 768, 1440]);
-  await page.screenshot({ path: `test-results/disenos/inicio-${test.info().project.name}.png`, fullPage: true });
-  await page.getByRole("link", { name: "Mostrador" }).click();
-  await expect(page).toHaveURL(/d=mostrador/);
+test("la raíz y el enlace ya compartido abren Mostrador", async ({ page }) => {
+  for (const ruta of ["/", "/?d=mostrador"]) {
+    await page.goto(ruta);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("¿Quién está enfrente?");
+  }
 });
 
-for (const d of DISENOS) for (const m of MARCAS) {
-  test(`${d.id} con ${m.id}`, async ({ page }) => {
+for (const tema of ["light", "dark"] as const) for (const m of MARCAS) {
+  const oscuro = tema === "dark" ? "-oscuro" : "";
+  test(`mostrador con ${m.id}${oscuro}`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: tema });
     const proyecto = test.info().project.name;
     const anchos = proyecto === "celular" ? [360, 390] : [768, 1440];
     const foto = async (pantalla: string) => {
@@ -82,7 +82,7 @@ for (const d of DISENOS) for (const m of MARCAS) {
       // Las barras fijas quedan donde se ven en la pantalla, no a media captura.
       const alto = await page.evaluate(() => Math.max(document.documentElement.scrollHeight, ...[...document.querySelectorAll("main, .lista")].map((e) => e.scrollHeight + 57)));
       const v = page.viewportSize()!;
-      const base = `test-results/disenos/${d.id}-${m.id}-${proyecto}-${pantalla}`;
+      const base = `test-results/disenos/mostrador-${m.id}-${proyecto}-${pantalla}${oscuro}`;
       await page.screenshot({ path: `${base}-vista.png` });
       await page.setViewportSize({ width: v.width, height: Math.max(v.height, alto) });
       await page.screenshot({ path: `${base}.png`, fullPage: true });
@@ -90,11 +90,24 @@ for (const d of DISENOS) for (const m of MARCAS) {
     };
     const secciones = page.getByRole("navigation", { name: "Secciones" });
 
-    await page.goto(`/?d=${d.id}&m=${m.id}&p=tablero`);
+    await page.goto(`/?d=mostrador&m=${m.id}&p=tablero`);
     await expect(page.locator(".logo").first()).toHaveAttribute("alt", m.nombre);
     await expect(page.locator("#contenido")).toContainText(/\$[\d,]+/);
     await revisar(page, anchos);
     await foto("tablero");
+
+    // La barra del navegador sigue al encabezado.
+    await expect(page.locator("html")).toHaveAttribute("data-theme", tema);
+    const encabezado = await page.locator("header").evaluate((e) => getComputedStyle(e).backgroundColor);
+    await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", encabezado);
+
+    // Acción activa.
+    const cobrar = page.getByRole("button", { name: /^Cobrar abono/ });
+    await cobrar.click();
+    await page.mouse.move(0, 0);
+    await revisar(page, anchos);
+    await foto("filtro");
+    await cobrar.click();
 
     await secciones.getByRole("link", { name: "Pacientes" }).click();
     const filas = page.locator("[data-paciente]");
@@ -126,7 +139,7 @@ for (const d of DISENOS) for (const m of MARCAS) {
 
     // Menor con tutor, sin correo, sin examen y saldo vencido.
     for (const [id, texto] of [["p3", "Laura Mora Díaz"], ["p5", "Sin correo"], ["p12", "Ximena"], ["p1", "encido"]] as const) {
-      await page.goto(`/?d=${d.id}&m=${m.id}&p=ficha&id=${id}`);
+      await page.goto(`/?d=mostrador&m=${m.id}&p=ficha&id=${id}`);
       await expect(page.locator("#contenido main")).toContainText(texto);
       await revisar(page, anchos);
     }
@@ -234,6 +247,46 @@ test("mostrador: la pestaña Mostrador empieza de cero para el siguiente cliente
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("¿Quién está enfrente?");
   await expect(busca).toHaveValue("");
   await expect(page.locator('button[aria-pressed="true"]')).toHaveCount(0);
+});
+
+test("mostrador: el tema automático sigue al dispositivo, también mientras está abierto", async ({ page }) => {
+  const html = page.locator("html");
+  const fondo = () => page.locator(".d-mostrador").evaluate((e) => getComputedStyle(e).backgroundColor);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto("/");
+  await expect(page.getByRole("combobox", { name: "Tema" })).toHaveValue("auto");
+  await expect(html).toHaveAttribute("data-theme", "dark");
+  expect(await fondo()).toBe("rgb(18, 21, 26)");
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(html).toHaveAttribute("data-theme", "light");
+  expect(await fondo()).toBe("rgb(255, 255, 255)");
+});
+
+test("mostrador: el tema elegido gana al del dispositivo y se recuerda", async ({ page }) => {
+  const html = page.locator("html");
+  const tema = page.getByRole("combobox", { name: "Tema" });
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/");
+  await tema.selectOption("dark");
+  await expect(html).toHaveAttribute("data-theme", "dark");
+  await page.reload();
+  await expect(tema).toHaveValue("dark");
+  await expect(html).toHaveAttribute("data-theme", "dark");
+
+  await tema.selectOption("light");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.reload();
+  await expect(tema).toHaveValue("light");
+  await expect(html).toHaveAttribute("data-theme", "light");
+});
+
+test("mostrador: el tema funciona aunque el almacenamiento esté bloqueado", async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(window, "localStorage", { get: () => { throw new DOMException("bloqueado", "SecurityError"); } }));
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await page.getByRole("combobox", { name: "Tema" }).selectOption("dark");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 });
 
 test("las cifras cuadran con las fichas", () => {

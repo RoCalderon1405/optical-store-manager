@@ -5,7 +5,36 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#ffffff" />
     <link rel="icon" href="data:," />
-    <title>Propuestas de diseño</title>
+    <title>Mostrador</title>
+    <style>:root[data-theme="dark"] { color-scheme: dark; background: #12151a; }</style>
+    <script>
+      // Runs before the first paint, so the wrong theme never flashes. Storage may be blocked.
+      (() => {
+        const device = matchMedia("(prefers-color-scheme: dark)");
+        let choice = "auto";
+        try {
+          const saved = localStorage.getItem("theme");
+          if (saved === "light" || saved === "dark") choice = saved;
+        } catch {}
+        const apply = () => {
+          const dark = choice === "dark" || (choice === "auto" && device.matches);
+          document.documentElement.dataset.theme = dark ? "dark" : "light";
+          const header = document.querySelector("header");
+          document.querySelector('meta[name="theme-color"]').content = header ? getComputedStyle(header).backgroundColor : dark ? "#12151a" : "#ffffff";
+        };
+        device.addEventListener("change", apply);
+        apply();
+        window.theme = {
+          get: () => choice,
+          set: (next) => {
+            choice = next;
+            try { localStorage.setItem("theme", next); } catch {}
+            apply();
+          },
+          apply,
+        };
+      })();
+    </script>
   </head>
   <body>
     <div id="raiz"></div>

@@ -1,6 +1,5 @@
-/** Datos ficticios fijos, compartidos por las seis propuestas. Dinero en centavos enteros. */
+/** Datos ficticios fijos, de la maqueta. Dinero en centavos enteros. */
 export const HOY = "2026-12-23";
-export const AHORA = "11:20";
 export const RESPALDO = "Hoy a las 9:12 a. m.";
 
 export type Ojo = { esf: string; cil: string; eje: number; add: string; av: string };
@@ -69,7 +68,7 @@ export const PACIENTES: Paciente[] = [
   { id: "p12", nombre: "Ximena Robles Cardona", telefono: "449 555 0226", correo: "ximena.robles@ejemplo.com", nacimiento: "2004-06-17", ordenes: [], abonos: [] },
 ];
 
-export const CITAS = [
+const CITAS = [
   { dia: "2026-12-21", hora: "11:00", id: "p11", motivo: "Examen de la vista" },
   { dia: "2026-12-22", hora: "17:00", id: "p4", motivo: "Ajuste de armazón" },
   { dia: HOY, hora: "10:00", id: "p7", motivo: "Ajuste de armazón" },
@@ -86,7 +85,7 @@ export const INVENTARIO_BAJO = [
   { nombre: "Líquido limpiador 60 ml", quedan: 2, minimo: 8 },
 ];
 
-export const GASTOS = [
+const GASTOS = [
   { concepto: "Renta del local", monto: 650000 },
   { concepto: "Luz e internet", monto: 118000 },
   { concepto: "Publicidad", monto: 150000 },
@@ -96,7 +95,7 @@ export const GASTOS = [
 const suma = <T>(xs: T[], f: (x: T) => number) => xs.reduce((n, x) => n + f(x), 0);
 
 export const porId = (id: string | null) => PACIENTES.find((p) => p.id === id);
-export const pagado = (p: Paciente, folio: string) => suma(p.abonos.filter((a) => a.folio === folio), (a) => a.monto);
+const pagado = (p: Paciente, folio: string) => suma(p.abonos.filter((a) => a.folio === folio), (a) => a.monto);
 export const saldoOrden = (p: Paciente, o: Orden) => o.total - pagado(p, o.folio);
 export const saldo = (p: Paciente) => suma(p.ordenes, (o) => saldoOrden(p, o));
 export const saldoVencido = (p: Paciente) => suma(p.ordenes.filter((o) => o.vence < HOY), (o) => saldoOrden(p, o));
@@ -113,14 +112,11 @@ const semana = ["2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24", "2026-12
 export const RESUMEN = {
   citas: CITAS.filter((c) => c.dia === HOY).map((c) => ({ ...c, p: porId(c.id)! })),
   trabajos: todos.filter(({ o }) => o.estado !== "Entregado").sort((a, b) => a.o.entrega.localeCompare(b.o.entrega)),
-  porDia: semana.map((dia) => ({ dia, monto: suma(abonos.filter(({ a }) => a.fecha === dia), ({ a }) => a.monto) })),
   hoy: suma(abonos.filter(({ a }) => a.fecha === HOY), ({ a }) => a.monto),
   semana: suma(abonos.filter(({ a }) => semana.includes(a.fecha)), ({ a }) => a.monto),
   porCobrar: suma(PACIENTES, saldo),
   vencido: suma(PACIENTES, saldoVencido),
-  deudores: PACIENTES.filter((p) => saldo(p) > 0).sort((a, b) => saldoVencido(b) - saldoVencido(a) || saldo(b) - saldo(a)),
   vencidos: PACIENTES.filter((p) => saldoVencido(p) > 0).sort((a, b) => saldoVencido(b) - saldoVencido(a)),
-  ventas, costos, gastos,
   resultado: ventas - costos - gastos,
 };
 
@@ -139,13 +135,8 @@ const formato = (op: Intl.DateTimeFormatOptions) => {
   return (iso: string) => f.format(new Date(iso + "T12:00:00Z"));
 };
 export const fechaCorta = formato({ day: "numeric", month: "short" });
-export const fechaLarga = formato({ day: "numeric", month: "long", year: "numeric" });
-export const fechaDia = formato({ weekday: "long", day: "numeric", month: "long" });
-export const diaSemana = formato({ weekday: "short" });
 export const edad = (p: Paciente) => {
   const anios = Number(HOY.slice(0, 4)) - Number(p.nacimiento.slice(0, 4));
   return HOY.slice(5) < p.nacimiento.slice(5) ? anios - 1 : anios;
 };
-export const primerNombre = (p: Paciente) => p.nombre.split(" ")[0]!;
-export const iniciales = (p: Paciente) => p.nombre.split(" ").filter((w) => w[0] === w[0]!.toUpperCase()).slice(0, 2).map((w) => w[0]).join("");
 export const telHref = (t: string) => "tel:+52" + t.replace(/\D/g, "");

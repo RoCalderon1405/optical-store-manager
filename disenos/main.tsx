@@ -1,16 +1,9 @@
-import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
+import { StrictMode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { paletteFromPixels as paletaDesdePixeles, READY_PALETTES as PALETAS_LISTAS, type Palette as Paleta } from "../src/shared/palette";
-import { Contexto, DISENOS, Enlace, leerRuta, Logo, MARCAS, url, type Ruta } from "./comun";
-import Agenda from "./d/agenda";
-import Cine from "./d/cine";
-import Editorial from "./d/editorial";
-import Ficha from "./d/ficha";
+import { makeReadableOnDark, paletteFromPixels as paletaDesdePixeles, READY_PALETTES as PALETAS_LISTAS, type Palette as Paleta } from "../src/shared/palette";
+import { Contexto, leerRuta, MARCAS, url, type Ruta } from "./comun";
 import Mostrador from "./d/mostrador";
-import Tablero from "./d/tablero";
 import "./base.css";
-
-const PROPUESTAS: Record<string, ComponentType> = { editorial: Editorial, mostrador: Mostrador, agenda: Agenda, ficha: Ficha, tablero: Tablero, cine: Cine };
 
 /** Los colores salen de los píxeles del logo, igual que en la app. */
 async function paletaDeLogo(src: string): Promise<Paleta> {
@@ -25,29 +18,17 @@ async function paletaDeLogo(src: string): Promise<Paleta> {
   return paletaDesdePixeles(ctx.getImageData(0, 0, lienzo.width, lienzo.height).data) ?? PALETAS_LISTAS[0]!;
 }
 
-function Inicio() {
-  return (
-    <main className="inicio">
-      <Logo className="inicio-logo" />
-      <h1>Seis formas de trabajar en el mostrador</h1>
-      <p>Todas muestran los mismos pacientes ficticios, con fecha del miércoles 23 de diciembre de 2026. Ábrelas en el celular y en la computadora antes de elegir.</p>
-      <ul>
-        {DISENOS.map((d) => (
-          <li key={d.id}>
-            <h2><Enlace a={{ d: d.id, p: "tablero" }}>{d.nombre}</Enlace></h2>
-            <p>{d.para}</p>
-            <p className="limite">Límite: {d.limite}</p>
-          </li>
-        ))}
-      </ul>
-    </main>
-  );
+/** Defined in index.html, so the theme is applied before the first paint. */
+type Theme = "auto" | "light" | "dark";
+declare global {
+  interface Window { theme: { get: () => Theme; set: (choice: Theme) => void; apply: () => void } }
 }
 
 function App() {
   const [ruta, setRuta] = useState<Ruta>(() => leerRuta(location.search));
   const [paleta, setPaleta] = useState<Paleta & { m: string }>();
   const [aviso, setAviso] = useState("");
+  const [theme, setTheme] = useState(() => window.theme.get());
   const reloj = useRef<number>(undefined);
   const marca = MARCAS.find((x) => x.id === ruta.m)!;
 
@@ -56,7 +37,7 @@ function App() {
     history[reemplazar ? "replaceState" : "pushState"](null, "", url(nueva));
     setRuta(leerRuta(location.search));
     setAviso("");
-    if (cambio.p || cambio.d !== undefined) window.scrollTo(0, 0);
+    if (cambio.p) window.scrollTo(0, 0);
   }, []);
 
   useEffect(() => {
@@ -67,9 +48,10 @@ function App() {
 
   useEffect(() => { void paletaDeLogo(marca.claro).then((p) => setPaleta({ ...p, m: marca.id })); }, [marca]);
 
-  useEffect(() => {
-    document.title = `${DISENOS.find((d) => d.id === ruta.d)?.nombre ?? "Propuestas de diseño"} · ${marca.nombre}`;
-  }, [ruta.d, marca]);
+  useEffect(() => { document.title = `Mostrador · ${marca.nombre}`; }, [marca]);
+
+  // The header now has its colour: let the browser bar follow it.
+  useEffect(() => { window.theme.apply(); }, [paleta]);
 
   const valor = useMemo(() => ({
     ruta, ir,
@@ -81,30 +63,36 @@ function App() {
   }), [ruta, ir]);
 
   if (paleta?.m !== marca.id) return null;
-  const Propuesta = ruta.d ? PROPUESTAS[ruta.d]! : null;
+  const colores = {
+    "--primario-claro": paleta.primary,
+    "--acento-claro": paleta.accent,
+    "--primario-oscuro": makeReadableOnDark(paleta.primary),
+    "--acento-oscuro": makeReadableOnDark(paleta.accent),
+    // Solid areas keep white text and only need to stand out. Deeper than text, so the store colour stays recognisable.
+    "--primario-solido": makeReadableOnDark(paleta.primary, 2.1),
+  } as React.CSSProperties;
   return (
     <Contexto.Provider value={valor}>
-      <div style={{ "--primario": paleta.primary, "--acento": paleta.accent } as React.CSSProperties}>
+      <div className="marca" style={colores}>
         <a className="saltar" href="#contenido">Saltar al contenido</a>
         <nav className="maqueta" aria-label="Controles de la maqueta">
-          <Enlace a={{ d: null }} aria-current={ruta.d ? undefined : "page"}>Comparar</Enlace>
-          {ruta.d && (
-            <label>
-              <span className="solo-lector">Diseño</span>
-              <select name="diseno" value={ruta.d} onChange={(e) => ir({ d: e.target.value })}>
-                {DISENOS.map((d) => <option key={d.id} value={d.id}>{d.nombre}</option>)}
-              </select>
-            </label>
-          )}
           <label>
             <span className="solo-lector">Marca</span>
             <select name="marca" value={ruta.m} onChange={(e) => ir({ m: e.target.value }, true)}>
               {MARCAS.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
             </select>
           </label>
+          <label>
+            <span className="solo-lector">Tema</span>
+            <select name="tema" value={theme} onChange={(e) => { const next = e.target.value as Theme; window.theme.set(next); setTheme(next); }}>
+              <option value="auto">Automático</option>
+              <option value="light">Claro</option>
+              <option value="dark">Oscuro</option>
+            </select>
+          </label>
         </nav>
-        <div id="contenido" tabIndex={-1} data-pantalla={ruta.d ? ruta.p : "inicio"}>
-          {Propuesta ? <Propuesta key={ruta.d} /> : <Inicio />}
+        <div id="contenido" tabIndex={-1}>
+          <Mostrador />
         </div>
         <div className="aviso" role="status">{aviso && <p>{aviso}</p>}</div>
       </div>
