@@ -10,6 +10,7 @@ Read at the start of every session and updated at the end.
    - Done: common components in `src/common/` on Base UI, with the Mostrador look and both themes, tried in the mockup (branch `common-components`).
    - Done: phase 1 removed; the app opens the local database under the production headers, with loading and error states (branch `access`).
    - Done: access, `src/modules/access/`: first run with recovery code, unlock, lock and forgotten password (branch `access`).
+   - In progress: approved look for the access screens (blurred display wall, form inside a lens; see `DECISIONS.md`).
    - Brand and patients on top of `src/core/database/`, following `PLAN.md`. The theme selector goes in Configuración.
    - Mockup for reference: `npm run disenos`, then http://localhost:5196/
 2. **Pull requests:** the owner made `optical-store-manager` public on 2026-12-23 (recommended: private again). The GitHub connector now reads it but gets 403 when opening pull requests, and the owner does not want GitHub CLI installed. Once there is a way to open them: `ci`, `prueba-tecnica`, `disenos`, `focus`, `english`, `final-design`, `common-components` and `access`, in that order, each based on the previous one; merge only with green CI.
