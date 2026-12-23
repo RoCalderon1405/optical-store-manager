@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.wrangler/
+.dev.vars
+.env
+.env.*
+test-results/
+playwright-report/
+*.tsbuildinfo
+# Datos reales y respaldos: nunca en git
+/datos/
+/respaldos/
+*.xlsx
+*.csv
+*.sqlite
