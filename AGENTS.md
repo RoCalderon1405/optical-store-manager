@@ -26,7 +26,7 @@ Al terminar, actualizar `ESTADO.md` y, si aplica, `DECISIONES.md` y `MAPA.md`.
 - **Actualizaciones:** una migración ya publicada no se edita; se prueba desde la versión anterior.
 
 ## Requiere autorización de la persona
-Publicar, cambiar DNS, gastar, conectar su cuenta de Google, usar datos reales o ampliar el alcance. El repositorio privado `gestor-optica` ya está pedido.
+Publicar, cambiar DNS, gastar, conectar su cuenta de Google, usar datos reales o ampliar el alcance. El repositorio privado `optical-store-manager` ya está autorizado.
 
 ## Comprobaciones
 - `npm run check`: lint, tipos y pruebas.

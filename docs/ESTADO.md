@@ -10,7 +10,7 @@ Se lee al empezar cada sesión y se actualiza al terminar.
    - Rama nueva desde `disenos`. `developer` afina la maqueta y el orquestador la verifica con capturas en ambos tamaños y ambas marcas. Fuente incluida en la app solo si mejora Android y iPhone.
    - La persona lo ve antes de construir las pantallas reales. Después se retiran las otras cinco propuestas.
    - Sigue: acceso, marca y pacientes sobre `src/nucleo/base/`, según `PLAN.md`.
-2. Cuando la persona cree el repositorio **privado y vacío** `RoCalderon1405/gestor-optica`: subir `main`, la etiqueta `version-nube` y las ramas; confirmar que es privado; abrir pull request de `ci`, `prueba-tecnica` y `disenos`, en ese orden; integrar solo con el CI en verde. El conector de GitHub no tiene permiso para crearlo (error 403).
+2. Repositorio creado por la persona el 23/12/2026: `RoCalderon1405/optical-store-manager` (nombre definitivo; reemplaza a `gestor-optica`). Falta comprobar que es privado y está vacío, conectarlo y subir `main`, la etiqueta `version-nube` y las ramas; abrir pull request de `ci`, `prueba-tecnica` y `disenos`, en ese orden; integrar solo con el CI en verde.
 3. Trabajo de CI manual con WebKit en macOS. Si no admite el almacenamiento, anotar "sin comprobar".
 
 ## Hecho
@@ -37,7 +37,7 @@ Se lee al empezar cada sesión y se actualiza al terminar.
 | Pruebas de paleta y validación en `test/marca.test.ts` | Better Auth, Hono, D1, Resend |
 
 ## Pendientes de la persona
-- [ ] Crear en github.com/new el repositorio `gestor-optica`, privado y sin archivos iniciales
+- [x] Crear el repositorio: `optical-store-manager`
 - [x] Diseño: delegó la elección el 23/12/2026; Mostrador con ajustes
 - [x] Celulares: Android y iPhone
 - [ ] Conseguir un iPhone prestado para probar, antes de ofrecer la app para iPhone
