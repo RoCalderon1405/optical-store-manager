@@ -133,6 +133,109 @@ for (const d of DISENOS) for (const m of MARCAS) {
   });
 }
 
+test("mostrador: en computadora la lista no se va y conserva búsqueda, filtro y posición", async ({ page }) => {
+  test.skip(test.info().project.name !== "computadora");
+  await page.setViewportSize({ width: 1440, height: 600 });
+  await page.goto("/?d=mostrador&m=pluslens&p=tablero");
+  const filas = page.locator("[data-paciente]");
+  const busca = page.getByRole("searchbox");
+  await expect(busca).toHaveCount(1);
+  await expect(filas).toHaveCount(PACIENTES.length);
+
+  await page.getByRole("button", { name: /^Cobrar abono/ }).click();
+  await busca.fill("a");
+  const cuantas = await filas.count();
+  const lista = page.locator(".d-mostrador .resultados");
+  await lista.evaluate((e) => { e.scrollTop = e.scrollHeight; });
+  const posicion = await lista.evaluate((e) => e.scrollTop);
+  expect(posicion).toBeGreaterThan(0);
+
+  const ultima = filas.last().getByRole("link");
+  await ultima.click();
+  await expect(page.locator("[data-nombre]")).toBeVisible();
+  await expect(busca).toHaveValue("a");
+  await expect(filas).toHaveCount(cuantas);
+  await expect(ultima).toBeVisible();
+  await expect(ultima).toHaveAttribute("aria-current", "true");
+  await expect(page.locator("[data-paciente] [aria-current]")).toHaveCount(1);
+  expect(await lista.evaluate((e) => e.scrollTop)).toBe(posicion);
+
+  await page.getByRole("navigation", { name: "Secciones" }).getByRole("link", { name: "Pacientes" }).click();
+  await expect(busca).toHaveValue("a");
+  await expect(filas).toHaveCount(cuantas);
+});
+
+test("mostrador: en celular la búsqueda se conserva al volver de la ficha", async ({ page }) => {
+  test.skip(test.info().project.name !== "celular");
+  await page.goto("/?d=mostrador&m=pluslens&p=tablero");
+  const filas = page.locator("[data-paciente]");
+  const busca = page.getByRole("searchbox");
+  await busca.fill("555 0159");
+  await filas.getByRole("link").click();
+  await expect(page.locator("[data-nombre]")).toBeVisible();
+  await expect(busca).toHaveCount(0);
+
+  await page.getByRole("link", { name: /Volver/ }).click();
+  await expect(busca).toHaveValue("555 0159");
+  await expect(filas).toHaveCount(1);
+
+  await filas.getByRole("link").click();
+  await page.goBack();
+  await expect(busca).toHaveValue("555 0159");
+  await expect(filas).toHaveCount(1);
+});
+
+test("mostrador: un adeudo vencido en parte muestra el total y cuánto está vencido", async ({ page }) => {
+  // Nadie en datos.ts debe una parte vencida y otra no: se le agrega a p1 una orden vigente solo en esta prueba.
+  await page.route(/\/datos\.ts/, async (route) => {
+    const response = await route.fetch();
+    const extra = `\nPACIENTES[0].ordenes.push({ folio: "A-999", fecha: "2026-12-20", detalle: "Micas de repuesto", estado: "Solicitado", total: 50000, costo: 20000, entrega: "2026-12-30", vence: "2027-01-20" });`;
+    await route.fulfill({ response, body: (await response.text()) + extra });
+  });
+  const anchos = test.info().project.name === "celular" ? [360, 390] : [980, 1440];
+
+  await page.goto("/?d=mostrador&m=pluslens&p=pacientes");
+  const fila = page.locator('[data-paciente="p1"] .importe');
+  await expect(fila.locator("b")).toHaveText("$1,700");
+  await expect(fila.locator("span")).toHaveText("Vencido $1,200");
+  await expect(fila).toHaveClass(/alerta/);
+  await expect(page.locator('[data-paciente="p7"] .importe span')).toHaveText("Vencido");
+  await revisar(page, anchos);
+
+  await page.goto("/?d=mostrador&m=pluslens&p=ficha&id=p1");
+  const saldoFicha = page.locator(".saldo");
+  await expect(saldoFicha.locator("b")).toHaveText("$1,700");
+  await expect(saldoFicha.locator("span")).toHaveText(["Saldo", "Vencido $1,200"]);
+  await expect(saldoFicha).toHaveClass(/alerta/);
+  await revisar(page, anchos);
+
+  await page.goto("/?d=mostrador&m=pluslens&p=ficha&id=p7");
+  await expect(saldoFicha.locator("span")).toHaveText(["Saldo vencido"]);
+});
+
+test("mostrador: la pestaña Mostrador empieza de cero para el siguiente cliente", async ({ page }) => {
+  await page.goto("/?d=mostrador&m=pluslens&p=tablero");
+  const busca = page.getByRole("searchbox");
+  const pestana = page.getByRole("navigation", { name: "Secciones" }).getByRole("link", { name: "Mostrador" });
+  const cobrar = page.getByRole("button", { name: /^Cobrar abono/ });
+  await cobrar.click();
+  await busca.fill("maria");
+  await page.locator('[data-paciente="p1"]').getByRole("link").click();
+  await expect(page.locator("[data-nombre]")).toBeVisible();
+
+  // Abrir en otra pestaña no borra lo de esta.
+  const otra = page.context().waitForEvent("page");
+  await pestana.click({ modifiers: ["Control"] });
+  await (await otra).close();
+  await page.getByRole("navigation", { name: "Secciones" }).getByRole("link", { name: "Pacientes" }).click();
+  await expect(busca).toHaveValue("maria");
+
+  await pestana.click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("¿Quién está enfrente?");
+  await expect(busca).toHaveValue("");
+  await expect(page.locator('button[aria-pressed="true"]')).toHaveCount(0);
+});
+
 test("las cifras cuadran con las fichas", () => {
   test.skip(test.info().project.name !== "computadora");
   const abonos = PACIENTES.flatMap((p) => p.abonos);

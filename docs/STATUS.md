@@ -3,28 +3,27 @@
 Read at the start of every session and updated at the end.
 
 **Last updated:** 2026-12-23
-**Current stage:** A finished; B is next (not started). GitHub and WebKit are still pending
+**Current stage:** B started: final design waiting for the owner's approval. Pull requests and WebKit are still pending
 
 ## Next step
-1. **Stage B, first task: final design**, with the `ponytail` skill (full level). Base: Mostrador (`disenos/d/mostrador.*`), plus two adjustments: on desktop, the patient list always visible (from Lista y ficha); typography and spacing at the level of Editorial. The owner asks for a very professional result.
-   - New branch. `developer` refines the mockup and `orchestrator` verifies it with screenshots in both sizes and both brands. Bundle a font in the app only if it improves Android and iPhone.
-   - The owner sees it before the real screens are built. After that, the other five proposals are removed.
-   - Next: access, brand and patients on top of `src/core/database/`, following `PLAN.md`.
-2. Repository created by the owner on 2026-12-23: `RoCalderon1405/optical-store-manager` (final name; replaces `gestor-optica`). Still to do: check that it is private and empty, connect it and push `main`, the `version-nube` tag and the branches; open pull requests for `ci`, `prueba-tecnica`, `disenos`, `focus` and `english`, in that order; merge only with green CI.
+1. **Stage B, final design:** built on branch `final-design` (`disenos/d/mostrador.*`), verified with screenshots in both sizes and brands. **Waiting for the owner's approval**; do not build the real screens before it.
+   - To see it: `npm run disenos`, then http://localhost:5196/?d=mostrador
+   - Once approved: remove the other five proposals. Next: access, brand and patients on top of `src/core/database/`, following `PLAN.md`.
+2. **Pull requests:** `optical-store-manager` is connected, private, with `main`, the `version-nube` tag and all branches pushed. The GitHub connector gets 404 on it: the owner must give the Claude app access to the repository. Then open pull requests for `ci`, `prueba-tecnica`, `disenos`, `focus`, `english` and `final-design`, in that order, each based on the previous one; merge only with green CI.
 3. Manual CI job with WebKit on macOS. If it does not support the storage, record it as "not verified".
 
 ## Later ideas
 Ideas that come up along the way are written here, not built.
 
 ## Done
-**Git:** local only, no copy on GitHub. Chained branches: `main`, `ci`, `prueba-tecnica`, `disenos`, `focus`, `english`.
+**Git:** pushed to GitHub on 2026-12-23. Chained branches: `main`, `ci`, `prueba-tecnica`, `disenos`, `focus`, `english`, `final-design`.
 
 **Technical proof passed on 2026-12-23**, in Edge, desktop and phone sizes: 80 tests (`npm run test:browser`, about 5 min).
 - `src/core/database/`: persistent SQLite, offline, migrations with a prior copy.
 - `src/core/encryption/`: backup that opens with a password or a code.
 - `src/modules/backup/`: merges three devices by history, with a simulated Drive.
 
-**Six designs** in `disenos/`, with fictional data and two brands: 27 tests (`npm run test:disenos`). When building the chosen one: decide whether to bundle a font (Mostrador and Tablero use fonts that only Windows has) and remove the other proposals.
+**Six designs** in `disenos/`, with fictional data and two brands: 33 tests (`npm run test:disenos`). Mostrador is the final one and uses only system fonts.
 
 **Closing review (2026-12-23):** no serious failures. Three findings fixed: lack of space mistaken for a damaged file, a truncated backup displacing the good one of the day, and `.gitignore`.
 
@@ -43,6 +42,8 @@ Ideas that come up along the way are written here, not built.
 - [x] Create the repository: `optical-store-manager`
 - [x] Design: delegated the choice on 2026-12-23; Mostrador with adjustments
 - [x] Phones: Android and iPhone
+- [ ] Approve the final design
+- [ ] Give the Claude GitHub app access to `optical-store-manager`
 - [ ] Borrow an iPhone for testing, before offering the app for iPhone
 - [ ] Create the Google Cloud project, with guidance, and authorize the first release (stage B)
 - [ ] Fix in their Excel the $2,299 sale dated `129.7` and the expenses with an empty "Afecta utilidad" (stage C)

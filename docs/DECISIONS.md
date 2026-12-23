@@ -36,6 +36,8 @@ One row per decision in force. If something changes, add a new row and mark the 
 | 2026-12-23 | Code to be retired (phase 1) and the design proposals are not translated | They are removed in stage B | Translating everything |
 | 2026-12-23 | Two hooks keep the focus: show the next step on session start, and block edits to retired code or app code from the main session | Written rules alone were neither recalled nor enforced | A hook demanding a `STATUS.md` update on every reply (too many interruptions) |
 | 2026-12-23 | `../AGENTS.md` holds only rules common to all projects; marketing rules live in `../marketing/AGENTS.md` | Claude also loads parent folders, so this project was receiving the marketing director role | Overriding it with a rule here |
+| 2026-12-23 | Final design uses each device's system font, none bundled | It looks finished without extra weight; still to be seen on a real Android and iPhone | Bundling Barlow (open licence); Bahnschrift, which only Windows has |
+| 2026-12-23 | The Mostrador tab clears search and filter; Pacientes and Volver keep them | The next customer starts clean without losing the place when going back | Always keeping them |
 
 ## To be decided
 - Whether the price includes updates, or they are charged separately.
