@@ -44,6 +44,7 @@ One row per decision in force. If something changes, add a new row and mark the 
 | 2026-12-23 | Password of at least 10 characters, without composition rules, asked on every load; keys only in memory | It also protects a backup file that someone could copy and attack offline | Keeping the keys on the device (fewer prompts, less protection) |
 | 2026-12-23 | The access is saved only after typing the last 4 characters of the recovery code | A code nobody saved cannot be recovered | A checkbox; saving first and showing the code afterwards |
 | 2026-12-23 | Access screens: blurred display wall of glasses with the form inside a sharp lens | Chosen by the owner by combining sketches 3 and 4; it takes the store colours | Eye chart, large frame, light beams, glasses case, and the lens beside the form |
+| 2026-12-23 | Brand stored in `setting`: name apart, logo and colours as one value; only the re-encoded PNG is kept | It already merges and is backed up; two devices never mix one logo with other colours; an uploaded SVG is never stored | Own table; one key per colour |
 
 ## To be decided
 - Whether the price includes updates, or they are charged separately.

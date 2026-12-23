@@ -1,0 +1,8 @@
+/* A logo without background gets a plate only where it would not be seen. */
+:root { --plate-for-dark: transparent; }
+:root[data-theme="dark"] { --plate-for-dark: #fff; }
+
+.brand-name { overflow-wrap: anywhere; }
+.brand-logo { display: block; width: auto; height: auto; max-width: min(100%, 240px); max-height: 72px; margin: 0 auto; border-radius: 8px; object-fit: contain; }
+.brand-logo[data-tone="dark"] { padding: 6px 10px; background: var(--plate-for-dark); }
+.brand-logo[data-tone="light"] { padding: 6px 10px; background: var(--solido); }

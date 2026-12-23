@@ -1,28 +1,41 @@
 import "./zod";
-import { StrictMode, useEffect, useState } from "react";
+import { StrictMode, useEffect, useLayoutEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./app.css";
 import "../common/common.css";
 import { Button } from "../common/Button";
+import "../common/theme";
 import { applyStoreColors } from "../common/storeColors";
 import { Toaster } from "../common/Toast";
 import { type Database, DatabaseError, openDatabase } from "../core/database/connection";
 import { AccessGate } from "../modules/access/screens/AccessGate";
-import { Screen } from "../modules/access/screens/Screen";
-import { READY_PALETTES } from "../shared/palette";
+import { DEFAULT_PALETTE, EMPTY_STORE, type Store } from "../modules/store/domain";
+import { BrandMark } from "../modules/store/screens/BrandMark";
+import { loadStore } from "../modules/store/use-cases";
+import { Shell } from "./Shell";
 
-applyStoreColors(READY_PALETTES[0]!);
+applyStoreColors(DEFAULT_PALETTE);
+
+type Status = "loading" | { database: Database; store: Store } | { error: string };
 
 function App() {
-  const [status, setStatus] = useState<"loading" | Database | { error: string }>("loading");
+  const [status, setStatus] = useState<Status>("loading");
   const [attempt, setAttempt] = useState(0);
+  const store = typeof status === "object" && "store" in status ? status.store : undefined;
 
   useEffect(() => {
     openDatabase().then(
-      (database) => setStatus(database),
+      // The brand is only looks: if it cannot be read, the app still opens with the default one.
+      async (database) => setStatus({ database, store: await loadStore(database).catch(() => EMPTY_STORE) }),
       (e: unknown) => setStatus({ error: e instanceof DatabaseError ? e.message : "No se pudo abrir la app. Recárgala." }),
     );
   }, [attempt]);
+
+  useLayoutEffect(() => {
+    if (!store) return;
+    applyStoreColors(store.brand ?? DEFAULT_PALETTE);
+    document.title = store.name ?? "Gestor óptica";
+  }, [store]);
 
   const retry = () => { setStatus("loading"); setAttempt((n) => n + 1); };
 
@@ -34,14 +47,10 @@ function App() {
       <Button onClick={retry}>Reintentar</Button>
     </main>
   );
+  const { database } = status;
   return (
-    <AccessGate database={status}>
-      {({ lock }) => (
-        <Screen title="Todo listo">
-          <p>La aplicación está en construcción.</p>
-          <Button className="mt-6" onClick={lock}>Bloquear</Button>
-        </Screen>
-      )}
+    <AccessGate database={database} brand={<BrandMark store={status.store} />}>
+      {({ lock }) => <Shell database={database} store={status.store} onStore={(saved) => setStatus({ database, store: saved })} lock={lock} />}
     </AccessGate>
   );
 }

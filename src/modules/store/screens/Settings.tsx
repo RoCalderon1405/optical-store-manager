@@ -1,0 +1,160 @@
+import { Form } from "@base-ui/react/form";
+import { type ChangeEvent, type CSSProperties, useEffect, useState } from "react";
+import { Button } from "../../../common/Button";
+import { Field } from "../../../common/Field";
+import { Select } from "../../../common/Select";
+import { storeColors } from "../../../common/storeColors";
+import { type Theme, THEMES } from "../../../common/theme";
+import { notify } from "../../../common/Toast";
+import type { Database } from "../../../core/database/connection";
+import { isReadable, makeReadable, type Palette, READY_PALETTES } from "../../../shared/palette";
+import { type Brand, changesOf, draftOf, MAX_NAME, type Store, storeChanges } from "../domain";
+import { saveStore } from "../use-cases";
+import { BrandMark } from "./BrandMark";
+import { readLogo } from "./image";
+import "./settings.css";
+
+const COLORS = [["primary", "Color principal"], ["accent", "Color de acento"]] as const;
+
+/** How the store looks in one theme, whatever theme is in use now. */
+function Preview({ theme, store }: { theme: "light" | "dark"; store: Store }) {
+  const colors = storeColors(store.brand!);
+  const dark = theme === "dark";
+  const style = {
+    "--solido": dark ? colors["--primario-solido"] : colors["--primario-claro"],
+    "--acento": dark ? colors["--acento-oscuro"] : colors["--acento-claro"],
+  } as CSSProperties;
+  return (
+    <figure className="preview" data-preview={theme} style={style}>
+      <div className="preview-bar"><BrandMark store={store} /></div>
+      <div className="preview-page">
+        <BrandMark store={store} />
+        <span className="preview-button">Guardar</span>
+        <span className="preview-link">Enlace</span>
+      </div>
+      <figcaption>{dark ? "Oscuro" : "Claro"}</figcaption>
+    </figure>
+  );
+}
+
+export function Settings({ database, store, onSaved, onDirty }: {
+  database: Database;
+  store: Store;
+  onSaved: (store: Store) => void;
+  onDirty: (dirty: boolean) => void;
+}) {
+  const [draft, setDraft] = useState(() => draftOf(store));
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [logoNote, setLogoNote] = useState<{ text: string; error?: boolean }>();
+  const [colorNote, setColorNote] = useState("");
+  const [failed, setFailed] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [theme, setTheme] = useState(() => window.theme.get());
+
+  const changes = changesOf(store, draft);
+  // A store without a name always has a pending name; an empty one is not something to lose.
+  const dirty = !!changes.brand || draft.name.trim() !== draftOf(store).name;
+  useEffect(() => { onDirty(dirty); }, [dirty, onDirty]);
+  useEffect(() => () => onDirty(false), [onDirty]);
+
+  const setBrand = (change: Partial<Brand>) => { setDraft((d) => ({ ...d, brand: { ...d.brand, ...change } })); setFailed(""); };
+  const setPalette = ({ primary, accent }: Palette) => { setBrand({ primary, accent }); setColorNote(""); };
+
+  async function pickLogo(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = ""; // picking the same file again must count
+    if (!file) return;
+    try {
+      const { logo, palette } = await readLogo(file);
+      setBrand({ logo });
+      if (palette) setPalette(palette);
+      setLogoNote({ text: palette ? "Tomamos los colores de tu logo. Puedes cambiarlos." : "Tu logo no tiene un color propio. Elige una paleta o tus colores." });
+    } catch (e) {
+      setLogoNote({ text: (e as Error).message, error: true });
+    }
+  }
+
+  function pickColor(key: "primary" | "accent", value: string) {
+    const color = value.toUpperCase();
+    setBrand({ [key]: isReadable(color) ? color : makeReadable(color) });
+    setColorNote(isReadable(color) ? "" : "Oscurecimos ese color para que se lea bien.");
+  }
+
+  async function save() {
+    setFailed("");
+    const checked = storeChanges.safeParse(changes);
+    if (!checked.success) {
+      const issue = checked.error.issues[0]!;
+      if (issue.path[0] === "name") setErrors({ name: issue.message });
+      else setFailed(issue.message);
+      return;
+    }
+    setBusy(true);
+    try {
+      const saved = await saveStore(database, changes);
+      setDraft(draftOf(saved));
+      onSaved(saved);
+      notify("Cambios guardados");
+    } catch {
+      setFailed("No se pudo guardar y no se cambió nada. Vuelve a intentar.");
+    }
+    setBusy(false);
+  }
+
+  const preview: Store = { name: draft.name.trim() || null, brand: draft.brand };
+  return (
+    <Form errors={errors} onFormSubmit={save}>
+      <section aria-labelledby="your-store">
+        <h2 id="your-store">Tu óptica</h2>
+        <Field name="name" label="Nombre" value={draft.name} maxLength={MAX_NAME} autoComplete="organization" autoCapitalize="words"
+          onChange={(e) => { setDraft({ ...draft, name: e.target.value }); setErrors({}); setFailed(""); }} />
+      </section>
+
+      <section aria-labelledby="look">
+        <h2 id="look">Logo y colores</h2>
+        <div className="row">
+          <label className="ui-button file">
+            {draft.brand.logo ? "Cambiar imagen" : "Elegir imagen"}
+            <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onChange={pickLogo} />
+          </label>
+          {draft.brand.logo && <Button onClick={() => { setBrand({ logo: null }); setLogoNote(undefined); }}>Quitar logo</Button>}
+        </div>
+        <p className="ui-hint">PNG, JPG, WebP o SVG</p>
+        <p role="status" className={logoNote?.error ? "ui-error" : "note"}>{logoNote?.text}</p>
+
+        <div className="row colors">
+          {COLORS.map(([key, label]) => (
+            <label key={key}>
+              <input type="color" value={draft.brand[key].toLowerCase()} onChange={(e) => pickColor(key, e.target.value)} />
+              {label}
+            </label>
+          ))}
+        </div>
+        <p role="status" className="note">{colorNote}</p>
+
+        <div className="row" role="group" aria-label="Paletas listas">
+          {READY_PALETTES.map((p) => (
+            <button key={p.name} type="button" className="swatch" aria-pressed={draft.brand.primary === p.primary && draft.brand.accent === p.accent} onClick={() => setPalette(p)}>
+              <span style={{ background: `linear-gradient(135deg, ${p.primary} 55%, ${p.accent} 55%)` }} />
+              {p.name}
+            </button>
+          ))}
+        </div>
+
+        <div className="previews" role="group" aria-label="Vista previa">
+          <Preview theme="light" store={preview} />
+          <Preview theme="dark" store={preview} />
+        </div>
+      </section>
+
+      {failed && <p role="alert" className="ui-error mt-4">{failed}</p>}
+      <Button type="submit" variant="solid" disabled={busy} className="mt-6 w-full">{busy ? "Guardando…" : "Guardar"}</Button>
+
+      <section aria-labelledby="appearance">
+        <h2 id="appearance">Apariencia</h2>
+        <p className="ui-hint">Se aplica al momento y solo en este dispositivo.</p>
+        <Select label="Tema" value={theme} options={THEMES} onValueChange={(v) => { window.theme.set(v as Theme); setTheme(v as Theme); }} />
+      </section>
+    </Form>
+  );
+}

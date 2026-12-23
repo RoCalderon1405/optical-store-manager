@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { isReadable } from "./palette";
 
 const short = (max = 120) => z.string().trim().max(max);
 const fullName = short().min(3, "Escribe el nombre completo");
@@ -8,7 +7,6 @@ const phone = z.string().transform((t) => t.replace(/\D/g, "").replace(/^521?(?=
   .refine((t) => /^\d{10}$/.test(t), "El teléfono debe tener 10 dígitos");
 export const email = z.string().trim().toLowerCase().pipe(z.email("Correo no válido"));
 const optionalEmail = z.union([z.literal(""), email]);
-const color = z.string().refine(isReadable, "Ese color no se lee bien; elige uno más oscuro");
 
 export const todayIn = (timeZone: string) => new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date());
 
@@ -43,20 +41,6 @@ export const completeRegistration = consultRegistration.extend({
   acepta: z.literal(true, "Debes aceptar el aviso de privacidad"),
   avisoVersion: z.number().int().positive(),
 });
-
-export const storeChange = z.object({
-  nombre: short(80).min(2, "Escribe el nombre de tu óptica"),
-  telefono: z.union([z.literal(""), phone]),
-  correo: optionalEmail,
-  direccion: short(250),
-  colorPrimario: color,
-  colorAcento: color,
-  aviso: z.string().trim().max(20000).refine((a) => !a.includes("[ESCRIBE"), "Completa los datos entre corchetes del aviso de privacidad"),
-  configurada: z.literal(true),
-}).partial();
-
-const base64 = z.string().max(400_000, "La imagen pesa demasiado").regex(/^[A-Za-z0-9+/]+=*$/, "Imagen no válida");
-export const newLogo = z.object({ logo: base64, icono: base64 });
 
 export const role = z.enum(["admin", "optometrista"]);
 export const newStaff = z.object({ nombre: fullName, correo: email, rol: role, accesoTotal: z.boolean().default(false) });

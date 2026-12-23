@@ -2,3 +2,18 @@
 @import "tailwindcss" source("..");
 
 body { background: var(--superficie); color: var(--tinta); font: var(--t2)/1.45 var(--sans); }
+
+/* Header and pages of the unlocked app, with the Mostrador look. */
+.shell header { display: flex; align-items: stretch; justify-content: space-between; gap: var(--s2); padding: env(safe-area-inset-top) max(var(--s3), env(safe-area-inset-right)) 0 max(var(--s3), env(safe-area-inset-left)); background: var(--solido); color: #fff; }
+.shell-brand { display: flex; flex: 0 1 auto; align-items: center; min-width: 44px; min-height: 60px; padding: var(--s1) 0; font: 700 var(--t3)/1.2 var(--display); }
+.shell-brand img.brand-logo { max-width: min(100%, 180px); max-height: 44px; margin: 0; padding: 4px 8px; background: #fff; }
+.shell-brand img.brand-logo[data-tone="light"] { background: none; }
+.shell nav { display: flex; flex: none; }
+.shell nav button { min-height: 60px; padding: 0 var(--s2); border: 0; border-block: 3px solid transparent; background: none; color: #fff; font: 600 var(--t2) var(--sans); cursor: pointer; }
+.shell nav button[aria-current] { border-bottom-color: #fff; font-weight: 700; }
+.shell header a:focus-visible, .shell nav button:focus-visible { outline: 3px solid #fff; outline-offset: -4px; }
+.shell main { max-width: 592px; margin: 0 auto; padding: var(--s5) max(var(--s4), env(safe-area-inset-right)) calc(var(--s7) + env(safe-area-inset-bottom)) max(var(--s4), env(safe-area-inset-left)); }
+.shell h1 { margin-bottom: var(--s2); font: 700 var(--t5)/1.15 var(--display); text-wrap: balance; outline: none; }
+.shell .back { min-height: 44px; margin: calc(-1 * var(--s3)) 0 var(--s1) calc(-1 * var(--s4)); }
+.shell-choices { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s2); margin-top: var(--s5); }
+.shell-choices > * { flex: 1 1 auto; }

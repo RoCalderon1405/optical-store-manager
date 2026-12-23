@@ -1,9 +1,12 @@
 import { Form } from "@base-ui/react/form";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { Button } from "../../../common/Button";
 import { fieldErrors } from "../domain";
 import "./access.css";
 import { Wall } from "./Wall";
+
+/** What goes at the top of every step: the logo or name of the store, given from outside. */
+export const BrandSlot = createContext<ReactNode>("Gestor óptica");
 
 /**
  * One step on its own page. The focus goes to its heading, so it is announced and Tab starts there.
@@ -11,14 +14,14 @@ import { Wall } from "./Wall";
  */
 export function Screen({ title, round, children }: { title: string; round?: boolean; children: ReactNode }) {
   const heading = useRef<HTMLHeadingElement>(null);
+  const brand = useContext(BrandSlot);
   useEffect(() => { heading.current?.focus(); }, []);
   return (
     <div className="access">
       <Wall />
       <main className="access-lens" data-round={round || undefined}>
         <div className="access-content">
-          {/* The logo takes this place once there is a brand. */}
-          <p className="access-brand">Gestor óptica</p>
+          <p className="access-brand">{brand}</p>
           <h1 ref={heading} tabIndex={-1}>{title}</h1>
           {children}
         </div>

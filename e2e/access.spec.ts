@@ -61,8 +61,7 @@ test("first run, reload, unlock, block and forgotten password", async ({ page })
   await expect(field(page, "Últimos 4 caracteres del código")).toHaveAttribute("aria-invalid", "true");
   await field(page, "Últimos 4 caracteres del código").fill(code.slice(-4).toLowerCase());
   await press(page, "Guardar y entrar");
-  await expect(page.getByText("La aplicación está en construcción.")).toBeVisible();
-  await expect(heading(page, "Todo listo")).toBeFocused();
+    await expect(heading(page, "Configura tu óptica")).toBeFocused();
   await shot(page, "4-open");
 
   await page.reload();
@@ -95,7 +94,7 @@ test("first run, reload, unlock, block and forgotten password", async ({ page })
   await shot(page, "7-recover");
   await field(page, "Código de recuperación").fill(code.toLowerCase().replaceAll("-", " "));
   await press(page, "Cambiar contraseña y entrar");
-  await expect(heading(page, "Todo listo")).toBeVisible();
+  await expect(heading(page, "Configura tu óptica")).toBeVisible();
 
   await page.reload();
   await secret(page, "Contraseña").fill(PASSWORD);
@@ -103,7 +102,7 @@ test("first run, reload, unlock, block and forgotten password", async ({ page })
   await expect(secret(page, "Contraseña")).toHaveAccessibleDescription("La contraseña no es correcta.");
   await secret(page, "Contraseña").fill(NEXT);
   await press(page, "Entrar");
-  await expect(heading(page, "Todo listo")).toBeVisible();
+  await expect(heading(page, "Configura tu óptica")).toBeVisible();
   expect(problems).toEqual([]);
 });
 
@@ -156,6 +155,8 @@ async function fits(page: Page, step: string) {
 }
 
 test("every step fits any window, also with errors, and the decoration stays out of the way", async ({ page }) => {
+  // Dozens of screenshots: at phone density it takes about 33 s, over the default limit.
+  test.slow();
   await page.goto("/");
   await expect(heading(page, "Crea tu acceso")).toBeFocused();
   const wall = page.locator(".access-wall");
@@ -178,7 +179,7 @@ test("every step fits any window, also with errors, and the decoration stays out
   await fits(page, "code-errors");
   await field(page, "Últimos 4 caracteres del código").fill(code.slice(-4));
   await press(page, "Guardar y entrar");
-  await expect(heading(page, "Todo listo")).toBeVisible();
+  await expect(heading(page, "Configura tu óptica")).toBeVisible();
 
   await press(page, "Bloquear");
   await fits(page, "unlock");

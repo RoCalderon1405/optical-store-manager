@@ -30,3 +30,11 @@ export async function fillSetup(page: Page) {
   await expect(heading(page, "Guarda tu código de recuperación")).toBeFocused();
   return (await page.getByTestId("recovery-code").textContent())!;
 }
+
+/** First run up to the home. */
+export async function createAccess(page: Page) {
+  const code = await fillSetup(page);
+  await field(page, "Últimos 4 caracteres del código").fill(code.slice(-4));
+  await press(page, "Guardar y entrar");
+  await expect(heading(page, "Configura tu óptica")).toBeFocused();
+}

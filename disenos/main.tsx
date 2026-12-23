@@ -2,6 +2,7 @@ import { StrictMode, useCallback, useEffect, useLayoutEffect, useMemo, useState 
 import { createRoot } from "react-dom/client";
 import { Select } from "../src/common/Select";
 import { applyStoreColors } from "../src/common/storeColors";
+import { type Theme, THEMES } from "../src/common/theme";
 import { clearNotices, notify, Toaster } from "../src/common/Toast";
 import { paletteFromPixels as paletaDesdePixeles, READY_PALETTES as PALETAS_LISTAS, type Palette as Paleta } from "../src/shared/palette";
 import { Contexto, leerRuta, MARCAS, url, type Ruta } from "./comun";
@@ -22,18 +23,6 @@ async function paletaDeLogo(src: string): Promise<Paleta> {
   ctx.drawImage(img, 0, 0, lienzo.width, lienzo.height);
   return paletaDesdePixeles(ctx.getImageData(0, 0, lienzo.width, lienzo.height).data) ?? PALETAS_LISTAS[0]!;
 }
-
-/** Defined in public/theme.js, so the theme is applied before the first paint. */
-type Theme = "auto" | "light" | "dark";
-declare global {
-  interface Window { theme: { get: () => Theme; set: (choice: Theme) => void; apply: () => void } }
-}
-
-const THEMES = [
-  { value: "auto", label: "Automático" },
-  { value: "light", label: "Claro" },
-  { value: "dark", label: "Oscuro" },
-];
 
 function App() {
   const [ruta, setRuta] = useState<Ruta>(() => leerRuta(location.search));

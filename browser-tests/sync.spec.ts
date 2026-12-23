@@ -909,3 +909,58 @@ test("random history among three devices: they converge and no confirmed payment
     throw e;
   }
 });
+
+const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+const brandOf = (primary: string, tone: "dark" | "light") => ({ primary, accent: primary, logo: { png: PNG, tone } });
+const saveStore = (p: Page, changes: object) => p.evaluate((changes) => window.testApi.store.saveStore(window.database, changes), changes);
+const loadStore = (p: Page) => p.evaluate(() => window.testApi.store.loadStore(window.database));
+/** How many writes of this device the history has seen. */
+const writes = (p: Page) =>
+  p.evaluate(async () => Number(((await window.database.db.values(window.testApi.sql`SELECT coalesce(sum(number), 0) FROM version`)) as unknown as number[][])[0]![0]));
+
+test("the name and brand are saved together, only when they change, and survive reopening", async ({ launch }) => {
+  let context = await launch();
+  let p = await withDatabase(context);
+  await openDb(p);
+  expect(await loadStore(p)).toEqual({ name: null, brand: null });
+  const store = { name: "Óptica Ficticia", brand: brandOf("#7A3419", "dark") };
+  expect(await saveStore(p, store)).toEqual(store);
+  const before = await writes(p);
+  await saveStore(p, store);
+  await saveStore(p, {});
+  expect(await writes(p)).toBe(before);
+
+  // The second write fails: the first one must not stay.
+  await p.evaluate(() => window.database.db.run(window.testApi.sql`CREATE TRIGGER boom BEFORE UPDATE ON setting WHEN NEW.key = 'brand' BEGIN SELECT RAISE(ABORT, 'boom'); END`));
+  await expect(saveStore(p, { name: "A medias", brand: brandOf("#1E4D3B", "light") })).rejects.toThrow();
+  expect(await loadStore(p)).toEqual(store);
+  expect(await writes(p)).toBe(before);
+  await context.close();
+
+  context = await launch();
+  p = await withDatabase(context);
+  await openDb(p);
+  expect(await loadStore(p)).toEqual(store);
+  // A damaged value, as one from another version could be, reads as no brand.
+  await p.evaluate(() => window.database.db.run(window.testApi.sql`DROP TRIGGER boom`));
+  await p.evaluate(() => window.database.db.run(window.testApi.sql`UPDATE setting SET value = '{"primary":' WHERE key = 'brand'`));
+  expect(await loadStore(p)).toEqual({ name: store.name, brand: null });
+});
+
+test("the brand reaches the other device, and two changes to it are one conflict, not a mix", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const [a, b] = (await team(launch, drive, ["phone", "computer"])).pages as [Page, Page];
+  await saveStore(a, { name: "Óptica Ficticia", brand: brandOf("#7A3419", "dark") });
+  await syncAll([a, b]);
+  expect(await loadStore(b)).toEqual({ name: "Óptica Ficticia", brand: brandOf("#7A3419", "dark") });
+
+  await saveStore(a, { brand: brandOf("#1E4D3B", "light") });
+  await saveStore(b, { brand: brandOf("#5B1A2E", "dark") });
+  await sync(a);
+  const { conflicts } = await sync(b);
+  expect(conflicts.map((c) => c.key)).toEqual(["setting/brand"]);
+  const theirs = conflicts[0]!.options.find((o) => !o.here)!.value;
+  await sync(b, choose(conflicts, theirs));
+  await syncAll([a, b]);
+  for (const p of [a, b]) expect(await loadStore(p)).toEqual({ name: "Óptica Ficticia", brand: brandOf("#1E4D3B", "light") });
+});

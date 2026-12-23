@@ -11,16 +11,17 @@ Read at the start of every session and updated at the end.
    - Done: phase 1 removed; the app opens the local database under the production headers, with loading and error states (branch `access`).
    - Done: access, `src/modules/access/`: first run with recovery code, unlock, lock and forgotten password (branch `access`).
    - Done: approved look for the access screens (blurred display wall, form inside a lens; see `DECISIONS.md`), light and dark, on branch `access`. Blur cost on a modest phone not verified.
-   - Brand and patients on top of `src/core/database/`, following `PLAN.md`. The theme selector goes in Configuración.
+   - Done: store brand, app header and Configuración with the theme selector, `src/modules/store/` (branch `brand`).
+   - Next: patients on top of `src/core/database/`, following `PLAN.md`.
    - Mockup for reference: `npm run disenos`, then http://localhost:5196/
-2. **Pull requests:** the owner made `optical-store-manager` public on 2026-12-23 (recommended: private again). The GitHub connector now reads it but gets 403 when opening pull requests, and the owner does not want GitHub CLI installed. Once there is a way to open them: `ci`, `prueba-tecnica`, `disenos`, `focus`, `english`, `final-design`, `common-components` and `access`, in that order, each based on the previous one; merge only with green CI.
+2. **Pull requests:** the owner made `optical-store-manager` public on 2026-12-23 (recommended: private again). The GitHub connector now reads it but gets 403 when opening pull requests, and the owner does not want GitHub CLI installed. Once there is a way to open them: `ci`, `prueba-tecnica`, `disenos`, `focus`, `english`, `final-design`, `common-components`, `access` and `brand`, in that order, each based on the previous one; merge only with green CI.
 3. Manual CI job with WebKit on macOS. If it does not support the storage, record it as "not verified".
 
 ## Later ideas
 Ideas that come up along the way are written here, not built.
 
 ## Done
-**Git:** pushed to GitHub on 2026-12-23. Chained branches: `main`, `ci`, `prueba-tecnica`, `disenos`, `focus`, `english`, `final-design`, `common-components`, `access`.
+**Git:** pushed to GitHub on 2026-12-23. Chained branches: `main`, `ci`, `prueba-tecnica`, `disenos`, `focus`, `english`, `final-design`, `common-components`, `access`, `brand` (the last two only on this computer).
 
 **Technical proof passed on 2026-12-23**, in Edge, desktop and phone sizes: 80 tests (`npm run test:browser`, about 5 min).
 - `src/core/database/`: persistent SQLite, offline, migrations with a prior copy.
@@ -60,7 +61,8 @@ Its code was removed from the branch `access`. To adapt from the tag when each s
 - **Future migrations** that modify `patient`: set `merging = 1`, or they will create false conflicts. Every new editable field goes in `FIELDS` with its trigger.
 - **Truncated backup:** if the app closes or the network drops between uploading and verifying, the damaged file may stay in Drive and retention may prefer it over that day's good one. Current data is not affected. Check what the real Drive leaves behind.
 - **Dialogs with typed data:** Escape discards it, and Android's back button probably changes page instead of closing. Solve both when a form really saves.
-- **Base UI weight:** about 80 kB gzip in the mockup. Load screens on demand if startup is slow on a real phone.
+- **Base UI weight:** the app went from 134 to 176 kB gzip of JS with the brand screen (cause not measured). Load screens on demand if startup is slow on a real phone.
+- **Brand after a merge:** it is read on opening and after saving; the sync screens must reload it.
 - **Checkbox** in `src/common/` has not been rendered yet; test it with its first use.
 - **Size:** exporting and merging load the whole database in memory; measure on a real phone.
 
