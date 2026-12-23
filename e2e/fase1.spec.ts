@@ -18,7 +18,7 @@ test("configurar la óptica, dar de alta y completar el registro del paciente", 
 
   // La primera vez lleva a configurar.
   await expect(page.getByRole("heading", { name: "Configura tu óptica" })).toBeVisible();
-  await page.getByLabel("Logo", { exact: true }).setInputFiles("../marketing/brand/pluslens-horizontal-color.svg");
+  await page.getByLabel("Logo", { exact: true }).setInputFiles("e2e/logo-ficticio.svg");
   await expect(page.getByText("Tomamos estos colores de tu logo")).toBeVisible();
   await page.getByLabel("Correo").fill("contacto@example.com");
   await page.getByLabel("Dirección").fill("Calle Prueba 1, Aguascalientes");
