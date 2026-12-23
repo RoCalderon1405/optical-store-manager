@@ -1,0 +1,42 @@
+# Decisions
+
+One row per decision in force. If something changes, add a new row and mark the previous one as replaced; do not delete it.
+
+| Date | Decision | Reason | Discarded |
+|---|---|---|---|
+| 2026-12-22 | Data lives in the application, on the device | One-time payment, no monthly fee, works offline | Cloudflare server (phase 1, tag `version-nube`) and AWS (more expensive and complex) |
+| 2026-12-22 | Used by a single person per store | That is the case for pluslens and small shops | Roles, permissions and staff |
+| 2026-12-22 | Encrypted backup in the person's Google Drive, with a notice of newer data on opening | Move data between phone and computer as in WhatsApp | Sync through our own server |
+| 2026-12-22 | If two devices changed, merge; payments and stock are append-only | Never lose or duplicate money | Replace without asking |
+| 2026-12-22 | Manual export and import always available | Not depending on Google | |
+| 2026-12-22 | Installable web app (PWA), one codebase | Phone and computer without paying app stores | Native app in stores |
+| 2026-12-22 | Local email and password, with a recovery code | Without a server there is no reset by email | Access code by email (kept in `version-nube`) |
+| 2026-12-22 | Appointments in the person's Google Calendar, which invites the patient by email | Invitations without a server or cost | Resend |
+| 2026-12-22 | Patient registration through a web page and WhatsApp, pasted into the app | Keeps remote registration without a server | Token links on a server |
+| 2026-12-22 | Only contact and exam data | It is what is needed | Medical history |
+| 2026-12-22 | Privacy notice postponed | Owner's decision. **Required before using real patients** | |
+| 2026-12-22 | No profit split between partners | Not viable yet | The Excel's 50/50 module |
+| 2026-12-22 | Brand per store: name, logo and colors from the logo | To be able to distribute it | |
+| 2026-12-22 | First a month of use at pluslens, then one trusted store | Validate before selling | Distributing from the start |
+| 2026-12-22 | Modular architecture (domain, use cases, repository, screens) | Clean and SOLID without extra layers | |
+| 2026-12-22 | `fallow` and hooks for repeated code; Claude fixes it | Detect it as soon as it appears | Scripts that rewrite code on their own |
+| 2026-12-22 | No harness for now; OpenSpec is tried in stage B with the backup | There are no new modules to specify yet | Superpowers and RSC (they repeat planning and agents) |
+| 2026-12-22 | Do not install `find-skills` | Snyk rates it critical: it can silently update skills and replace local changes | `--bypass-audit` |
+| 2026-12-22 | Agents: `orchestrator` Opus, `developer` Sonnet, `reviewer` Sonnet | Owner's request; almost everything touches data or money | `developer` on Haiku by default |
+| 2026-12-22 | Works on Android and iPhone | Owner's request. They have no iPhone: it is simulated, and tested on a borrowed one before offering it for iPhone | Accepting iPhone based on simulation alone |
+| 2026-12-22 | `ponytail` skill for all code, copied from `../marketing` | Owner's request; avoids unnecessary code | |
+| 2026-12-23 | Official SQLite (WASM) in a Worker, one tab at a time | The only proven way to keep a full database on the device without a server | Several tabs at once |
+| 2026-12-23 | Each device writes only its own files in Drive | Two simultaneous uploads do not overwrite each other | One shared file |
+| 2026-12-23 | Merge field by field, with a write number per device | A wrong clock decides nothing | Comparing by time |
+| 2026-12-23 | Restoring or undoing gives the device a new identity | Repeating numbers would make the others ignore changes | Keeping the identity |
+| 2026-12-23 | Patients are not deleted for now | They would reappear when merging; deleting requires recording the removal | |
+| 2026-12-23 | Skills `frontend-design` (Anthropic) and `web-design-guidelines` (Vercel), copied and read | Already approved in the plan; they are only text | An installer that updates itself |
+| 2026-12-23 | Design: Mostrador, with the list always visible on desktop and more careful typography | The owner delegated the choice and asked for something very professional; it is the fastest with a customer in front and works equally on phone and computer | Editorial, Agenda primero, Lista y ficha, Tablero and Cinematográfica as the base |
+| 2026-12-23 | Everything internal in English; text seen by the store and its patients in Mexican Spanish | Owner's request; the customers are stores in Mexico | Everything in Spanish; app in English |
+| 2026-12-23 | Code to be retired (phase 1) and the design proposals are not translated | They are removed in stage B | Translating everything |
+| 2026-12-23 | Two hooks keep the focus: show the next step on session start, and block edits to retired code or app code from the main session | Written rules alone were neither recalled nor enforced | A hook demanding a `STATUS.md` update on every reply (too many interruptions) |
+| 2026-12-23 | `../AGENTS.md` holds only rules common to all projects; marketing rules live in `../marketing/AGENTS.md` | Claude also loads parent folders, so this project was receiving the marketing director role | Overriding it with a rule here |
+
+## To be decided
+- Whether the price includes updates, or they are charged separately.
+- Neutral name and domain to sell the app.

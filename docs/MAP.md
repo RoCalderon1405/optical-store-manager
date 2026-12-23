@@ -1,0 +1,26 @@
+# Map
+
+Which file corresponds to each thing. Updated when each stage closes.
+
+## Kept and built upon
+| Function | Where | Tests |
+|---|---|---|
+| Open the database and run transactions (`abrirBase`) | `src/nucleo/base/conexion.ts` | `prueba/base.spec.ts` |
+| SQLite inside the Worker, storage and copies | `src/nucleo/base/trabajador.ts` | same |
+| Tables and migrations | `src/nucleo/base/esquema.ts`, `migraciones.ts` | same |
+| Encryption, password and recovery code | `src/nucleo/cifrado/cifrado.ts` | `prueba/cifrado.spec.ts` |
+| Rules for merging devices | `src/modulos/respaldo/dominio.ts` | `prueba/sincronizacion.spec.ts` |
+| Sync, check, import, export, change password | `src/modulos/respaldo/casos.ts` | same |
+| Reading and writing the backup; editable fields (`CAMPOS`) | `src/modulos/respaldo/repositorio.ts` | same |
+| Colors from the logo | `src/shared/paleta.ts`, `src/app/imagen.ts` | `test/marca.test.ts` |
+
+## Development only, never reaches production
+| What | Where | Command |
+|---|---|---|
+| Page and tests of the technical base (simulated Drive in `ayuda.ts`) | `prueba/` | `npm run test:prueba` |
+| Six design proposals; fictional data in `datos.ts`, one pair per design in `d/` | `disenos/` | `npm run disenos`, `npm run test:disenos` |
+| Focus hooks: next step on session start, blocked edits | `.claude/hooks/focus.mjs`, `.claude/settings.json` | `npm run test:hooks` |
+| Checks on GitHub | `.github/workflows/ci.yml` | |
+
+## Phase 1, removed in stage B
+`src/server/`, `migrations/`, `scripts/`, `e2e/fase1.spec.ts` and part of `src/app/`. What is reused: table in `STATUS.md`.
