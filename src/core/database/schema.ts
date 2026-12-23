@@ -13,3 +13,10 @@ export const payment = sqliteTable("payment", {
   cents: integer().notNull(),
   date: text().notNull(),
 });
+
+export const access = sqliteTable("access", {
+  id: integer().primaryKey(),
+  email: text().notNull(),
+  store: text().notNull(),
+  codeEnvelope: text("code_envelope").notNull(),
+});

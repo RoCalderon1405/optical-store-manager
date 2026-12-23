@@ -36,6 +36,11 @@ body { position: relative; }
 .ui-field label { font-weight: 700; }
 .ui-input { box-sizing: border-box; width: 100%; min-width: 0; height: 52px; padding: 0 var(--s3); border: 1.5px solid var(--gris); border-radius: 10px; background: var(--superficie); color: inherit; font: var(--t3) var(--sans); }
 .ui-input[aria-invalid="true"] { border: 2px solid var(--alerta); }
+.ui-control { display: flex; gap: var(--s2); }
+.ui-control .ui-input { flex: 1; }
+.ui-control .ui-button { flex: none; min-width: 88px; }
+/* The "Mostrar" button replaces the eye Edge adds, which would be a second one. */
+.ui-input::-ms-reveal { display: none; }
 .ui-hint { color: var(--gris); font-size: var(--t1); }
 .ui-error { color: var(--alerta); font-size: var(--t1); font-weight: 700; }
 

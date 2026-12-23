@@ -23,6 +23,14 @@ export const MIGRATIONS: readonly string[] = [
    CREATE TRIGGER payment_no_delete BEFORE DELETE ON payment
      BEGIN SELECT RAISE(ABORT, 'Los pagos no se borran'); END;`,
   history(),
+  // Version 3: who opens the app on this device. One row, not merged between devices. The password
+  // envelope is not here: it lives in `setting`, which is merged.
+  `CREATE TABLE access (
+     id INTEGER PRIMARY KEY CHECK (id = 1),
+     email TEXT NOT NULL,
+     store TEXT NOT NULL,
+     code_envelope TEXT NOT NULL
+   ) STRICT;`,
 ];
 
 /**

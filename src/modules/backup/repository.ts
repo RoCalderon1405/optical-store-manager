@@ -40,8 +40,13 @@ export async function nextUpload(database: Database) {
   return { device, upload };
 }
 
-export async function savePassword(database: Database, value: string) {
-  await database.db.run(sql`INSERT INTO setting VALUES ('password', ${value}) ON CONFLICT (key) DO UPDATE SET value = excluded.value`);
+export async function readPassword(database: Database) {
+  const [row] = (await database.db.values(sql`SELECT value FROM setting WHERE key = 'password'`)) as [string][];
+  return row?.[0];
+}
+
+export async function savePassword(db: Database["db"] | Transaction, value: string) {
+  await db.run(sql`INSERT INTO setting VALUES ('password', ${value}) ON CONFLICT (key) DO UPDATE SET value = excluded.value`);
 }
 
 const dataOnly = (s: State): State => ({

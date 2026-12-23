@@ -1,14 +1,16 @@
+import "../src/app/zod";
 import { eq, sql } from "drizzle-orm";
 import { type Database, DatabaseError, openDatabase } from "../src/core/database/connection";
 import { patient, payment } from "../src/core/database/schema";
 import { MIGRATIONS } from "../src/core/database/migrations";
+import * as access from "../src/modules/access/use-cases";
 import * as encryption from "../src/core/encryption/encryption";
 import * as backup from "../src/modules/backup/use-cases";
 import * as rules from "../src/modules/backup/domain";
 import { FIELDS } from "../src/modules/backup/repository";
 
 // Access for the Playwright tests; this page is not published.
-const api = { encryption, backup, rules, FIELDS, openDatabase, MIGRATIONS, DatabaseError, patient, payment, eq, sql };
+const api = { access, encryption, backup, rules, FIELDS, openDatabase, MIGRATIONS, DatabaseError, patient, payment, eq, sql };
 declare global {
   interface Window {
     testApi: typeof api;

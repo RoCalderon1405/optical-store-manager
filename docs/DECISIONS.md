@@ -41,6 +41,8 @@ One row per decision in force. If something changes, add a new row and mark the 
 | 2026-12-23 | Dark theme: follows the device, with a manual choice of light or dark | Owner's request | Dark only by hand |
 | 2026-12-23 | In dark, brand colors are lightened from the logo keeping their hue: text to 4.5 contrast, solid areas only to 2.1 against the lightest dark surface | Readable, and the store's color stays recognizable with white text on it | One color for both uses |
 | 2026-12-23 | Component library: Base UI (`@base-ui/react`, MIT), styled with our own CSS | Owner's request. It solves keyboard, focus and screen reader behavior without imposing a look, so the approved design stays | shadcn/ui (brings its own look and copies code into the repo), Material UI or Mantine (own look), Radix and React Aria (also valid; one is enough) |
+| 2026-12-23 | Password of at least 10 characters, without composition rules, asked on every load; keys only in memory | It also protects a backup file that someone could copy and attack offline | Keeping the keys on the device (fewer prompts, less protection) |
+| 2026-12-23 | The access is saved only after typing the last 4 characters of the recovery code | A code nobody saved cannot be recovered | A checkbox; saving first and showing the code afterwards |
 
 ## To be decided
 - Whether the price includes updates, or they are charged separately.

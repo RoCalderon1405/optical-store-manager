@@ -1,8 +1,8 @@
 /** What the app does with backups. Receives the database, the Drive and the keys. */
-import { type Database, DatabaseError } from "../../core/database/connection";
+import { type Database, DatabaseError, type Transaction } from "../../core/database/connection";
 import { changePassword, decrypt, encrypt, EncryptionError, type Keys, type Secret } from "../../core/encryption/encryption";
 import { type Choices, compare, type Comparison, type Conflict, mergeVectors, PaymentMismatchError, sameState, type State, surplus } from "./domain";
-import { apply, nextUpload, PASSWORD_KEY, readFile, readLocal, savePassword } from "./repository";
+import { apply, nextUpload, PASSWORD_KEY, readFile, readLocal, readPassword, savePassword } from "./repository";
 
 /** What is used of Drive. It only receives encrypted bytes and names without personal data. */
 export type Drive = {
@@ -123,8 +123,17 @@ export async function importFile({ database, keys, file, choices = {} }: { datab
   return { ...r, keys: currentKeys(keys, (await readLocal(database)).state) };
 }
 
+/** The password envelope in force, for whoever has to open the keys. */
+export async function readBackupPassword(database: Database) {
+  const value = await readPassword(database);
+  return value === undefined ? undefined : fromHex(value);
+}
+
+/** Inside the caller's transaction, so the first envelope is saved together with the access, or not at all. */
+export const saveBackupPassword = (tx: Transaction, keys: Keys) => savePassword(tx, hex(keys.password));
+
 export async function changeBackupPassword({ database, keys, current, next }: { database: Database; keys: Keys; current: Secret; next: string }) {
   const changed = await changePassword(currentKeys(keys, (await readLocal(database)).state), current, next);
-  await savePassword(database, hex(changed.password));
+  await savePassword(database.db, hex(changed.password));
   return changed;
 }

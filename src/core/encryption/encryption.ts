@@ -175,6 +175,11 @@ export async function createKeys(password: string, store: string): Promise<{ key
   return { keys: { store, data, password: a.envelope, recoveryCode: b.envelope }, recoveryCode };
 }
 
+/** Opens the keys kept on this device; without a file there is nothing else to check. */
+export async function openKeys(envelopes: Pick<Keys, "store" | "password" | "recoveryCode">, secret: Secret): Promise<Keys> {
+  return { ...envelopes, data: await unwrap(envelopes, secret, false) };
+}
+
 /** For a device without keys. Returns the keys only if the whole file is authentic. */
 export async function openBackup(file: Uint8Array, secret: Secret, expectedStore?: string): Promise<{ keys: Keys; content: Uint8Array }> {
   const parsed = read(file);

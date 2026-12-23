@@ -6,6 +6,8 @@ Which file corresponds to each thing. Updated when each stage closes.
 | Function | Where | Tests |
 |---|---|---|
 | App entry: opens the database, loading and error states | `src/app/main.tsx`, `src/app/app.css` | `e2e/app.spec.ts` |
+| Access: create, unlock, recover (`AccessGate` holds the open keys) | `src/modules/access/` | `test/access.test.ts`, `browser-tests/access.spec.ts`, `e2e/access.spec.ts` |
+| zod without `eval`; must be imported first | `src/app/zod.ts` | `e2e/` (CSP check) |
 | Theme before the first paint (`window.theme`) | `public/theme.js` | same |
 | Production headers and static hosting | `public/_headers`, `wrangler.jsonc` | same |
 | Open the database and run transactions (`openDatabase`) | `src/core/database/connection.ts` | `browser-tests/database.spec.ts` |
@@ -15,7 +17,7 @@ Which file corresponds to each thing. Updated when each stage closes.
 | Rules for merging devices | `src/modules/backup/domain.ts` | `browser-tests/sync.spec.ts` |
 | Sync, check, import, export, change password | `src/modules/backup/use-cases.ts` | same |
 | Reading and writing the backup; editable fields (`FIELDS`) | `src/modules/backup/repository.ts` | same |
-| Common components (button, field, select, checkbox, dialog, notices) | `src/common/*.tsx` | `disenos/disenos.spec.ts` |
+| Common components (button, field, password, select, checkbox, dialog, notices) | `src/common/*.tsx` | `disenos/disenos.spec.ts` |
 | Colors, type and spacing, light and dark | `src/common/common.css` | same |
 | Store colors as CSS variables | `src/common/storeColors.ts` | `test/brand.test.ts` |
 | Colors from the logo | `src/shared/palette.ts`, `src/app/image.ts` | `test/brand.test.ts` |

@@ -6,7 +6,7 @@ const fullName = short().min(3, "Escribe el nombre completo");
 /** Accepts spaces, hyphens and +52; stores only the 10 digits. */
 const phone = z.string().transform((t) => t.replace(/\D/g, "").replace(/^521?(?=\d{10}$)/, ""))
   .refine((t) => /^\d{10}$/.test(t), "El teléfono debe tener 10 dígitos");
-const email = z.string().trim().toLowerCase().pipe(z.email("Correo no válido"));
+export const email = z.string().trim().toLowerCase().pipe(z.email("Correo no válido"));
 const optionalEmail = z.union([z.literal(""), email]);
 const color = z.string().refine(isReadable, "Ese color no se lee bien; elige uno más oscuro");
 

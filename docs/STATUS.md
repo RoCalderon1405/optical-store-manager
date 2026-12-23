@@ -9,7 +9,8 @@ Read at the start of every session and updated at the end.
 1. **Stage B, real screens:** the owner approved Mostrador on 2026-12-23, asked for a dark theme (done in the mockup) and for a component library (Base UI, see `DECISIONS.md`). In this order, each one tested:
    - Done: common components in `src/common/` on Base UI, with the Mostrador look and both themes, tried in the mockup (branch `common-components`).
    - Done: phase 1 removed; the app opens the local database under the production headers, with loading and error states (branch `access`).
-   - Access, brand and patients on top of `src/core/database/`, following `PLAN.md`. The theme selector goes in Configuración.
+   - Done: access, `src/modules/access/`: first run with recovery code, unlock, lock and forgotten password (branch `access`).
+   - Brand and patients on top of `src/core/database/`, following `PLAN.md`. The theme selector goes in Configuración.
    - Mockup for reference: `npm run disenos`, then http://localhost:5196/
 2. **Pull requests:** the owner made `optical-store-manager` public on 2026-12-23 (recommended: private again). The GitHub connector now reads it but gets 403 when opening pull requests, and the owner does not want GitHub CLI installed. Once there is a way to open them: `ci`, `prueba-tecnica`, `disenos`, `focus`, `english`, `final-design`, `common-components` and `access`, in that order, each based on the previous one; merge only with green CI.
 3. Manual CI job with WebKit on macOS. If it does not support the storage, record it as "not verified".
@@ -49,13 +50,15 @@ Its code was removed from the branch `access`. To adapt from the tag when each s
 
 ## To solve in stage B
 - **Before undoing or restoring:** sync first and warn. Anything that never left the device is discarded, and only one "before replacing" copy remains, which the next one overwrites.
-- **Password:** require a minimum length; an empty one is accepted today. Always store the `keys` returned by `sync`. A password conflict needs its own screen: the value is not readable.
+- **Password:** always store the `keys` returned by `sync`. A password conflict needs its own screen: the value is not readable.
+- **Second device:** the first run always creates a new store. Opening an existing backup must be offered before it.
+- **Restoring a file** also brings its `access` row; one from before migration 3 has none and would show the first run again. Handle both when restore gets a screen.
+- **iPhone:** installation is required before capturing data; the first run does not check it yet.
 - **Renewing keys** (before selling): changing the password does not lock out someone who knows the old one and has an old backup; the recovery code cannot be changed.
 - **Orphan backups:** each restore starts a series of files that nobody deletes.
 - **Future migrations** that modify `patient`: set `merging = 1`, or they will create false conflicts. Every new editable field goes in `FIELDS` with its trigger.
 - **Truncated backup:** if the app closes or the network drops between uploading and verifying, the damaged file may stay in Drive and retention may prefer it over that day's good one. Current data is not affected. Check what the real Drive leaves behind.
 - **Dialogs with typed data:** Escape discards it, and Android's back button probably changes page instead of closing. Solve both when a form really saves.
-- **zod** probes `eval` once and logs a CSP violation: add `z.config({ jitless: true })` at the app entry with the first screen that validates.
 - **Base UI weight:** about 80 kB gzip in the mockup. Load screens on demand if startup is slow on a real phone.
 - **Checkbox** in `src/common/` has not been rendered yet; test it with its first use.
 - **Size:** exporting and merging load the whole database in memory; measure on a real phone.

@@ -1,17 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
+import { heading, watch } from "./helpers";
 
-const ready = (page: Page) => page.getByText("La aplicación está en construcción.");
-
-/** Collects console errors, uncaught errors and CSP violations of the page. */
-async function watch(page: Page) {
-  const problems: string[] = [];
-  page.on("console", (m) => { if (m.type() === "error") problems.push(m.text()); });
-  page.on("pageerror", (e) => problems.push(e.message));
-  await page.exposeFunction("cspViolation", (v: string) => problems.push(v));
-  await page.addInitScript(() => document.addEventListener("securitypolicyviolation", (e) =>
-    (window as unknown as { cspViolation: (v: string) => void }).cspViolation(`CSP ${e.violatedDirective} ${e.blockedURI}`)));
-  return problems;
-}
+const ready = (page: Page) => heading(page, "Crea tu acceso");
 
 test("opens the database under the production headers, also after reloading", async ({ page }) => {
   const problems = await watch(page);
