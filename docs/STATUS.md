@@ -9,7 +9,7 @@ Read at the start of every session and updated at the end.
 1. **Stage B, first task: final design**, with the `ponytail` skill (full level). Base: Mostrador (`disenos/d/mostrador.*`), plus two adjustments: on desktop, the patient list always visible (from Lista y ficha); typography and spacing at the level of Editorial. The owner asks for a very professional result.
    - New branch. `developer` refines the mockup and `orchestrator` verifies it with screenshots in both sizes and both brands. Bundle a font in the app only if it improves Android and iPhone.
    - The owner sees it before the real screens are built. After that, the other five proposals are removed.
-   - Next: access, brand and patients on top of `src/nucleo/base/`, following `PLAN.md`.
+   - Next: access, brand and patients on top of `src/core/database/`, following `PLAN.md`.
 2. Repository created by the owner on 2026-12-23: `RoCalderon1405/optical-store-manager` (final name; replaces `gestor-optica`). Still to do: check that it is private and empty, connect it and push `main`, the `version-nube` tag and the branches; open pull requests for `ci`, `prueba-tecnica`, `disenos`, `focus` and `english`, in that order; merge only with green CI.
 3. Manual CI job with WebKit on macOS. If it does not support the storage, record it as "not verified".
 
@@ -20,8 +20,8 @@ Ideas that come up along the way are written here, not built.
 **Git:** local only, no copy on GitHub. Chained branches: `main`, `ci`, `prueba-tecnica`, `disenos`, `focus`.
 
 **Technical proof passed on 2026-12-23**, in Edge, desktop and phone sizes: 80 tests (`npm run test:prueba`, about 5 min).
-- `src/nucleo/base/`: persistent SQLite, offline, migrations with a prior copy.
-- `src/nucleo/cifrado/`: backup that opens with a password or a code.
+- `src/core/database/`: persistent SQLite, offline, migrations with a prior copy.
+- `src/core/encryption/`: backup that opens with a password or a code.
 - `src/modulos/respaldo/`: merges three devices by history, with a simulated Drive.
 
 **Six designs** in `disenos/`, with fictional data and two brands: 27 tests (`npm run test:disenos`). When building the chosen one: decide whether to bundle a font (Mostrador and Tablero use fonts that only Windows has) and remove the other proposals.
@@ -54,7 +54,7 @@ Ideas that come up along the way are written here, not built.
 - **Password:** require a minimum length; an empty one is accepted today. Always store the `claves` returned by `sincronizar`. A password conflict needs its own screen: the value is not readable.
 - **Renewing keys** (before selling): changing the password does not lock out someone who knows the old one and has an old backup; the recovery code cannot be changed.
 - **Orphan backups:** each restore starts a series of files that nobody deletes.
-- **Future migrations** that modify `paciente`: set `combinando = 1`, or they will create false conflicts. Every new editable field goes in `CAMPOS` with its trigger.
+- **Future migrations** that modify `patient`: set `merging = 1`, or they will create false conflicts. Every new editable field goes in `CAMPOS` with its trigger.
 - **Truncated backup:** if the app closes or the network drops between uploading and verifying, the damaged file may stay in Drive and retention may prefer it over that day's good one. Current data is not affected. Check what the real Drive leaves behind.
 - **Production:** `public/_headers` needs `script-src 'self' 'wasm-unsafe-eval'`.
 - **Size:** exporting and merging load the whole database in memory; measure on a real phone.

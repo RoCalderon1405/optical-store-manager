@@ -3,11 +3,11 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { type BrowserContext, chromium, type Page, test as pruebaBase } from "@playwright/test";
-import type { Base } from "../src/nucleo/base/conexion";
+import type { Database } from "../src/core/database/connection";
 
 declare global {
   interface Window {
-    base: Base;
+    base: Database;
   }
 }
 
@@ -44,19 +44,19 @@ export async function conBase(contexto: BrowserContext) {
 export const abrir = (p: Page, extra: string[] = []) =>
   p.evaluate(async (extra) => {
     try {
-      window.base = await window.prueba.abrirBase([...window.prueba.MIGRACIONES, ...extra]);
+      window.base = await window.prueba.openDatabase([...window.prueba.MIGRATIONS, ...extra]);
       return "abierta";
     } catch (e) {
-      return (e as { codigo: string }).codigo;
+      return (e as { code: string }).code;
     }
   }, extra);
-export const cerrar = (p: Page) => p.evaluate(() => window.base.cerrar());
+export const cerrar = (p: Page) => p.evaluate(() => window.base.close());
 export const sembrar = (p: Page, nombre = "Persona Ficticia") =>
   p.evaluate(async (nombre) => {
-    const { paciente, pago } = window.prueba;
+    const { patient, payment } = window.prueba;
     const id = crypto.randomUUID();
-    await window.base.db.insert(paciente).values({ id, nombre, telefono: "449" });
-    await window.base.db.insert(pago).values({ id: crypto.randomUUID(), pacienteId: id, centavos: 15050, fecha: "2026-12-23" });
+    await window.base.db.insert(patient).values({ id, name: nombre, phone: "449" });
+    await window.base.db.insert(payment).values({ id: crypto.randomUUID(), patientId: id, cents: 15050, date: "2026-12-23" });
   }, nombre);
 export const estado = (p: Page) =>
   p.evaluate(async () => {
@@ -64,14 +64,14 @@ export const estado = (p: Page) =>
     const valores = async (consulta: string) => (await window.base.db.values(sql.raw(consulta))).map((f) => (f as unknown[]).join("|"));
     return {
       version: (await valores("PRAGMA user_version"))[0],
-      columnas: await valores("SELECT name FROM pragma_table_info('paciente')"),
-      pacientes: await valores("SELECT nombre FROM paciente ORDER BY nombre"),
-      pagos: await valores("SELECT centavos, fecha FROM pago"),
+      columnas: await valores("SELECT name FROM pragma_table_info('patient')"),
+      pacientes: await valores("SELECT name FROM patient ORDER BY name"),
+      pagos: await valores("SELECT cents, date FROM payment"),
     };
   });
 export const huella = (p: Page) =>
   p.evaluate(async () => {
-    const resumen = await crypto.subtle.digest("SHA-256", new Uint8Array(await window.base.exportar()));
+    const resumen = await crypto.subtle.digest("SHA-256", new Uint8Array(await window.base.exportBytes()));
     return Array.from(new Uint8Array(resumen), (b) => b.toString(16).padStart(2, "0")).join("");
   });
 
@@ -81,7 +81,7 @@ export const huella = (p: Page) =>
  */
 export async function discoRompible(contexto: BrowserContext) {
   await contexto.addInitScript(() => Object.defineProperty(navigator, "serviceWorker", { value: undefined }));
-  await contexto.route(/trabajador.*\.js$/, async (ruta) => {
+  await contexto.route(/\/worker-[^/]*\.js$/, async (ruta) => {
     const respuesta = await ruta.fetch();
     const romper = `let roto, quedan = 0;
       new BroadcastChannel("romper").onmessage = ({ data }) => { roto = data.archivo; quedan = data.despues; };

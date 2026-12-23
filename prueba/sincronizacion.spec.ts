@@ -5,7 +5,7 @@
 import { type BrowserContext, expect, type Page } from "@playwright/test";
 import type { Drive } from "../src/modulos/respaldo/casos";
 import type { Conflicto, Elecciones, Estado } from "../src/modulos/respaldo/dominio";
-import type { Claves } from "../src/nucleo/cifrado/cifrado";
+import type { Keys } from "../src/core/encryption/encryption";
 import { abrir, cerrar, conBase, discoRompible, huella, romperDisco, test } from "./ayuda";
 
 const OPTICA = "11111111-2222-4333-8444-555555555555";
@@ -15,7 +15,7 @@ const TELEFONO = "449-555-0101";
 
 declare global {
   interface Window {
-    claves: Claves;
+    claves: Keys;
     drive: Drive;
     driveLlamar: (op: string, a?: string, b?: string) => Promise<never>;
     aMedias: boolean;
@@ -93,9 +93,9 @@ async function equipo(navegador: Navegador, drive: DriveFalso, nombres = ["andro
     if (!codigo) {
       ({ codigo, archivo } = await p.evaluate(
         async ([clave, optica]) => {
-          const r = await window.prueba.cifrado.crearClaves(clave!, optica!);
-          window.claves = r.claves;
-          return { codigo: r.codigoRecuperacion, archivo: Array.from(await window.prueba.respaldo.exportarArchivo(window.base, window.claves)) };
+          const r = await window.prueba.encryption.createKeys(clave!, optica!);
+          window.claves = r.keys;
+          return { codigo: r.recoveryCode, archivo: Array.from(await window.prueba.respaldo.exportarArchivo(window.base, window.claves)) };
         },
         [CLAVE, OPTICA],
       ));
@@ -108,7 +108,7 @@ async function equipo(navegador: Navegador, drive: DriveFalso, nombres = ["andro
 const abrirClaves = (p: Page, archivo: number[], codigo: string) =>
   p.evaluate(
     async ({ archivo, codigo }) => {
-      window.claves = (await window.prueba.cifrado.abrirRespaldo(new Uint8Array(archivo), { codigo })).claves;
+      window.claves = (await window.prueba.encryption.openBackup(new Uint8Array(archivo), { recoveryCode: codigo })).keys;
     },
     { archivo, codigo },
   );
@@ -116,24 +116,24 @@ const abrirClaves = (p: Page, archivo: number[], codigo: string) =>
 const paciente = (p: Page, id: string = crypto.randomUUID(), nombre = NOMBRE, telefono = TELEFONO) =>
   p.evaluate(
     async (v) => {
-      await window.base.db.insert(window.prueba.paciente).values(v);
+      await window.base.db.insert(window.prueba.patient).values(v);
       return v.id;
     },
-    { id, nombre, telefono },
+    { id, name: nombre, phone: telefono },
   );
 const pago = (p: Page, pacienteId: string, centavos: number, id: string = crypto.randomUUID()) =>
   p.evaluate(
     async (v) => {
-      await window.base.db.insert(window.prueba.pago).values(v);
+      await window.base.db.insert(window.prueba.payment).values(v);
       return v.id;
     },
-    { id, pacienteId, centavos, fecha: "2026-12-23" },
+    { id, patientId: pacienteId, cents: centavos, date: "2026-12-23" },
   );
-const editar = (p: Page, id: string, cambios: { nombre?: string; telefono?: string }) =>
+const editar = (p: Page, id: string, cambios: { name?: string; phone?: string }) =>
   p.evaluate(
     async ({ id, cambios }) => {
-      const { paciente, eq } = window.prueba;
-      await window.base.db.update(paciente).set(cambios).where(eq(paciente.id, id));
+      const { patient, eq } = window.prueba;
+      await window.base.db.update(patient).set(cambios).where(eq(patient.id, id));
     },
     { id, cambios },
   );
@@ -163,15 +163,15 @@ const foto = (p: Page) =>
     const { sql } = window.prueba;
     const filas = async (c: string) => (await window.base.db.values(sql.raw(c))) as unknown as (string | number)[][];
     return {
-      pacientes: await filas("SELECT id, nombre, telefono FROM paciente ORDER BY id"),
-      pagos: await filas("SELECT id, paciente_id, centavos, fecha FROM pago ORDER BY id"),
-      vector: await filas("SELECT dispositivo, numero FROM version ORDER BY dispositivo"),
+      pacientes: await filas("SELECT id, name, phone FROM patient ORDER BY id"),
+      pagos: await filas("SELECT id, patient_id, cents, date FROM payment ORDER BY id"),
+      vector: await filas("SELECT device, number FROM version ORDER BY device"),
     };
   });
 const total = (f: Awaited<ReturnType<typeof foto>>) => f.pagos.reduce((t, p) => t + Number(p[2]), 0);
-const identidad = (p: Page) => p.evaluate(async () => ((await window.base.db.values(window.prueba.sql`SELECT dispositivo FROM local`)) as unknown as string[][])[0]![0]!);
-const copias = (p: Page) => p.evaluate(() => window.base.copias());
-const deshacer = (p: Page, copia: string) => p.evaluate(async (n) => window.base.reemplazar(await window.base.exportarCopia(n)), copia);
+const identidad = (p: Page) => p.evaluate(async () => ((await window.base.db.values(window.prueba.sql`SELECT device FROM local`)) as unknown as string[][])[0]![0]!);
+const copias = (p: Page) => p.evaluate(() => window.base.copies());
+const deshacer = (p: Page, copia: string) => p.evaluate(async (n) => window.base.replace(await window.base.exportCopy(n)), copia);
 const nombreDe = async (p: Page, id: string) => (await foto(p)).pacientes.find((f) => f[0] === id)!.slice(1);
 const exportar = (p: Page) => p.evaluate(async () => Array.from(await window.prueba.respaldo.exportarArchivo(window.base, window.claves)));
 const importar = (p: Page, archivo: number[], elecciones: Elecciones = {}) =>
@@ -181,7 +181,7 @@ const importar = (p: Page, archivo: number[], elecciones: Elecciones = {}) =>
         const r = await window.prueba.respaldo.importar({ base: window.base, claves: window.claves, archivo: new Uint8Array(archivo), elecciones });
         return { cambio: r.cambio, conflictos: r.conflictos };
       } catch (e) {
-        return { error: (e as { codigo: string }).codigo };
+        return { error: (e as { code: string }).code };
       }
     },
     { archivo, elecciones },
@@ -278,13 +278,13 @@ test("campos distintos se combinan; el mismo campo pregunta, y elegir distinto v
   const id = await paciente(a);
   await sincronizarTodos(paginas);
 
-  await editar(a, id, { nombre: "Nombre Ficticio A" });
-  await editar(b, id, { telefono: "449-000-000B" });
+  await editar(a, id, { name: "Nombre Ficticio A" });
+  await editar(b, id, { phone: "449-000-000B" });
   await sincronizarTodos(paginas);
   for (const p of paginas) expect(await nombreDe(p, id)).toEqual(["Nombre Ficticio A", "449-000-000B"]);
 
-  await editar(a, id, { telefono: "tel A" });
-  await editar(b, id, { telefono: "tel B" });
+  await editar(a, id, { phone: "tel A" });
+  await editar(b, id, { phone: "tel B" });
   await sinc(a);
   const pagoB = await pago(b, id, 700);
   const antes = await foto(b);
@@ -295,8 +295,8 @@ test("campos distintos se combinan; el mismo campo pregunta, y elegir distinto v
   expect(r).toMatchObject({ cambio: false, subido: true });
 
   // Elegir una sola de dos preguntas tampoco aplica nada.
-  await editar(a, id, { nombre: "Otro A" });
-  await editar(b, id, { nombre: "Otro B" });
+  await editar(a, id, { name: "Otro A" });
+  await editar(b, id, { name: "Otro B" });
   await sinc(a);
   const dos = await sinc(b);
   expect(dos.conflictos).toHaveLength(2);
@@ -306,7 +306,7 @@ test("campos distintos se combinan; el mismo campo pregunta, y elegir distinto v
 
   // Entre mostrar y aplicar, cambió el teléfono: esa elección ya no vale.
   const elecciones = Object.fromEntries(dos.conflictos.map((x) => [x.id, x.opciones.find((o) => !o.aqui)!.valor]));
-  await editar(b, id, { telefono: "tel B corregido" });
+  await editar(b, id, { phone: "tel B corregido" });
   const tarde = await sinc(b, elecciones);
   expect(tarde.conflictos.flatMap((x) => x.opciones.map((o) => o.valor))).toContain("tel B corregido");
   expect((await nombreDe(b, id))[1]).toBe("tel B corregido");
@@ -340,8 +340,8 @@ test("dos elecciones distintas del mismo conflicto vuelven a preguntar", async (
   const [a, b, c] = (await equipo(navegador, drive)).paginas as [Page, Page, Page];
   const id = await paciente(a);
   await sincronizarTodos([a, b, c]);
-  await editar(a, id, { telefono: "tel A" });
-  await editar(b, id, { telefono: "tel B" });
+  await editar(a, id, { phone: "tel A" });
+  await editar(b, id, { phone: "tel B" });
   const archivoA = await exportar(a);
   const archivoB = await exportar(b);
   expect((await importar(b, archivoA, elegir((await importar(b, archivoA)).conflictos!, "tel A"))).conflictos).toEqual([]);
@@ -377,7 +377,7 @@ test("subidas simultáneas, subida cortada y red caída no pierden ni duplican",
   drive.fallas = {};
   // No se borró nada y el otro usa el anterior.
   for (const k of buenos) expect(drive.archivos.has(k)).toBe(true);
-  expect(await sinc(b)).toMatchObject({ avisos: ["archivo-invalido"], cambio: false });
+  expect(await sinc(b)).toMatchObject({ avisos: ["invalid-file"], cambio: false });
   expect(await sinc(a)).toMatchObject({ subido: true });
   await sinc(b);
   expect(total(await foto(b))).toBe(7);
@@ -414,11 +414,11 @@ test("sin poder escribir el archivo entrante se detiene todo, sin tomarlo por da
   await sinc(a);
   await paciente(b); // tiene algo propio que no debe subir mientras falle
   const archivo = await exportar(a);
-  const deA = await a.evaluate(async () => Array.from(await window.base.exportar()));
-  const reemplazar = () => b.evaluate((bytes) => window.base.reemplazar(new Uint8Array(bytes)).then(() => "reemplazó", (e: { codigo: string }) => e.codigo), deA);
+  const deA = await a.evaluate(async () => Array.from(await window.base.exportBytes()));
+  const reemplazar = () => b.evaluate((bytes) => window.base.replace(new Uint8Array(bytes)).then(() => "reemplazó", (e: { code: string }) => e.code), deA);
 
   // Falla al importar el entrante; y, con una versión nueva de la app, al migrarlo.
-  for (const [roto, migraciones] of [["", []], ["/entrante.sqlite3", ["ALTER TABLE paciente ADD COLUMN correo TEXT"]]] as const) {
+  for (const [roto, migraciones] of [["", []], ["/incoming.sqlite3", ["ALTER TABLE patient ADD COLUMN correo TEXT"]]] as const) {
     await cerrar(b);
     expect(await abrir(b, [...migraciones])).toBe("abierta");
     const antes = await foto(b);
@@ -426,8 +426,8 @@ test("sin poder escribir el archivo entrante se detiene todo, sin tomarlo por da
     await romperDisco(b, roto);
     expect(await intentarSinc(b)).toContain("espacio");
     await expect(situacion(b)).rejects.toThrow("espacio");
-    expect(await importar(b, archivo)).toEqual({ error: "fallo" });
-    expect(await reemplazar()).toBe("fallo");
+    expect(await importar(b, archivo)).toEqual({ error: "failure" });
+    expect(await reemplazar()).toBe("failure");
     expect(await foto(b)).toEqual(antes);
     expect(drive.recibidos).toHaveLength(subidos);
     await romperDisco(b);
@@ -469,7 +469,7 @@ test("un fallo o un cierre a mitad de aplicar no deja nada a medias", async ({ n
   const [a, b] = equipoInicial.paginas as [Page, Page];
   // Suficiente volumen para que SQLite escriba en el archivo antes del corte.
   await a.evaluate(async () => {
-    for (let i = 0; i < 40; i++) await window.base.db.insert(window.prueba.paciente).values({ id: crypto.randomUUID(), nombre: "x".repeat(200_000), telefono: "" });
+    for (let i = 0; i < 40; i++) await window.base.db.insert(window.prueba.patient).values({ id: crypto.randomUUID(), name: "x".repeat(200_000), phone: "" });
   });
   await sinc(a);
   await paciente(b);
@@ -479,8 +479,8 @@ test("un fallo o un cierre a mitad de aplicar no deja nada a medias", async ({ n
     p.evaluate((como) => {
       const lenta: typeof window.base = {
         ...window.base,
-        conCopia: (trabajo) =>
-          window.base.conCopia((tx, copiar) => {
+        withCopy: (trabajo) =>
+          window.base.withCopy((tx, copiar) => {
             const run = tx.run.bind(tx);
             let n = 0;
             tx.run = (async (consulta: Parameters<typeof run>[0]) => {
@@ -556,10 +556,10 @@ test("un reloj un año adelantado o atrasado no decide nada", async ({ navegador
   const [a, b] = (await equipo(navegador, drive, ["celular", "compu"])).paginas as [Page, Page];
   const id = await paciente(a);
   await sincronizarTodos([a, b]);
-  await editar(a, id, { telefono: "primero" });
+  await editar(a, id, { phone: "primero" });
   await sinc(a, {}, "2027-12-23T12:00:00Z");
   await sinc(b, {}, "2025-12-23T12:00:00Z");
-  await editar(b, id, { telefono: "después" });
+  await editar(b, id, { phone: "después" });
   await pago(b, id, 50);
   await sinc(b, {}, "2025-12-23T12:05:00Z");
   expect(await sinc(a, {}, "2027-12-23T12:10:00Z")).toMatchObject({ situacion: "drive", conflictos: [] });
@@ -634,14 +634,14 @@ test("restaurar en un dispositivo vacío no hereda la identidad", async ({ naveg
   await conectarDrive(nuevo, drive);
   await abrirClaves(nuevo, archivo, codigo);
   await nuevo.evaluate(
-    async ({ archivo, codigo }) => window.base.reemplazar((await window.prueba.cifrado.abrirRespaldo(new Uint8Array(archivo), { codigo })).contenido),
+    async ({ archivo, codigo }) => window.base.replace((await window.prueba.encryption.openBackup(new Uint8Array(archivo), { recoveryCode: codigo })).content),
     { archivo, codigo },
   );
   expect(await identidad(nuevo)).not.toBe(await identidad(a));
 
   // Con la identidad repetida, ambos usarían el mismo número y un cambio desaparecería.
-  await editar(a, id, { telefono: "desde el original" });
-  await editar(nuevo, id, { nombre: "Desde el nuevo Ficticio" });
+  await editar(a, id, { phone: "desde el original" });
+  await editar(nuevo, id, { name: "Desde el nuevo Ficticio" });
   await pago(a, id, 20);
   await pago(nuevo, id, 40);
   await sincronizarTodos([a, nuevo]);
@@ -660,7 +660,7 @@ test("después de deshacer, lo que se capture no se ignora", async ({ navegador 
   await sinc(b);
   await sinc(a); // deja una copia previa
   const [copia] = await copias(a);
-  await editar(a, id, { telefono: "uno" });
+  await editar(a, id, { phone: "uno" });
   await pago(a, id, 10);
   await sinc(a);
   await sinc(b);
@@ -668,7 +668,7 @@ test("después de deshacer, lo que se capture no se ignora", async ({ navegador 
   const anterior = await identidad(a);
   await deshacer(a, copia!);
   expect(await identidad(a)).not.toBe(anterior);
-  await editar(a, id, { nombre: "Tras Deshacer Ficticio" });
+  await editar(a, id, { name: "Tras Deshacer Ficticio" });
   await pago(a, id, 20);
   await sincronizarTodos([a, b]);
   // Lo ya subido regresa y lo nuevo llega al otro.
@@ -691,17 +691,17 @@ test("un archivo dañado, de otra óptica o de una versión nueva se avisa y no 
   ultimo.bytes[ultimo.bytes.length - 1]! ^= 1;
 
   const malos = await a.evaluate(async (optica) => {
-    const { cifrado } = window.prueba;
-    const ajeno = (await cifrado.crearClaves("otra contraseña ficticia", optica)).claves;
-    const contenido = await window.base.exportar();
+    const { encryption } = window.prueba;
+    const ajeno = (await encryption.createKeys("otra contraseña ficticia", optica)).keys;
+    const contenido = await window.base.exportBytes();
     const nuevo = new Uint8Array(contenido);
     nuevo[63] = 99; // user_version
-    return [await cifrado.cifrar(ajeno, contenido), await cifrado.cifrar(window.claves, nuevo), new TextEncoder().encode("basura")].map((x) => Array.from(x));
+    return [await encryption.encrypt(ajeno, contenido), await encryption.encrypt(window.claves, nuevo), new TextEncoder().encode("basura")].map((x) => Array.from(x));
   }, "99999999-2222-4333-8444-555555555555");
   for (const [i, bytes] of malos.entries()) await drive.llamar("subir", `gestor_${String(i).repeat(32)}_00000001_2026-12-23T10-00-00Z.gop`, Buffer.from(bytes).toString("base64"));
 
   const r = await sinc(b);
-  expect(r.avisos.sort()).toEqual(["archivo-invalido", "archivo-invalido", "otra-optica", "version-nueva"]);
+  expect(r.avisos.sort()).toEqual(["invalid-file", "invalid-file", "newer-version", "other-store"]);
   expect(r.cambio).toBe(true);
   expect(total(await foto(b))).toBe(3);
   // El dueño del dañado vuelve a subir uno bueno.
@@ -710,7 +710,7 @@ test("un archivo dañado, de otra óptica o de una versión nueva se avisa y no 
   expect(total(await foto(b))).toBe(12);
 
   const antes = await huella(b);
-  for (const [bytes, codigo] of [[malos[0], "otra-optica"], [malos[1], "version-nueva"], [malos[2], "archivo-invalido"]] as const)
+  for (const [bytes, codigo] of [[malos[0], "other-store"], [malos[1], "newer-version"], [malos[2], "invalid-file"]] as const)
     expect(await importar(b, bytes!)).toEqual({ error: codigo });
   expect(await huella(b)).toBe(antes);
 });
@@ -727,26 +727,26 @@ test("dos dispositivos migrados desde la misma base versión 1 no inventan confl
   for (const [nombre, telefonoDistinto] of [["celular", "v1 celular"], ["compu", "v1 compu"]] as const) {
     const p = await conBase(await navegador(nombre));
     await p.evaluate(async () => {
-      window.base = await window.prueba.abrirBase([window.prueba.MIGRACIONES[0]!]);
+      window.base = await window.prueba.openDatabase([window.prueba.MIGRATIONS[0]!]);
     });
     await paciente(p, igual);
     await paciente(p, distinto, NOMBRE, telefonoDistinto);
     await pago(p, igual, 500, cobro);
-    v1 = await p.evaluate(async () => Array.from(await window.base.exportar()));
-    await p.evaluate(() => window.base.cerrar());
+    v1 = await p.evaluate(async () => Array.from(await window.base.exportBytes()));
+    await p.evaluate(() => window.base.close());
     expect(await abrir(p)).toBe("abierta");
     await conectarDrive(p, drive);
     if (!codigo)
       ({ codigo, archivo } = await p.evaluate(async (optica) => {
-        const r = await window.prueba.cifrado.crearClaves("contraseña ficticia", optica);
-        window.claves = r.claves;
-        return { codigo: r.codigoRecuperacion, archivo: Array.from(await window.prueba.respaldo.exportarArchivo(window.base, window.claves)) };
+        const r = await window.prueba.encryption.createKeys("contraseña ficticia", optica);
+        window.claves = r.keys;
+        return { codigo: r.recoveryCode, archivo: Array.from(await window.prueba.respaldo.exportarArchivo(window.base, window.claves)) };
       }, OPTICA));
     else await abrirClaves(p, archivo, codigo);
     paginas.push(p);
   }
   const [a, b] = paginas as [Page, Page];
-  await editar(a, igual, { telefono: "editado tras migrar" });
+  await editar(a, igual, { phone: "editado tras migrar" });
   await sinc(a);
   // Solo pregunta por lo que de verdad ya era distinto en la versión 1.
   const r = await sinc(b);
@@ -760,7 +760,7 @@ test("dos dispositivos migrados desde la misma base versión 1 no inventan confl
   expect(total(await foto(a))).toBe(500);
 
   // Un archivo que quedó en versión 1 se puede importar las veces que sea sin ensuciar el historial.
-  const viejo = await a.evaluate(async (v1) => Array.from(await window.prueba.cifrado.cifrar(window.claves, new Uint8Array(v1))), v1);
+  const viejo = await a.evaluate(async (v1) => Array.from(await window.prueba.encryption.encrypt(window.claves, new Uint8Array(v1))), v1);
   const antes = await foto(a);
   for (let i = 0; i < 2; i++) expect(await importar(a, viejo)).toEqual({ cambio: false, conflictos: [] });
   expect(await foto(a)).toEqual(antes);
@@ -772,24 +772,24 @@ test("toda escritura de paciente queda marcada", async ({ navegador }) => {
   const r = await p.evaluate(async () => {
     const { sql, CAMPOS } = window.prueba;
     const { db } = window.base;
-    const numero = async () => Number(((await db.values(sql`SELECT coalesce(max(numero), 0) FROM version`)) as unknown as number[][])[0]![0]);
-    const marcas = async () => (await db.values(sql`SELECT clave, numero FROM marca ORDER BY clave`)) as unknown as [string, number][];
-    const columnas = ((await db.values(sql`SELECT name FROM pragma_table_info('paciente') WHERE name <> 'id'`)) as unknown as string[][]).map((f) => f[0]);
-    await db.run(sql`INSERT INTO paciente VALUES ('p', 'Uno Ficticio', '1')`);
+    const numero = async () => Number(((await db.values(sql`SELECT coalesce(max(number), 0) FROM version`)) as unknown as number[][])[0]![0]);
+    const marcas = async () => (await db.values(sql`SELECT key, number FROM mark ORDER BY key`)) as unknown as [string, number][];
+    const columnas = ((await db.values(sql`SELECT name FROM pragma_table_info('patient') WHERE name <> 'id'`)) as unknown as string[][]).map((f) => f[0]);
+    await db.run(sql`INSERT INTO patient VALUES ('p', 'Uno Ficticio', '1')`);
     const alta = await marcas();
     // El OR IGNORE de la sentencia no debe impedir que se actualice la marca.
-    await db.run(sql`UPDATE OR IGNORE paciente SET telefono = '2'`);
-    await db.run(sql`INSERT INTO paciente VALUES ('p', 'Dos Ficticio', '2') ON CONFLICT (id) DO UPDATE SET nombre = excluded.nombre`);
+    await db.run(sql`UPDATE OR IGNORE patient SET phone = '2'`);
+    await db.run(sql`INSERT INTO patient VALUES ('p', 'Dos Ficticio', '2') ON CONFLICT (id) DO UPDATE SET name = excluded.name`);
     const cambios = await marcas();
     const antes = await numero();
-    await db.run(sql`UPDATE paciente SET nombre = nombre`);
+    await db.run(sql`UPDATE patient SET name = name`);
     const prohibidas: string[] = [];
-    for (const q of [sql`UPDATE paciente SET id = 'q'`, sql`DELETE FROM paciente`]) prohibidas.push(await db.run(q).then(() => "permitida", () => "rechazada"));
+    for (const q of [sql`UPDATE patient SET id = 'q'`, sql`DELETE FROM patient`]) prohibidas.push(await db.run(q).then(() => "permitida", () => "rechazada"));
     return { columnas, campos: [...CAMPOS], alta, cambios, sinCambio: (await numero()) - antes, prohibidas };
   });
   expect(r.columnas).toEqual(r.campos);
-  expect(r.alta).toEqual([["paciente/p/nombre", 1], ["paciente/p/telefono", 1]]);
-  expect(r.cambios).toEqual([["paciente/p/nombre", 3], ["paciente/p/telefono", 2]]);
+  expect(r.alta).toEqual([["patient/p/name", 1], ["patient/p/phone", 1]]);
+  expect(r.cambios).toEqual([["patient/p/name", 3], ["patient/p/phone", 2]]);
   expect(r.sinCambio).toBe(0);
   expect(r.prohibidas).toEqual(["rechazada", "rechazada"]);
 });
@@ -800,7 +800,7 @@ test("la contraseña nueva llega a los demás y no vuelve a subirse la anterior"
   await paciente(a);
   await sincronizarTodos([a, b]);
   await a.evaluate(async (actual) => {
-    window.claves = await window.prueba.respaldo.cambiarContrasenaRespaldo({ base: window.base, claves: window.claves, actual: { contrasena: actual }, nueva: "contraseña nueva ficticia" });
+    window.claves = await window.prueba.respaldo.cambiarContrasenaRespaldo({ base: window.base, claves: window.claves, actual: { password: actual }, nueva: "contraseña nueva ficticia" });
   }, CLAVE);
   await sinc(a);
   await pago(b, await paciente(b), 1); // b sigue con las claves de antes en memoria
@@ -809,7 +809,7 @@ test("la contraseña nueva llega a los demás y no vuelve a subirse la anterior"
   const deB = drive.de(await identidad(b)).at(-1)![1].bytes;
   const abre = (contrasena: string) =>
     a.evaluate(
-      async ({ archivo, contrasena }) => window.prueba.cifrado.abrirRespaldo(new Uint8Array(archivo), { contrasena }).then(() => true, () => false),
+      async ({ archivo, contrasena }) => window.prueba.encryption.openBackup(new Uint8Array(archivo), { password: contrasena }).then(() => true, () => false),
       { archivo: Array.from(deB), contrasena },
     );
   expect(await abre("contraseña nueva ficticia")).toBe(true);
@@ -865,7 +865,7 @@ test("historia al azar entre tres dispositivos: convergen y ningún pago confirm
         const centavos = 1 + Math.floor(al() * 100_000);
         capturados.set(await pago(p, uno(pacientes), centavos), centavos);
         hechos.pagos++;
-      } else if (dado < 0.63) await editar(p, uno(pacientes), al() < 0.5 ? { telefono: `t${paso}` } : { nombre: `Editado Ficticio ${paso}` });
+      } else if (dado < 0.63) await editar(p, uno(pacientes), al() < 0.5 ? { phone: `t${paso}` } : { name: `Editado Ficticio ${paso}` });
       else if (dado < 0.87) await sincronizar(p, al() < 0.6);
       else if (dado < 0.95) {
         const [op, como] = uno([["listar", "error"], ["descargar", "error"], ["subir", "cortar"], ["subir", "error"]] as const);

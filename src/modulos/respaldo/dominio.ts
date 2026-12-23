@@ -7,7 +7,7 @@ export type Campo = { valor: string; dispositivo: string; numero: number };
 export type Pago = { id: string; pacienteId: string; centavos: number; fecha: string };
 export type Estado = {
   vector: Vector;
-  /** `paciente/<id>/<campo>` y `ajuste/<clave>`. */
+  /** `patient/<id>/<field>` y `setting/<key>`. */
   campos: Record<string, Campo>;
   pagos: Record<string, Pago>;
 };
@@ -22,7 +22,7 @@ export type Conflicto = {
 export type Elecciones = Record<string, string>;
 
 export class ErrorPagoDistinto extends Error {
-  readonly codigo = "pago-distinto";
+  readonly code = "pago-distinto";
   constructor() {
     super("Un mismo pago aparece con datos distintos; no se cambió nada.");
     this.name = "ErrorPagoDistinto";

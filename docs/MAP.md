@@ -5,10 +5,10 @@ Which file corresponds to each thing. Updated when each stage closes.
 ## Kept and built upon
 | Function | Where | Tests |
 |---|---|---|
-| Open the database and run transactions (`abrirBase`) | `src/nucleo/base/conexion.ts` | `prueba/base.spec.ts` |
-| SQLite inside the Worker, storage and copies | `src/nucleo/base/trabajador.ts` | same |
-| Tables and migrations | `src/nucleo/base/esquema.ts`, `migraciones.ts` | same |
-| Encryption, password and recovery code | `src/nucleo/cifrado/cifrado.ts` | `prueba/cifrado.spec.ts` |
+| Open the database and run transactions (`openDatabase`) | `src/core/database/connection.ts` | `prueba/base.spec.ts` |
+| SQLite inside the Worker, storage and copies | `src/core/database/worker.ts` | same |
+| Tables and migrations | `src/core/database/schema.ts`, `migrations.ts` | same |
+| Encryption, password and recovery code | `src/core/encryption/encryption.ts` | `prueba/cifrado.spec.ts` |
 | Rules for merging devices | `src/modulos/respaldo/dominio.ts` | `prueba/sincronizacion.spec.ts` |
 | Sync, check, import, export, change password | `src/modulos/respaldo/casos.ts` | same |
 | Reading and writing the backup; editable fields (`CAMPOS`) | `src/modulos/respaldo/repositorio.ts` | same |

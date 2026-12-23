@@ -69,7 +69,7 @@ src/modulos/<modulo>/   acceso, optica, pacientes, examenes, inventario, ventas,
   casos.ts          what the app does; receives what it needs as parameters
   repositorio.ts    the only place in the module that queries the database
   pantallas/
-src/nucleo/         single connection, migrations, encryption, session, Google
+src/core/           single connection, migrations, encryption, session, Google
 src/comun/          components and utilities
 src/registro/       patient page, without access to the database
 ```

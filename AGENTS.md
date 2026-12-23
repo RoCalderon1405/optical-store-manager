@@ -24,7 +24,7 @@ When finished, update `STATUS.md` and, if applicable, `DECISIONS.md` and `MAP.md
 
 ## Architecture
 - `src/modulos/<modulo>/`: `dominio.ts` (pure rules), `casos.ts` (actions; receive what they need as parameters), `repositorio.ts` (the only one that queries the database) and `pantallas/`.
-- `src/nucleo/`: the only database connection, migrations, encryption, session and Google. `src/comun/`: components and utilities.
+- `src/core/`: the only database connection, migrations, encryption, session and Google. `src/comun/`: components and utilities.
 - Dependencies point inwards. A module does not use another module's internal files.
 - Reuse before creating. No interfaces, layers or dependencies "just in case".
 

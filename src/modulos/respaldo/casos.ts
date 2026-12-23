@@ -1,6 +1,6 @@
 /** Qué hace la app con los respaldos. Recibe la base, el Drive y las claves. */
-import { type Base, ErrorBase } from "../../nucleo/base/conexion";
-import { cambiarContrasena, type Claves, cifrar, descifrar, ErrorCifrado, type Secreto } from "../../nucleo/cifrado/cifrado";
+import { type Database, DatabaseError } from "../../core/database/connection";
+import { changePassword, decrypt, encrypt, EncryptionError, type Keys, type Secret } from "../../core/encryption/encryption";
 import { type Comparacion, comparar, type Conflicto, type Elecciones, ErrorPagoDistinto, type Estado, mismoEstado, sobrantes, unirVectores } from "./dominio";
 import { aplicar, CLAVE_CONTRASENA, guardarContrasena, leerArchivo, leerLocal, siguienteSubida } from "./repositorio";
 
@@ -12,7 +12,7 @@ export type Drive = {
   borrar(id: string): Promise<void>;
 };
 export type Aviso = { archivo: string; codigo: string; mensaje: string };
-type Contexto = { base: Base; drive: Drive; claves: Claves };
+type Contexto = { base: Database; drive: Drive; claves: Keys };
 
 /** gestor_<dispositivo>_<subida>_<hora UTC>.gop */
 const NOMBRE = /^gestor_([0-9a-f]{32})_(\d{8})_((\d{4}-\d\d-\d\d)T\d\d-\d\d-\d\dZ)\.gop$/;
@@ -23,20 +23,20 @@ const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "
 const deHex = (s: string) => Uint8Array.from(s.match(/../g)!, (h) => parseInt(h, 16));
 
 /** La contraseña vigente es la de la base, que se combina como cualquier dato. */
-const vigentes = (claves: Claves, estado: Estado): Claves => {
+const vigentes = (claves: Keys, estado: Estado): Keys => {
   const fila = estado.campos[CLAVE_CONTRASENA];
-  return fila ? { ...claves, contrasena: deHex(fila.valor) } : claves;
+  return fila ? { ...claves, password: deHex(fila.valor) } : claves;
 };
 
-export async function exportarArchivo(base: Base, claves: Claves) {
-  return cifrar(vigentes(claves, (await leerLocal(base)).estado), await base.exportar());
+export async function exportarArchivo(base: Database, claves: Keys) {
+  return encrypt(vigentes(claves, (await leerLocal(base)).estado), await base.exportBytes());
 }
 
-const abrirArchivo = async (base: Base, claves: Claves, bytes: Uint8Array) => leerArchivo(base, await descifrar(claves, bytes));
+const abrirArchivo = async (base: Database, claves: Keys, bytes: Uint8Array) => leerArchivo(base, await decrypt(claves, bytes));
 
 /** Un archivo que no se puede usar se avisa; un fallo de red o de disco detiene todo. */
-const descartable = (e: unknown): e is ErrorCifrado | ErrorBase =>
-  e instanceof ErrorCifrado || (e instanceof ErrorBase && ["archivo-invalido", "version-nueva", "migracion"].includes(e.codigo));
+const descartable = (e: unknown): e is EncryptionError | DatabaseError =>
+  e instanceof EncryptionError || (e instanceof DatabaseError && ["invalid-file", "newer-version", "migration"].includes(e.code));
 
 /** El respaldo más nuevo que se pueda abrir de cada dispositivo. */
 async function leerDrive({ base, drive, claves }: Contexto) {
@@ -55,7 +55,7 @@ async function leerDrive({ base, drive, claves }: Contexto) {
         break;
       } catch (e) {
         if (!descartable(e)) throw e;
-        avisos.push({ archivo: a.nombre, codigo: e.codigo, mensaje: e.message });
+        avisos.push({ archivo: a.nombre, codigo: e.code, mensaje: e.message });
       }
     }
   }
@@ -86,7 +86,7 @@ export async function sincronizar(contexto: Contexto & { elecciones?: Elecciones
     ({ cambio, conflictos } = await aplicar(base, remotos.map((r) => r.estado), elecciones));
   } catch (e) {
     if (!(e instanceof ErrorPagoDistinto)) throw e;
-    avisos.push({ archivo: "", codigo: e.codigo, mensaje: e.message });
+    avisos.push({ archivo: "", codigo: e.code, mensaje: e.message });
   }
 
   const { estado, dispositivo } = await leerLocal(base);
@@ -118,13 +118,13 @@ export async function sincronizar(contexto: Contexto & { elecciones?: Elecciones
 }
 
 /** El archivo pasado a mano: se combina igual que uno de Drive. */
-export async function importar({ base, claves, archivo, elecciones = {} }: { base: Base; claves: Claves; archivo: Uint8Array; elecciones?: Elecciones }) {
+export async function importar({ base, claves, archivo, elecciones = {} }: { base: Database; claves: Keys; archivo: Uint8Array; elecciones?: Elecciones }) {
   const r = await aplicar(base, [await abrirArchivo(base, claves, archivo)], elecciones);
   return { ...r, claves: vigentes(claves, (await leerLocal(base)).estado) };
 }
 
-export async function cambiarContrasenaRespaldo({ base, claves, actual, nueva }: { base: Base; claves: Claves; actual: Secreto; nueva: string }) {
-  const nuevas = await cambiarContrasena(vigentes(claves, (await leerLocal(base)).estado), actual, nueva);
-  await guardarContrasena(base, hex(nuevas.contrasena));
+export async function cambiarContrasenaRespaldo({ base, claves, actual, nueva }: { base: Database; claves: Keys; actual: Secret; nueva: string }) {
+  const nuevas = await changePassword(vigentes(claves, (await leerLocal(base)).estado), actual, nueva);
+  await guardarContrasena(base, hex(nuevas.password));
   return nuevas;
 }

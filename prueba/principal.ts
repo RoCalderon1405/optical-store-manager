@@ -1,14 +1,14 @@
 import { eq, sql } from "drizzle-orm";
-import { abrirBase, type Base, ErrorBase } from "../src/nucleo/base/conexion";
-import { paciente, pago } from "../src/nucleo/base/esquema";
-import { MIGRACIONES } from "../src/nucleo/base/migraciones";
-import * as cifrado from "../src/nucleo/cifrado/cifrado";
+import { type Database, DatabaseError, openDatabase } from "../src/core/database/connection";
+import { patient, payment } from "../src/core/database/schema";
+import { MIGRATIONS } from "../src/core/database/migrations";
+import * as encryption from "../src/core/encryption/encryption";
 import * as respaldo from "../src/modulos/respaldo/casos";
 import * as reglas from "../src/modulos/respaldo/dominio";
 import { CAMPOS } from "../src/modulos/respaldo/repositorio";
 
 // Acceso para las pruebas de Playwright; esta página no se publica.
-const api = { cifrado, respaldo, reglas, CAMPOS, abrirBase, MIGRACIONES, ErrorBase, paciente, pago, eq, sql };
+const api = { encryption, respaldo, reglas, CAMPOS, openDatabase, MIGRATIONS, DatabaseError, patient, payment, eq, sql };
 declare global {
   interface Window {
     prueba: typeof api;
@@ -18,27 +18,27 @@ window.prueba = api;
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const pesos = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" });
-let base: Base;
+let base: Database;
 
 function avisar(e: unknown) {
-  $("error").textContent = e instanceof ErrorBase ? e.message : "No se pudo guardar. No se cambió nada.";
+  $("error").textContent = e instanceof DatabaseError ? e.message : "No se pudo guardar. No se cambió nada.";
   $("error").hidden = false;
 }
 
 async function pintar() {
-  const personas = await base.db.select().from(paciente).orderBy(paciente.nombre);
-  const pagos = await base.db.select().from(pago);
-  const suma = (lista: typeof pagos) => lista.reduce((t, p) => t + p.centavos, 0);
+  const personas = await base.db.select().from(patient).orderBy(patient.name);
+  const pagos = await base.db.select().from(payment);
+  const suma = (lista: typeof pagos) => lista.reduce((t, p) => t + p.cents, 0);
   $("lista").replaceChildren(
     ...personas.map((p) => {
       const li = document.createElement("li");
-      li.textContent = `${p.nombre} · ${p.telefono} · ${pesos.format(suma(pagos.filter((x) => x.pacienteId === p.id)) / 100)}`;
+      li.textContent = `${p.name} · ${p.phone} · ${pesos.format(suma(pagos.filter((x) => x.patientId === p.id)) / 100)}`;
       return li;
     }),
   );
   const select = document.querySelector("select")!;
   const elegido = select.value;
-  select.replaceChildren(...personas.map((p) => new Option(p.nombre, p.id)));
+  select.replaceChildren(...personas.map((p) => new Option(p.name, p.id)));
   if (personas.some((p) => p.id === elegido)) select.value = elegido;
   $("total").textContent = pesos.format(suma(pagos) / 100);
 }
@@ -64,14 +64,14 @@ function alEnviar(id: string, guardar: (campo: (nombre: string) => string) => Pr
 }
 
 alEnviar("paciente", (campo) =>
-  base.db.insert(paciente).values({ id: crypto.randomUUID(), nombre: campo("nombre"), telefono: campo("telefono") }),
+  base.db.insert(patient).values({ id: crypto.randomUUID(), name: campo("nombre"), phone: campo("telefono") }),
 );
 alEnviar("pago", (campo) =>
-  base.db.insert(pago).values({
+  base.db.insert(payment).values({
     id: crypto.randomUUID(),
-    pacienteId: campo("paciente"),
-    centavos: Math.round(Number(campo("importe")) * 100),
-    fecha: new Date().toLocaleDateString("en-CA"), // AAAA-MM-DD en la hora del dispositivo
+    patientId: campo("paciente"),
+    cents: Math.round(Number(campo("importe")) * 100),
+    date: new Date().toLocaleDateString("en-CA"), // AAAA-MM-DD en la hora del dispositivo
   }),
 );
 
@@ -79,10 +79,10 @@ async function iniciar() {
   $("error").hidden = $("reintentar").hidden = true;
   $("estado").textContent = "Abriendo la base…";
   try {
-    base = await abrirBase();
+    base = await openDatabase();
     await pintar();
     $("contenido").hidden = false;
-    $("estado").textContent = base.persistente
+    $("estado").textContent = base.persistent
       ? "Guardado en este dispositivo. Almacenamiento protegido: sí."
       : "Guardado en este dispositivo. Almacenamiento protegido: no; el navegador podría borrarlo si falta espacio.";
   } catch (e) {

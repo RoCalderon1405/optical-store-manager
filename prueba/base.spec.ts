@@ -67,35 +67,35 @@ test("una transacción que falla no deja nada y dos a la vez no se mezclan", asy
   const pagina = await conBase(await navegador());
   expect(await abrir(pagina)).toBe("abierta");
   const resultado = await pagina.evaluate(async () => {
-    const { paciente } = window.prueba;
+    const { patient } = window.prueba;
     const { db } = window.base;
-    const persona = (nombre: string) => ({ id: crypto.randomUUID(), nombre, telefono: "" });
+    const persona = (name: string) => ({ id: crypto.randomUUID(), name, phone: "" });
     const pausa = () => new Promise((r) => setTimeout(r, 100));
     let tardia: (() => Promise<unknown>) | undefined;
 
     const falla = db.transaction(async (tx) => {
-      tardia = async () => await tx.insert(paciente).values(persona("Tardía"));
-      await tx.insert(paciente).values(persona("Deshecha"));
+      tardia = async () => await tx.insert(patient).values(persona("Tardía"));
+      await tx.insert(patient).values(persona("Deshecha"));
       await pausa();
       throw new Error("a la mitad");
     });
-    const suelta = db.insert(paciente).values(persona("Suelta")).then(() => "guardada");
+    const suelta = db.insert(patient).values(persona("Suelta")).then(() => "guardada");
     const otra = db.transaction(async (tx) => {
-      await tx.insert(paciente).values(persona("Otra 1"));
+      await tx.insert(patient).values(persona("Otra 1"));
       await pausa();
-      await tx.insert(paciente).values(persona("Otra 2"));
+      await tx.insert(patient).values(persona("Otra 2"));
       return "guardada";
     });
     const mala = db.transaction(async (tx) => {
-      await tx.insert(paciente).values(persona("También deshecha"));
-      await tx.insert(paciente).values(persona("  ")); // lo rechaza la base
+      await tx.insert(patient).values(persona("También deshecha"));
+      await tx.insert(patient).values(persona("  ")); // lo rechaza la base
     });
     const fin = await Promise.allSettled([falla, suelta, otra, mala]);
     const despues = await tardia!().then(() => "se coló", () => "rechazada");
     return {
       fin: fin.map((f) => f.status),
       despues,
-      nombres: (await db.select().from(paciente).orderBy(paciente.nombre)).map((p) => p.nombre),
+      nombres: (await db.select().from(patient).orderBy(patient.name)).map((p) => p.name),
     };
   });
   expect(resultado).toEqual({
@@ -111,11 +111,11 @@ test("cerrar la app a media transacción no deja nada", async ({ navegador }) =>
   await abrir(pagina);
   await sembrar(pagina);
   await pagina.evaluate(async () => {
-    const { paciente } = window.prueba;
+    const { patient } = window.prueba;
     await new Promise<void>((escrita) => {
       void window.base.db.transaction(async (tx) => {
         // Suficiente volumen para que SQLite ya haya escrito en el archivo antes del corte.
-        for (let i = 0; i < 40; i++) await tx.insert(paciente).values({ id: crypto.randomUUID(), nombre: "x".repeat(200_000), telefono: "" });
+        for (let i = 0; i < 40; i++) await tx.insert(patient).values({ id: crypto.randomUUID(), name: "x".repeat(200_000), phone: "" });
         escrita();
         await new Promise(() => {});
       });
@@ -135,19 +135,19 @@ test("migrar conserva los datos y guarda una copia recuperable", async ({ navega
   await sembrar(pagina);
   await cerrar(pagina);
 
-  expect(await abrir(pagina, ["ALTER TABLE paciente ADD COLUMN correo TEXT"])).toBe("abierta");
+  expect(await abrir(pagina, ["ALTER TABLE patient ADD COLUMN correo TEXT"])).toBe("abierta");
   const migrada = await estado(pagina);
-  const originales = await pagina.evaluate(() => window.prueba.MIGRACIONES.length);
+  const originales = await pagina.evaluate(() => window.prueba.MIGRATIONS.length);
   const ultima = String(originales + 1);
   expect(migrada).toMatchObject({ version: ultima, pacientes: ["Persona Ficticia"], pagos: ["15050|2026-12-23"] });
   expect(migrada.columnas).toContain("correo");
 
   // La copia es la base de la versión 1 y se puede volver a cargar.
   const copias = await pagina.evaluate(async () => {
-    const nombres = await window.base.copias();
-    const bytes = await window.base.exportarCopia(nombres[0]!);
+    const nombres = await window.base.copies();
+    const bytes = await window.base.exportCopy(nombres[0]!);
     const version = new DataView(new Uint8Array(bytes).buffer).getUint32(60);
-    await window.base.reemplazar(bytes);
+    await window.base.replace(bytes);
     return { total: nombres.length, version };
   });
   expect(copias).toEqual({ total: 1, version: originales });
@@ -162,9 +162,9 @@ test("una migración que falla deja todo igual", async ({ navegador }) => {
   const bytes = await huella(pagina);
   await cerrar(pagina);
 
-  const rota = ["ALTER TABLE paciente ADD COLUMN correo TEXT", "UPDATE paciente SET nombre = 'Cambiada'; INSERT INTO no_existe VALUES (1)"];
-  expect(await abrir(pagina, rota)).toBe("migracion");
-  expect(await abrir(pagina, rota)).toBe("migracion"); // repetir tampoco daña
+  const rota = ["ALTER TABLE patient ADD COLUMN correo TEXT", "UPDATE patient SET name = 'Cambiada'; INSERT INTO no_existe VALUES (1)"];
+  expect(await abrir(pagina, rota)).toBe("migration");
+  expect(await abrir(pagina, rota)).toBe("migration"); // repetir tampoco daña
   expect(await abrir(pagina)).toBe("abierta");
   expect(await estado(pagina)).toEqual(antes);
   expect(await huella(pagina)).toBe(bytes);
@@ -172,13 +172,13 @@ test("una migración que falla deja todo igual", async ({ navegador }) => {
 
 test("una base de una versión más nueva se rechaza sin tocarla", async ({ navegador }) => {
   const pagina = await conBase(await navegador());
-  const nueva = ["ALTER TABLE paciente ADD COLUMN correo TEXT"];
+  const nueva = ["ALTER TABLE patient ADD COLUMN correo TEXT"];
   await abrir(pagina, nueva);
   await sembrar(pagina);
   const bytes = await huella(pagina);
   await cerrar(pagina);
 
-  expect(await abrir(pagina)).toBe("version-nueva");
+  expect(await abrir(pagina)).toBe("newer-version");
   expect(await abrir(pagina, nueva)).toBe("abierta");
   expect(await huella(pagina)).toBe(bytes);
 });
@@ -189,7 +189,7 @@ test("reemplazar con un archivo malo no cambia nada; con uno bueno funciona", as
   await abrir(pagina);
   await sembrar(pagina, "Respaldada");
   await pagina.evaluate(async () => {
-    Object.assign(window, { bueno: await window.base.exportar() });
+    Object.assign(window, { bueno: await window.base.exportBytes() });
   });
   await sembrar(pagina, "Posterior");
   const bytes = await huella(pagina);
@@ -204,23 +204,23 @@ test("reemplazar con un archivo malo no cambia nada; con uno bueno funciona", as
     nuevo[63] = 99; // user_version
     const casos = [new TextEncoder().encode("esto no es una base"), bueno.slice(0, 1000), bueno.slice(0, bueno.length - 4096), danado, ajeno, nuevo];
     const codigos: string[] = [];
-    for (const caso of casos) codigos.push(await window.base.reemplazar(caso).then(() => "reemplazó", (e: { codigo: string }) => e.codigo));
+    for (const caso of casos) codigos.push(await window.base.replace(caso).then(() => "reemplazó", (e: { code: string }) => e.code));
     return codigos;
   });
-  expect(rechazos).toEqual([...Array(5).fill("archivo-invalido"), "version-nueva"]);
+  expect(rechazos).toEqual([...Array(5).fill("invalid-file"), "newer-version"]);
   expect(await huella(pagina)).toBe(bytes);
 
-  await pagina.evaluate(() => window.base.reemplazar((window as unknown as { bueno: Uint8Array }).bueno));
+  await pagina.evaluate(() => window.base.replace((window as unknown as { bueno: Uint8Array }).bueno));
   expect((await estado(pagina)).pacientes).toEqual(["Respaldada"]);
   // La copia previa permite deshacer.
-  const copias = await pagina.evaluate(() => window.base.copias());
+  const copias = await pagina.evaluate(() => window.base.copies());
   expect(copias).toHaveLength(1);
   await pagina.close();
 
   const otra = await conBase(contexto);
   await abrir(otra);
   expect((await estado(otra)).pacientes).toEqual(["Respaldada"]);
-  await otra.evaluate(async (nombre) => window.base.reemplazar(await window.base.exportarCopia(nombre)), copias[0]!);
+  await otra.evaluate(async (nombre) => window.base.replace(await window.base.exportCopy(nombre)), copias[0]!);
   expect((await estado(otra)).pacientes).toEqual(["Posterior", "Respaldada"]);
 });
 
@@ -230,9 +230,9 @@ test("los pagos no se editan ni se borran y las referencias se respetan", async 
   await sembrar(pagina);
   const antes = await estado(pagina);
   const intentos = await pagina.evaluate(async () => {
-    const { pago, paciente, sql } = window.prueba;
+    const { payment, patient, sql } = window.prueba;
     const { db } = window.base;
-    const [fila] = await db.select().from(pago);
+    const [fila] = await db.select().from(payment);
     const intentar = async (accion: () => PromiseLike<unknown>) => {
       try {
         await accion();
@@ -242,12 +242,12 @@ test("los pagos no se editan ni se borran y las referencias se respetan", async 
       }
     };
     return [
-      await intentar(() => db.update(pago).set({ centavos: 1 })),
-      await intentar(() => db.delete(pago)),
-      await intentar(() => db.run(sql`INSERT OR REPLACE INTO pago VALUES (${fila!.id}, ${fila!.pacienteId}, 1, '2026-12-23')`)),
-      await intentar(() => db.delete(paciente)),
-      await intentar(() => db.insert(pago).values({ ...fila!, id: "otro", pacienteId: "no-existe" })),
-      await intentar(() => db.insert(pago).values({ ...fila!, id: "otro", centavos: 10.5 })),
+      await intentar(() => db.update(payment).set({ cents: 1 })),
+      await intentar(() => db.delete(payment)),
+      await intentar(() => db.run(sql`INSERT OR REPLACE INTO payment VALUES (${fila!.id}, ${fila!.patientId}, 1, '2026-12-23')`)),
+      await intentar(() => db.delete(patient)),
+      await intentar(() => db.insert(payment).values({ ...fila!, id: "otro", patientId: "no-existe" })),
+      await intentar(() => db.insert(payment).values({ ...fila!, id: "otro", cents: 10.5 })),
     ];
   });
   expect(intentos).toEqual([
@@ -282,7 +282,7 @@ test("la segunda pestaña recibe el aviso y los datos quedan bien", async ({ nav
 
 /** Sirve el worker sin poder tomar los archivos de la base, como ante un fallo pasajero. */
 const sinArchivos = (c: BrowserContext) =>
-  c.route(/trabajador.*\.js$/, async (ruta) => {
+  c.route(/\/worker-[^/]*\.js$/, async (ruta) => {
     const respuesta = await ruta.fetch();
     // Solo fallan los archivos de la base: la librería alcanza a iniciar y tiene que abortar a medias.
     const romper = `const abrirReal = FileSystemFileHandle.prototype.createSyncAccessHandle;
@@ -315,14 +315,14 @@ test("un fallo de disco a media sustitución deja la base anterior", async ({ na
   await abrir(pagina);
   await sembrar(pagina, "E".repeat(30_000));
   await pagina.evaluate(async () => {
-    Object.assign(window, { entrante: await window.base.exportar() });
-    await window.base.db.update(window.prueba.paciente).set({ nombre: "A".repeat(30_000) });
+    Object.assign(window, { entrante: await window.base.exportBytes() });
+    await window.base.db.update(window.prueba.patient).set({ name: "A".repeat(30_000) });
   });
   const antes = await estado(pagina);
   // Escribe dos veces más en la base y luego el disco deja de responder.
-  await romperDisco(pagina, "/base.sqlite3", 2);
+  await romperDisco(pagina, "/database.sqlite3", 2);
   const resultado = await pagina.evaluate(async () => {
-    return window.base.reemplazar((window as unknown as { entrante: Uint8Array }).entrante).then(
+    return window.base.replace((window as unknown as { entrante: Uint8Array }).entrante).then(
       () => "reemplazó",
       () => "falló",
     );
