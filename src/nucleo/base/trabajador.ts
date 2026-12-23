@@ -89,7 +89,8 @@ function migrar(base: Database, conCopia: boolean) {
     base.exec("COMMIT");
   } catch (e) {
     deshacer(base);
-    throw new ErrorBase("migracion", `No se pudieron actualizar los datos; quedaron como estaban. ${(e as Error).message}`);
+    const error = new ErrorBase("migracion", `No se pudieron actualizar los datos; quedaron como estaban. ${(e as Error).message}`);
+    throw Object.assign(error, { cause: e });
   }
 }
 
@@ -113,32 +114,50 @@ function descartarEntrante() {
 
 const invalido = (detalle: string) => new ErrorBase("archivo-invalido", `El archivo no es una copia válida del gestor; no se cambió nada. ${detalle}`);
 
-/** La cabecera dice cuántas páginas hay: si faltan, está recortado aunque lo que quede parezca sano. */
-function recortado(bytes: Uint8Array) {
-  if (bytes.length < 100) return true;
+const sinEscribir = (cause: unknown) =>
+  Object.assign(new ErrorBase("fallo", "No se pudo usar el almacenamiento de este dispositivo; no se cambió nada. Puede faltar espacio libre: revísalo y vuelve a intentar."), { cause });
+
+/** Lleno, E/S o no se puede abrir: el problema es el almacenamiento, no el archivo. */
+function deDisco(e: unknown) {
+  const codigo = ((e as { resultCode?: number } | undefined)?.resultCode ?? 0) & 0xff;
+  const { capi } = sqlite3;
+  return [capi.SQLITE_FULL, capi.SQLITE_IOERR, capi.SQLITE_CANTOPEN].some((c) => c === codigo);
+}
+
+/**
+ * Lo que se revisa antes de importar, para que importDb solo pueda fallar al escribir. La cabecera dice
+ * cuántas páginas hay: si faltan, está recortado aunque lo que quede parezca sano.
+ */
+function esBaseCompleta(bytes: Uint8Array) {
+  if (bytes.length < 512 || bytes.length % 512 !== 0) return false;
+  if (new TextDecoder().decode(bytes.subarray(0, 16)) !== "SQLite format 3\0") return false;
   const cabecera = new DataView(bytes.buffer, bytes.byteOffset);
   const pagina = cabecera.getUint16(16);
-  return bytes.length < (pagina === 1 ? 65536 : pagina) * cabecera.getUint32(28);
+  return bytes.length >= (pagina === 1 ? 65536 : pagina) * cabecera.getUint32(28);
 }
 
 /** El archivo se valida y migra aparte, sin tocar la base. */
 function conEntrante<T>(bytes: Uint8Array, trabajo: (origen: Database, version: number) => T): T {
-  descartarEntrante();
   let origen: Database | undefined;
   try {
+    descartarEntrante();
+    if (!esBaseCompleta(bytes)) throw invalido("No es una base o está incompleto.");
+    pool!.importDb(ENTRANTE, bytes);
     try {
-      if (recortado(bytes)) throw new Error("Está incompleto.");
-      pool!.importDb(ENTRANTE, bytes);
       origen = new pool!.OpfsSAHPoolDb(ENTRANTE);
       if (origen.selectValue("PRAGMA integrity_check") !== "ok") throw new Error("Está dañado.");
       if (origen.selectValue("PRAGMA application_id") !== ID_APLICACION) throw new Error("Es de otra aplicación.");
       if (origen.selectArrays("PRAGMA foreign_key_check").length) throw new Error("Tiene referencias rotas.");
     } catch (e) {
-      throw invalido((e as Error).message);
+      throw deDisco(e) ? e : invalido((e as Error).message);
     }
     const version = Number(origen.selectValue("PRAGMA user_version"));
     migrar(origen, false);
     return trabajo(origen, version);
+  } catch (e) {
+    // Todo error propio pasa igual, salvo el que envuelve un fallo de disco al migrar.
+    if (e instanceof ErrorBase && !deDisco(e.cause)) throw e;
+    throw sinEscribir(e);
   } finally {
     origen?.close();
     descartarEntrante();
@@ -172,7 +191,7 @@ function leer(bytes: Uint8Array, consultas: readonly string[]) {
     try {
       return consultas.map((c) => origen.selectArrays(c) as unknown[][]);
     } catch (e) {
-      throw invalido((e as Error).message);
+      throw deDisco(e) ? e : invalido((e as Error).message);
     }
   });
 }

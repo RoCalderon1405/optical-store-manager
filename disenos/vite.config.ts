@@ -7,5 +7,5 @@ export default defineConfig({
   root: import.meta.dirname,
   plugins: [react(), tailwindcss()],
   // host: true permitiría abrirlas desde un celular en la misma red; no se activa sin pedirlo.
-  server: { port: 5199, strictPort: true },
+  server: { port: 5196, strictPort: true },
 });

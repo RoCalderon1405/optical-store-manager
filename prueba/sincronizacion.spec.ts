@@ -6,7 +6,7 @@ import { type BrowserContext, expect, type Page } from "@playwright/test";
 import type { Drive } from "../src/modulos/respaldo/casos";
 import type { Conflicto, Elecciones, Estado } from "../src/modulos/respaldo/dominio";
 import type { Claves } from "../src/nucleo/cifrado/cifrado";
-import { abrir, conBase, huella, test } from "./ayuda";
+import { abrir, cerrar, conBase, discoRompible, huella, romperDisco, test } from "./ayuda";
 
 const OPTICA = "11111111-2222-4333-8444-555555555555";
 const CLAVE = "contraseña ficticia árbol";
@@ -399,6 +399,67 @@ test("subidas simultáneas, subida cortada y red caída no pierden ni duplican",
   expect((await foto(a)).pagos).toHaveLength(5);
   expect(await foto(a)).toEqual(await foto(b));
   drive.comprobarPrivacidad();
+});
+
+test("sin poder escribir el archivo entrante se detiene todo, sin tomarlo por dañado", async ({ navegador }) => {
+  const drive = new DriveFalso();
+  const rompible: Navegador = async (nombre) => {
+    const contexto = await navegador(nombre);
+    if (nombre === "compu") await discoRompible(contexto);
+    return contexto;
+  };
+  const [a, b] = (await equipo(rompible, drive, ["celular", "compu"])).paginas as [Page, Page];
+  const id = await paciente(a);
+  await pago(a, id, 100);
+  await sinc(a);
+  await paciente(b); // tiene algo propio que no debe subir mientras falle
+  const archivo = await exportar(a);
+  const deA = await a.evaluate(async () => Array.from(await window.base.exportar()));
+  const reemplazar = () => b.evaluate((bytes) => window.base.reemplazar(new Uint8Array(bytes)).then(() => "reemplazó", (e: { codigo: string }) => e.codigo), deA);
+
+  // Falla al importar el entrante; y, con una versión nueva de la app, al migrarlo.
+  for (const [roto, migraciones] of [["", []], ["/entrante.sqlite3", ["ALTER TABLE paciente ADD COLUMN correo TEXT"]]] as const) {
+    await cerrar(b);
+    expect(await abrir(b, [...migraciones])).toBe("abierta");
+    const antes = await foto(b);
+    const subidos = drive.recibidos.length;
+    await romperDisco(b, roto);
+    expect(await intentarSinc(b)).toContain("espacio");
+    await expect(situacion(b)).rejects.toThrow("espacio");
+    expect(await importar(b, archivo)).toEqual({ error: "fallo" });
+    expect(await reemplazar()).toBe("fallo");
+    expect(await foto(b)).toEqual(antes);
+    expect(drive.recibidos).toHaveLength(subidos);
+    await romperDisco(b);
+  }
+  expect(await sinc(b)).toMatchObject({ cambio: true, avisos: [], subido: true });
+  expect(total(await foto(b))).toBe(100);
+});
+
+test("un respaldo que queda cortado se borra y no desplaza al bueno del día", async ({ navegador }) => {
+  const drive = new DriveFalso();
+  const [a, b] = (await equipo(navegador, drive, ["celular", "compu"])).paginas as [Page, Page];
+  const id = await paciente(a);
+  await pago(a, id, 1);
+  await sinc(a, {}, "2026-03-01T10:00:00Z");
+  const [bueno] = drive.archivos.keys();
+
+  await pago(a, id, 2);
+  drive.fallas.subir = "truncar";
+  await expect(sinc(a, {}, "2026-03-01T18:00:00Z")).rejects.toThrow("no quedó completo");
+  expect([...drive.archivos.keys()]).toEqual([bueno]);
+  // Si tampoco se puede borrar, el error que llega sigue siendo el mismo.
+  drive.fallas.borrar = "error";
+  await expect(sinc(a, {}, "2026-03-01T19:00:00Z")).rejects.toThrow("no quedó completo");
+  drive.fallas = {};
+  const sinBorrar = [...drive.archivos.keys()].filter((k) => k !== bueno);
+  expect(sinBorrar).toHaveLength(1);
+  drive.archivos.delete(sinBorrar[0]!);
+
+  await sinc(a, {}, "2026-03-02T10:00:00Z");
+  expect(drive.archivos.size).toBe(2);
+  expect(await importar(b, [...drive.archivos.get(bueno!)!.bytes])).toEqual({ cambio: true, conflictos: [] });
+  expect(total(await foto(b))).toBe(1);
 });
 
 test("un fallo o un cierre a mitad de aplicar no deja nada a medias", async ({ navegador }) => {

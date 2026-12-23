@@ -74,3 +74,36 @@ export const huella = (p: Page) =>
     const resumen = await crypto.subtle.digest("SHA-256", new Uint8Array(await window.base.exportar()));
     return Array.from(new Uint8Array(resumen), (b) => b.toString(16).padStart(2, "0")).join("");
   });
+
+/**
+ * Antes de abrir páginas: permite que las escrituras del worker fallen como con el disco lleno.
+ * Sin service worker, que serviría el worker sin pasar por aquí.
+ */
+export async function discoRompible(contexto: BrowserContext) {
+  await contexto.addInitScript(() => Object.defineProperty(navigator, "serviceWorker", { value: undefined }));
+  await contexto.route(/trabajador.*\.js$/, async (ruta) => {
+    const respuesta = await ruta.fetch();
+    const romper = `let roto, quedan = 0;
+      new BroadcastChannel("romper").onmessage = ({ data }) => { roto = data.archivo; quedan = data.despues; };
+      const escribir = FileSystemSyncAccessHandle.prototype.write;
+      FileSystemSyncAccessHandle.prototype.write = function (datos, opciones) {
+        const nombre = new Uint8Array(64);
+        this.read(nombre, { at: 0 });
+        if (opciones.at >= 4096 && new TextDecoder().decode(nombre).split("\\0")[0] === roto && quedan-- <= 0) throw new DOMException("lleno", "QuotaExceededError");
+        return escribir.call(this, datos, opciones);
+      };`;
+    await ruta.fulfill({ response: respuesta, body: `${romper}\n${await respuesta.text()}` });
+  });
+}
+/**
+ * Falla la escritura en `archivo` tras `despues` intentos; "" es un archivo que se está importando
+ * (aún sin nombre). Sin `archivo`, el disco se recupera.
+ */
+export const romperDisco = (p: Page, archivo?: string, despues = 0) =>
+  p.evaluate(
+    async (v) => {
+      new BroadcastChannel("romper").postMessage(v);
+      await new Promise((r) => setTimeout(r, 200));
+    },
+    { archivo, despues },
+  );

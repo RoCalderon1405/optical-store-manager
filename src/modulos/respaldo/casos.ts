@@ -99,8 +99,11 @@ export async function sincronizar(contexto: Contexto & { elecciones?: Elecciones
     const bytes = await exportarArchivo(base, claves);
     const id = await drive.subir(nombre, bytes);
     const guardado = await drive.descargar(id);
-    if (guardado.length !== bytes.length || guardado.some((b, i) => b !== bytes[i]))
-      throw new Error("El respaldo no quedó completo en Drive. Se reintentará; no se borró nada.");
+    if (guardado.length !== bytes.length || guardado.some((b, i) => b !== bytes[i])) {
+      // Si se queda, la retención podría preferirlo al último bueno de ese día.
+      await drive.borrar(id).catch(() => {});
+      throw new Error("El respaldo no quedó completo en Drive. Se reintentará; los respaldos anteriores siguen ahí.");
+    }
 
     const propios = [...archivos.filter((a) => a.dispositivo === dispositivo), { id, nombre, dispositivo, subida, dia: ahora.toISOString().slice(0, 10) }];
     for (const viejo of sobrantes(propios)) {

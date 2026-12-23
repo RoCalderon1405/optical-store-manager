@@ -3,7 +3,7 @@ import type { Server } from "node:http";
 import path from "node:path";
 import { type BrowserContext, expect, type Page } from "@playwright/test";
 import { preview } from "vite";
-import { abrir, cerrar, conBase, estado, huella, sembrar, test, visitar } from "./ayuda";
+import { abrir, cerrar, conBase, discoRompible, estado, huella, romperDisco, sembrar, test, visitar } from "./ayuda";
 
 const lista = (p: Page) => p.locator("#lista");
 
@@ -310,21 +310,7 @@ test("sin almacenamiento permanente avisa, no usa memoria y no borra lo que hab�
 
 test("un fallo de disco a media sustitución deja la base anterior", async ({ navegador }) => {
   const contexto = await navegador();
-  await contexto.addInitScript(() => Object.defineProperty(navigator, "serviceWorker", { value: undefined }));
-  // Al avisarle, el worker escribe dos veces más en la base y luego el disco deja de responder.
-  await contexto.route(/trabajador.*\.js$/, async (ruta) => {
-    const respuesta = await ruta.fetch();
-    const romper = `let quedan = Infinity;
-      new BroadcastChannel("romper").onmessage = () => { quedan = 2; };
-      const escribir = FileSystemSyncAccessHandle.prototype.write;
-      FileSystemSyncAccessHandle.prototype.write = function (datos, opciones) {
-        const ruta = new Uint8Array(14);
-        this.read(ruta, { at: 0 });
-        if (new TextDecoder().decode(ruta) === "/base.sqlite3\\0" && opciones.at >= 4096 && quedan-- <= 0) throw new DOMException("lleno", "QuotaExceededError");
-        return escribir.call(this, datos, opciones);
-      };`;
-    await ruta.fulfill({ response: respuesta, body: `${romper}\n${await respuesta.text()}` });
-  });
+  await discoRompible(contexto);
   let pagina = await conBase(contexto);
   await abrir(pagina);
   await sembrar(pagina, "E".repeat(30_000));
@@ -333,9 +319,9 @@ test("un fallo de disco a media sustitución deja la base anterior", async ({ na
     await window.base.db.update(window.prueba.paciente).set({ nombre: "A".repeat(30_000) });
   });
   const antes = await estado(pagina);
+  // Escribe dos veces más en la base y luego el disco deja de responder.
+  await romperDisco(pagina, "/base.sqlite3", 2);
   const resultado = await pagina.evaluate(async () => {
-    new BroadcastChannel("romper").postMessage(1);
-    await new Promise((r) => setTimeout(r, 200));
     return window.base.reemplazar((window as unknown as { entrante: Uint8Array }).entrante).then(
       () => "reemplazó",
       () => "falló",
