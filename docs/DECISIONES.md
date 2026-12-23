@@ -31,6 +31,7 @@ Una fila por decisión vigente. Si algo cambia, se agrega una fila nueva y se ma
 | 23/12/2026 | Restaurar o deshacer da identidad nueva al dispositivo | Repetir números haría que los demás ignoraran cambios | Conservar la identidad |
 | 23/12/2026 | Los pacientes no se borran por ahora | Reaparecerían al combinar; borrar exige registrar la baja | |
 | 23/12/2026 | Skills `frontend-design` (Anthropic) y `web-design-guidelines` (Vercel), copiadas y leídas | Ya aprobadas en el plan; son solo texto | Instalador que se actualiza solo |
+| 23/12/2026 | Diseño: Mostrador, con la lista siempre a la vista en computadora y tipografía más cuidada | La persona delegó la elección y pidió algo muy profesional; es el más rápido con un cliente enfrente y sirve igual en celular y computadora | Editorial, Agenda primero, Lista y ficha, Tablero y Cinematográfica como base |
 
 ## Por decidir
 - Si el precio incluye actualizaciones, o se cobran aparte.

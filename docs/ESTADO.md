@@ -3,10 +3,13 @@
 Se lee al empezar cada sesión y se actualiza al terminar.
 
 **Última actualización:** 23/12/2026
-**Etapa actual:** A, en curso
+**Etapa actual:** A terminada; sigue la B (sin empezar). GitHub y WebKit quedan pendientes
 
 ## Siguiente paso
-1. La persona elige diseño (`npm run disenos`). **Pendiente: el 23/12/2026 pidió verlo en la siguiente sesión; empezar por ahí.** Recomendado: Mostrador, con la lista fija de Lista y ficha en computadora y una tipografía más cuidada. No es una elección hasta que la persona lo confirme. Anotar la elección en `DECISIONES.md`; ahí termina la etapa A.
+1. **Etapa B, primera tarea: diseño definitivo**, con la skill `ponytail` (nivel full). Base: Mostrador (`disenos/d/mostrador.*`), más dos ajustes: en computadora, lista de pacientes siempre a la vista (de Lista y ficha); tipografía y espacios al nivel de Editorial. La persona pide un resultado muy profesional.
+   - Rama nueva desde `disenos`. `developer` afina la maqueta y el orquestador la verifica con capturas en ambos tamaños y ambas marcas. Fuente incluida en la app solo si mejora Android y iPhone.
+   - La persona lo ve antes de construir las pantallas reales. Después se retiran las otras cinco propuestas.
+   - Sigue: acceso, marca y pacientes sobre `src/nucleo/base/`, según `PLAN.md`.
 2. Cuando la persona cree el repositorio **privado y vacío** `RoCalderon1405/gestor-optica`: subir `main`, la etiqueta `version-nube` y las ramas; confirmar que es privado; abrir pull request de `ci`, `prueba-tecnica` y `disenos`, en ese orden; integrar solo con el CI en verde. El conector de GitHub no tiene permiso para crearlo (error 403).
 3. Trabajo de CI manual con WebKit en macOS. Si no admite el almacenamiento, anotar "sin comprobar".
 
@@ -35,7 +38,7 @@ Se lee al empezar cada sesión y se actualiza al terminar.
 
 ## Pendientes de la persona
 - [ ] Crear en github.com/new el repositorio `gestor-optica`, privado y sin archivos iniciales
-- [ ] Elegir diseño (fin de la etapa A)
+- [x] Diseño: delegó la elección el 23/12/2026; Mostrador con ajustes
 - [x] Celulares: Android y iPhone
 - [ ] Conseguir un iPhone prestado para probar, antes de ofrecer la app para iPhone
 - [ ] Crear el proyecto de Google Cloud, con guía, y autorizar la primera publicación (etapa B)
