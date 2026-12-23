@@ -81,7 +81,7 @@ Dependencias hacia adentro; un módulo no usa archivos internos de otro; sin int
 - **Código repetido:** `fallow` detecta duplicados, código muerto y saltos entre capas (si falla en Windows: `jscpd` y `dependency-cruiser`). Corre cuando Claude termina con cambios en `src/`, antes de `git push` y en cada pull request. Claude corrige lo que detecte.
 - **Memoria:** `docs/MAPA.md` (función → archivos, tablas y pruebas) y `docs/DECISIONES.md`, con una revisión automática que falla si el mapa se desactualiza. OpenSpec se prueba en la etapa B con el respaldo en Drive.
 - **Agentes:** `orquestador` coordina, `developer` implementa y `revisor` revisa al cerrar cada etapa.
-- **Repositorio privado** `gestor-optica`, ramas con pull request y **CI** (lint, tipos, arquitectura, pruebas, compilación y flujo completo). **CD** con botón manual, desde la primera publicación.
+- **Repositorio privado** `optical-store-manager`, ramas con pull request y **CI** (lint, tipos, arquitectura, pruebas, compilación y flujo completo). **CD** con botón manual, desde la primera publicación.
 
 ## Etapas
 Cada una termina con algo que puedes probar.
