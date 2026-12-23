@@ -6,19 +6,21 @@ Se lee al empezar cada sesión y se actualiza al terminar.
 **Etapa actual:** A, en curso
 
 ## Siguiente paso
-En este orden:
-1. Seis propuestas de diseño en la rama `disenos`, para que la persona elija una.
-2. Cuando la persona cree el repositorio **privado y vacío** `RoCalderon1405/gestor-optica`: subir `main`, la etiqueta `version-nube` y las ramas; confirmar que es privado; abrir pull request de `ci` y después de `prueba-tecnica`; integrar solo con el CI en verde. El conector de GitHub no tiene permiso para crearlo (error 403).
+1. La persona elige diseño (`npm run disenos`). Recomendado: Mostrador. Anotar la elección en `DECISIONES.md`; ahí termina la etapa A.
+2. Cuando la persona cree el repositorio **privado y vacío** `RoCalderon1405/gestor-optica`: subir `main`, la etiqueta `version-nube` y las ramas; confirmar que es privado; abrir pull request de `ci`, `prueba-tecnica` y `disenos`, en ese orden; integrar solo con el CI en verde. El conector de GitHub no tiene permiso para crearlo (error 403).
 3. Trabajo de CI manual con WebKit en macOS. Si no admite el almacenamiento, anotar "sin comprobar".
-4. `revisor`, `docs/MAPA.md` y dos textos que aún describen la versión en la nube: la nota del 22/12 en `../marketing/docs/bitacora.md` (sin commit) y la fila de `Pluslens/gestor` en `../../PROJECTS.md`.
 
 ## Hecho
-**Git:** solo en local, sin copia en GitHub. Ramas en cadena: `main`, `ci`, `prueba-tecnica`.
+**Git:** solo en local, sin copia en GitHub. Ramas en cadena: `main`, `ci`, `prueba-tecnica`, `disenos`.
 
-**Prueba técnica superada el 23/12/2026**, en Edge, tamaño computadora y celular: 76 pruebas (`npm run test:prueba`, unos 5 min).
+**Prueba técnica superada el 23/12/2026**, en Edge, tamaño computadora y celular: 80 pruebas (`npm run test:prueba`, unos 5 min).
 - `src/nucleo/base/`: SQLite permanente, sin internet, migraciones con copia previa.
 - `src/nucleo/cifrado/`: respaldo que se abre con contraseña o código.
 - `src/modulos/respaldo/`: combina tres dispositivos por historial, con un Drive simulado.
+
+**Seis diseños** en `disenos/`, con datos ficticios y dos marcas: 27 pruebas (`npm run test:disenos`). Al construir el elegido: decidir si se incluye una fuente (Mostrador y Tablero usan fuentes que solo tiene Windows) y retirar las demás propuestas.
+
+**Revisión de cierre (23/12/2026):** sin fallas graves. Corregidos tres hallazgos: falta de espacio tomada por archivo dañado, respaldo cortado que desplazaba al bueno del día, y `.gitignore`.
 
 **CI:** escrito y probado en local; nunca ha corrido en GitHub.
 
@@ -47,6 +49,7 @@ En este orden:
 - **Renovar claves** (antes de vender): cambiar la contraseña no bloquea a quien sepa la anterior y tenga un respaldo viejo; el código de recuperación no se puede cambiar.
 - **Respaldos huérfanos:** cada restauración abre una serie de archivos que nadie borra.
 - **Migraciones futuras** que modifiquen `paciente`: poner `combinando = 1`, o crearán conflictos falsos. Cada campo editable nuevo va en `CAMPOS` y con su trigger.
+- **Respaldo cortado:** si la app se cierra o se cae la red entre subir y verificar, el archivo dañado puede quedar en Drive y la retención preferirlo al bueno de ese día. No afecta los datos actuales. Ver qué deja el Drive real.
 - **Producción:** `public/_headers` necesita `script-src 'self' 'wasm-unsafe-eval'`.
 - **Tamaño:** exportar y combinar cargan toda la base en memoria; medir en un celular real.
 
@@ -54,7 +57,8 @@ En este orden:
 - iPhone, Safari y un Android real. Nada de la prueba técnica se ha corrido ahí.
 - El navegador no prometió conservar los datos si falta espacio (`persist()` respondió que no). Ver si cambia con la app instalada.
 - Si el sistema restaura el perfil del navegador desde una copia, se repetiría la identidad del dispositivo y un cambio podría ignorarse. Sin protección.
-- Disco lleno y apagón a mitad de una operación.
+- Disco lleno real (solo se simuló al escribir) y apagón a mitad de una operación.
+- Diseños: lector de pantalla, zoom al 200% y fuentes en Android y iPhone.
 - Una corrida de `npm run check` en un clon limpio tuvo 2 fallas en unos 57 minutos; quizá se suspendió la computadora. No se ha repetido.
 - Conectar Google desde la app instalada en iPhone puede fallar; probar en un equipo real antes de prometerlo.
 - Cuánto dura el permiso de Google y si se renueva sin un toque. La documentación indica que se pide desde un botón.
