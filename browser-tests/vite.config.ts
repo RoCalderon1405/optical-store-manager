@@ -7,11 +7,10 @@ import { defineConfig, type Plugin } from "vite";
 const here = import.meta.dirname;
 const outDir = path.join(here, "..", "dist-browser-tests");
 
-/** The production headers plus the permission SQLite WASM needs. */
+/** The production headers. */
 function headers() {
   const lines = readFileSync(path.join(here, "..", "public", "_headers"), "utf8").split(/\r?\n/).filter((l) => /^\s+\S+:/.test(l));
   const all = Object.fromEntries(lines.map((l) => [l.slice(0, l.indexOf(":")).trim(), l.slice(l.indexOf(":") + 1).trim()]));
-  all["Content-Security-Policy"] += "; script-src 'self' 'wasm-unsafe-eval'";
   return all;
 }
 

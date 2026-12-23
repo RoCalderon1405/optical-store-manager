@@ -1,4 +1,0 @@
-ENTORNO=local
-URL_GESTOR=http://localhost:5173
-URL_REGISTRO=http://localhost:5173
-BETTER_AUTH_SECRET=genera-uno-con-openssl-rand-hex-32

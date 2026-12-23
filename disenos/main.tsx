@@ -1,8 +1,9 @@
 import { StrictMode, useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Select } from "../src/common/Select";
+import { applyStoreColors } from "../src/common/storeColors";
 import { clearNotices, notify, Toaster } from "../src/common/Toast";
-import { makeReadableOnDark, paletteFromPixels as paletaDesdePixeles, READY_PALETTES as PALETAS_LISTAS, type Palette as Paleta } from "../src/shared/palette";
+import { paletteFromPixels as paletaDesdePixeles, READY_PALETTES as PALETAS_LISTAS, type Palette as Paleta } from "../src/shared/palette";
 import { Contexto, leerRuta, MARCAS, url, type Ruta } from "./comun";
 // Base styles first: the screen's own stylesheet has to win over them.
 import "./base.css";
@@ -22,7 +23,7 @@ async function paletaDeLogo(src: string): Promise<Paleta> {
   return paletaDesdePixeles(ctx.getImageData(0, 0, lienzo.width, lienzo.height).data) ?? PALETAS_LISTAS[0]!;
 }
 
-/** Defined in index.html, so the theme is applied before the first paint. */
+/** Defined in public/theme.js, so the theme is applied before the first paint. */
 type Theme = "auto" | "light" | "dark";
 declare global {
   interface Window { theme: { get: () => Theme; set: (choice: Theme) => void; apply: () => void } }
@@ -58,19 +59,7 @@ function App() {
 
   useEffect(() => { document.title = `Mostrador · ${marca.nombre}`; }, [marca]);
 
-  // On :root, so that dialogs and popups, which render outside the page, get the store colours too.
-  useLayoutEffect(() => {
-    if (!paleta) return;
-    const colors = {
-      "--primario-claro": paleta.primary,
-      "--acento-claro": paleta.accent,
-      "--primario-oscuro": makeReadableOnDark(paleta.primary),
-      "--acento-oscuro": makeReadableOnDark(paleta.accent),
-      // Solid areas keep white text and only need to stand out. Deeper than text, so the store colour stays recognisable.
-      "--primario-solido": makeReadableOnDark(paleta.primary, 2.1),
-    };
-    for (const [name, value] of Object.entries(colors)) document.documentElement.style.setProperty(name, value);
-  }, [paleta]);
+  useLayoutEffect(() => { if (paleta) applyStoreColors(paleta); }, [paleta]);
 
   // The header now has its colour: let the browser bar follow it.
   useEffect(() => { window.theme.apply(); }, [paleta]);

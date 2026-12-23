@@ -2,7 +2,7 @@
 
 Installable web app used by a single person per store. Data lives on the device and is backed up, encrypted, to their Google Drive. Rules common to all projects are in `../AGENTS.md`.
 
-**The current app code is phase 1, a cloud version being retired.** Do not build on top of `src/server/`.
+Phase 1, a cloud version, was removed; it stays in git under the tag `version-nube`. Do not bring its server back.
 
 ## Language
 - Everything internal in English: code, folders, comments, tests, docs, agents and commits.

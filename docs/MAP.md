@@ -5,6 +5,9 @@ Which file corresponds to each thing. Updated when each stage closes.
 ## Kept and built upon
 | Function | Where | Tests |
 |---|---|---|
+| App entry: opens the database, loading and error states | `src/app/main.tsx`, `src/app/app.css` | `e2e/app.spec.ts` |
+| Theme before the first paint (`window.theme`) | `public/theme.js` | same |
+| Production headers and static hosting | `public/_headers`, `wrangler.jsonc` | same |
 | Open the database and run transactions (`openDatabase`) | `src/core/database/connection.ts` | `browser-tests/database.spec.ts` |
 | SQLite inside the Worker, storage and copies | `src/core/database/worker.ts` | same |
 | Tables and migrations | `src/core/database/schema.ts`, `migrations.ts` | same |
@@ -14,15 +17,13 @@ Which file corresponds to each thing. Updated when each stage closes.
 | Reading and writing the backup; editable fields (`FIELDS`) | `src/modules/backup/repository.ts` | same |
 | Common components (button, field, select, checkbox, dialog, notices) | `src/common/*.tsx` | `disenos/disenos.spec.ts` |
 | Colors, type and spacing, light and dark | `src/common/common.css` | same |
+| Store colors as CSS variables | `src/common/storeColors.ts` | `test/brand.test.ts` |
 | Colors from the logo | `src/shared/palette.ts`, `src/app/image.ts` | `test/brand.test.ts` |
 
 ## Development only, never reaches production
 | What | Where | Command |
 |---|---|---|
 | Page and tests of the technical base (simulated Drive in `sync.spec.ts`) | `browser-tests/` | `npm run test:browser` |
-| Approved design (Mostrador), light and dark; fictional data in `datos.ts`, theme script in `index.html` | `disenos/` | `npm run disenos`, `npm run test:disenos` |
+| Approved design (Mostrador), light and dark; fictional data in `datos.ts` | `disenos/` | `npm run disenos`, `npm run test:disenos` |
 | Focus hooks: next step on session start, blocked edits | `.claude/hooks/focus.mjs`, `.claude/settings.json` | `npm run test:hooks` |
 | Checks on GitHub | `.github/workflows/ci.yml` | |
-
-## Phase 1, removed in stage B
-`src/server/`, `src/shared/validacion.ts` (old names, only for `src/server/`), `migrations/`, `scripts/`, `e2e/fase1.spec.ts` and part of `src/app/`. What is reused: table in `STATUS.md`.
