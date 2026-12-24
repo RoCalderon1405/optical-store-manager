@@ -1,5 +1,5 @@
-/** Listing, recording and correcting exams. They are not deleted. */
-import type { Database } from "../../core/database/connection";
+/** Listing, recording, correcting and voiding exams. They are not deleted. */
+import type { Database, Transaction } from "../../core/database/connection";
 import { type Exam, examData, type ExamDraft, examSchema, parseExam, sortExams, StaleExamError } from "./domain";
 import { insertExam, readBirthDate, readExam, readExams, writeExam } from "./repository";
 
@@ -20,20 +20,34 @@ export function createExam(database: Database, patientId: string, draft: ExamDra
 }
 
 /**
- * `opened` is the exam the form was opened with. An exam is replaced whole, so if the stored one is
+ * `opened` is the exam as the person saw it. An exam is replaced whole, so if the stored one is
  * no longer that one (it arrived from another device meanwhile) nothing is overwritten.
  */
+async function readOpened(tx: Transaction, id: string, opened: ExamDraft) {
+  const stored = await readExam(tx, id);
+  if (!stored) throw new Error("No se encontró ese examen; no se cambió nada.");
+  const found = parseExam(stored.data);
+  if (!found || examData(found) !== examData(opened)) throw new StaleExamError();
+  return { patientId: stored.patientId, found };
+}
+
 export function updateExam(database: Database, id: string, opened: ExamDraft, draft: ExamDraft, today: string): Promise<Exam> {
   return database.db.transaction(async (tx) => {
-    const stored = await readExam(tx, id);
-    if (!stored) throw new Error("No se encontró ese examen; no se cambió nada.");
-    const found = parseExam(stored.data);
-    const current = found && examData(found);
-    if (current !== examData(opened)) throw new StaleExamError();
-    const { patientId } = stored;
+    const { patientId, found } = await readOpened(tx, id, opened);
+    if (found.voided) throw new Error("Ese examen está anulado; no se cambió nada.");
     const result = examSchema(today, (await readBirthDate(tx, patientId)) ?? "").parse(draft);
     const data = examData(result);
-    if (data !== current) await writeExam(tx, id, data);
+    if (data !== examData(found)) await writeExam(tx, id, data);
     return { id, patientId, ...result };
+  });
+}
+
+/** The measurements are kept as they are, not validated again: a mistake can be voided whatever it holds. */
+export function voidExam(database: Database, id: string, opened: ExamDraft): Promise<Exam> {
+  return database.db.transaction(async (tx) => {
+    const { patientId, found } = await readOpened(tx, id, opened);
+    const voided: ExamDraft = { ...found, voided: true };
+    if (!found.voided) await writeExam(tx, id, examData(voided));
+    return { id, patientId, ...voided };
   });
 }

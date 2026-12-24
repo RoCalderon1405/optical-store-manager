@@ -4,7 +4,8 @@ import { collapse } from "../../shared/validation";
 
 /** Every field is text; '' means absent. */
 export type Eye = { sphere: string; cylinder: string; axis: string; addition: string; acuity: string };
-export type ExamDraft = { date: string; right: Eye; left: Eye; pupillaryDistance: string; notes: string };
+/** `voided`: recorded by mistake. It stays stored and in sight, and there is no way back. */
+export type ExamDraft = { date: string; right: Eye; left: Eye; pupillaryDistance: string; notes: string; voided?: true };
 export type Exam = ExamDraft & { id: string; patientId: string };
 
 export class StaleExamError extends Error {
@@ -16,13 +17,17 @@ export class StaleExamError extends Error {
 }
 
 /** The stored text. The keys are listed so that equal exams always give equal text: it is what gets compared and merged. */
-export function examData({ date, right, left, pupillaryDistance, notes }: ExamDraft) {
+export function examData({ date, right, left, pupillaryDistance, notes, voided }: ExamDraft) {
   const eye = ({ sphere, cylinder, axis, addition, acuity }: Eye) => ({ sphere, cylinder, axis, addition, acuity });
-  return JSON.stringify({ date, right: eye(right), left: eye(left), pupillaryDistance, notes });
+  // `undefined` is not written, so the text of an exam that is not voided is the same as before there was a mark.
+  return JSON.stringify({ date, right: eye(right), left: eye(left), pupillaryDistance, notes, voided });
 }
 
 /** Newest first; exams of the same day always in the same order. */
 export const sortExams = <T extends Exam>(list: T[]) => [...list].sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id));
+
+/** The prescription that counts: the newest that is not voided, of a list already sorted. */
+export const currentExam = <T extends Exam>(sorted: T[]) => sorted.find((e) => !e.voided);
 
 /** Without spaces, with a dot for decimals and a plain minus instead of the dashes that get pasted. */
 const cleanNumber = (text: string) => text.replace(/\s/g, "").replace(/[\u2010-\u2015\u2212\uFE63\uFF0D]/g, "-").replace(",", ".");
@@ -82,7 +87,7 @@ function distanceOf(typed: string, fail: Fail) {
 
 const eyeText = z.object({ sphere: z.string(), cylinder: z.string(), axis: z.string(), addition: z.string(), acuity: z.string() });
 
-const stored = z.object({ date: z.iso.date(), right: eyeText, left: eyeText, pupillaryDistance: z.string(), notes: z.string() });
+const stored = z.object({ date: z.iso.date(), right: eyeText, left: eyeText, pupillaryDistance: z.string(), notes: z.string(), voided: z.literal(true).optional() });
 
 /** For showing a stored text that may be damaged: nothing if it cannot be read as an exam. */
 export function parseExam(data: string): ExamDraft | undefined {

@@ -1622,3 +1622,43 @@ test("after undoing, the automatic backup uploads what is captured and never mer
   expect(drive.of(await identity(b))).toHaveLength(1);
   expect((await snapshot(b)).patients.map((p) => p[1]).sort()).toEqual(["Fulana Ficticia", "Perengana Ficticia"]);
 });
+
+const voidExam = (p: Page, opened: Exam) => p.evaluate((opened) => window.testApi.exams.voidExam(window.database, opened.id, opened), opened);
+
+test("an exam voided on one device reaches the other as voided", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const [a, b] = (await team(launch, drive, ["phone", "computer"])).pages as [Page, Page];
+  const id = await addPatient(a);
+  const opened = await addExam(a, id, examDraft());
+  await syncAll([a, b]);
+
+  const voided = await voidExam(a, opened);
+  await syncAll([a, b]);
+  for (const p of [a, b]) expect(await examsOf(p, id)).toEqual([voided]);
+  expect(await examRows(a)).toEqual(await examRows(b));
+});
+
+for (const keeps of ["voided", "corrected"] as const)
+  test(`an exam voided on one device and corrected on the other is one conflict: the ${keeps} one can stay`, async ({ launch }) => {
+    const drive = new FakeDrive();
+    const [a, b] = (await team(launch, drive, ["phone", "computer"])).pages as [Page, Page];
+    const id = await addPatient(a);
+    const opened = await addExam(a, id, examDraft());
+    await syncAll([a, b]);
+
+    const voided = await voidExam(a, opened);
+    const corrected = await changeExam(b, opened, examDraft({ notes: "Corregido ficticio" }));
+    await sync(a);
+    const { conflicts } = await sync(b);
+    expect(conflicts.map((c) => c.key)).toEqual([`exam/${id}/${opened.id}`]);
+    const options = conflicts[0]!.options;
+    const whole = ({ id: _id, patientId: _patientId, ...exam }: Exam) => exam;
+    expect(options.map((o) => JSON.parse(o.value))).toEqual(expect.arrayContaining([whole(voided), whole(corrected)]));
+    expect(options).toHaveLength(2);
+
+    const stays = keeps === "voided" ? voided : corrected;
+    await sync(b, choose(conflicts, options.find((o) => ("voided" in JSON.parse(o.value)) === (keeps === "voided"))!.value));
+    await syncAll([a, b]);
+    for (const p of [a, b]) expect(await examsOf(p, id)).toEqual([stays]);
+    expect(await examRows(a)).toEqual(await examRows(b));
+  });

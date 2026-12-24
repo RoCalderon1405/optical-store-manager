@@ -52,6 +52,7 @@ export function ExamForm({ examId, guard, onBack, ...props }: Props & { examId?:
     return () => { current = false; };
   }, [database, patient.id, examId, attempt]);
 
+  const voided = typeof state === "object" && state.voided;
   const reload = () => {
     heading.current?.focus();
     window.scrollTo(0, 0);
@@ -61,7 +62,7 @@ export function ExamForm({ examId, guard, onBack, ...props }: Props & { examId?:
 
   return (
     <div className="exam-form">
-      <h1 ref={heading} tabIndex={-1}>{state === "missing" ? "No encontramos ese examen" : examId ? "Editar examen" : "Nuevo examen"}</h1>
+      <h1 ref={heading} tabIndex={-1}>{state === "missing" ? "No encontramos ese examen" : voided ? "Examen anulado" : examId ? "Editar examen" : "Nuevo examen"}</h1>
       <p className="exam-who">Paciente: <b>{patient.name}</b></p>
       {state === "loading" ? <p role="status">Cargando…</p> : state === "failed" ? (
         <>
@@ -71,7 +72,12 @@ export function ExamForm({ examId, guard, onBack, ...props }: Props & { examId?:
             <Button variant="solid" onClick={reload}>Reintentar</Button>
           </div>
         </>
-      ) : state === "missing" ? <Button className="mt-4" onClick={onBack}>Volver al paciente</Button> : (
+      ) : state === "missing" ? <Button className="mt-4" onClick={onBack}>Volver al paciente</Button> : state.voided ? (
+        <>
+          <p className="mt-4">Este examen está anulado y no se puede corregir.</p>
+          <Button className="mt-4" onClick={onBack}>Volver al paciente</Button>
+        </>
+      ) : (
         <Fields {...props} opened={state} heading={heading} onReload={() => guard(reload)} />
       )}
     </div>

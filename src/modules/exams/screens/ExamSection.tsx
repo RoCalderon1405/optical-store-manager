@@ -1,10 +1,12 @@
 /** The exams inside the patient record: the newest one in sight, the earlier ones folded. */
-import { useEffect, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { Button } from "../../../common/Button";
 import { longDate } from "../../../common/dates";
+import { Dialog } from "../../../common/Dialog";
+import { notify } from "../../../common/Toast";
 import type { Database } from "../../../core/database/connection";
-import { type Exam, type ExamDraft, type Eye, parseExam } from "../domain";
-import { listExams } from "../use-cases";
+import { currentExam, type Exam, type ExamDraft, type Eye, parseExam, StaleExamError } from "../domain";
+import { listExams, voidExam } from "../use-cases";
 import "./exams.css";
 
 /** Set by the form, so that what was just saved is not left folded. */
@@ -37,13 +39,15 @@ function Measures({ exam }: { exam: ExamDraft }) {
   );
 }
 
+const Voided = () => <b className="exam-voided">Anulado</b>;
+
 /** A stored exam, whole, for choosing between two. */
 export function ExamValue({ value }: { value: string }) {
   const exam = parseExam(value);
   if (!exam) return <b>No se puede mostrar</b>;
   return (
     <>
-      <p>Examen del {longDate(exam.date)}</p>
+      <p>Examen del {longDate(exam.date)} {exam.voided && <Voided />}</p>
       {/* A table inside a description is read without its cells: the two options would sound the same. */}
       <p className="sr-only">
         {([["Ojo derecho", exam.right], ["Ojo izquierdo", exam.left]] as const).map(([name, eye]) =>
@@ -58,23 +62,43 @@ export function ExamSection({ database, version, patientId, onNew, onEdit }: { d
   // Remounted for each patient, so one person's exams are never drawn under another's name.
   const [found, setFound] = useState<{ exams: Exam[]; unreadable: number } | "failed">();
   const [attempt, setAttempt] = useState(0);
-  const [open] = useState(() => justSaved.id);
+  const [open, setOpen] = useState(() => justSaved.id);
+  const [voiding, setVoiding] = useState<Exam>();
+  const busy = useRef(false);
+  const afterDialog = useRef("");
 
   useEffect(() => { justSaved.id = ""; }, []);
   useEffect(() => {
     listExams(database, patientId).then(setFound, () => setFound("failed"));
   }, [database, patientId, attempt, version]);
 
-  const edit = (exam: Exam) => <Button className="exam-edit" onClick={() => onEdit(exam.id)}>Editar examen</Button>;
+  const actions = (exam: Exam) => (
+    <div className="exam-actions">
+      <Button onClick={() => onEdit(exam.id)}>Editar examen</Button>
+      <Button variant="text" onClick={() => { afterDialog.current = ""; setVoiding(exam); }}>Anular examen</Button>
+    </div>
+  );
+  const reload = () => listExams(database, patientId).then(setFound, () => setFound("failed"));
+
+  async function voided(id: string) {
+    notify("Examen anulado");
+    // The list first, so that the dialog closes onto what it left.
+    await reload();
+    afterDialog.current = `exam-${id}`;
+    setOpen(id);
+    setVoiding(undefined);
+  }
+
   const read = found === "failed" ? undefined : found;
-  const [newest, ...earlier] = read?.exams ?? [];
+  const current = read && currentExam(read.exams);
+  const others = read?.exams.filter((exam) => exam !== current) ?? [];
   const unreadable = read?.unreadable ?? 0;
 
   return (
     <>
       <section className="exams" aria-labelledby="exams-title">
         <div className="exams-head">
-          <h2 id="exams-title">Graduación</h2>
+          <h2 id="exams-title" tabIndex={-1}>Graduación</h2>
           {read && <Button onClick={onNew}>Nuevo examen</Button>}
         </div>
         {unreadable > 0 && (
@@ -88,26 +112,84 @@ export function ExamSection({ database, version, patientId, onNew, onEdit }: { d
             <p role="alert">No se pudieron leer los exámenes.</p>
             <Button onClick={() => { setFound(undefined); setAttempt((n) => n + 1); }}>Reintentar</Button>
           </>
-        ) : !read ? <p role="status">Cargando…</p> : !newest ? !unreadable && <p>Sin examen. Captúralo en esta visita.</p> : (
+        ) : !read ? <p role="status">Cargando…</p> : current ? (
           <>
-            <p>Examen del {longDate(newest.date)}</p>
-            <Measures exam={newest} />
-            {edit(newest)}
+            <p>Examen del {longDate(current.date)}</p>
+            <Measures exam={current} />
+            {actions(current)}
           </>
-        )}
+        ) : !unreadable && <p>{others.length ? "No hay un examen válido: todos están anulados. Captura uno en esta visita." : "Sin examen. Captúralo en esta visita."}</p>}
       </section>
-      {earlier.length > 0 && (
+      {others.length > 0 && (
         <section className="exams" aria-labelledby="earlier-title">
-          <div className="exams-head"><h2 id="earlier-title">Exámenes anteriores</h2></div>
-          {earlier.map((exam) => (
+          {/* A voided one can be newer than the current one, so then they are not all "earlier". */}
+          <div className="exams-head"><h2 id="earlier-title">{others.some((e) => e.voided) ? "Otros exámenes" : "Exámenes anteriores"}</h2></div>
+          {others.map((exam) => (
             <details key={exam.id} open={exam.id === open}>
-              <summary>Examen del {longDate(exam.date)}</summary>
+              <summary id={`exam-${exam.id}`}>Examen del {longDate(exam.date)} {exam.voided && <Voided />}</summary>
               <Measures exam={exam} />
-              {edit(exam)}
+              {!exam.voided && actions(exam)}
             </details>
           ))}
         </section>
       )}
+      <Dialog
+        open={!!voiding}
+        onClose={() => { if (!busy.current) setVoiding(undefined); }}
+        title="¿Anular el examen?"
+        finalFocus={() => (afterDialog.current ? document.getElementById(afterDialog.current) : true)}
+      >
+        {voiding && (
+          <ConfirmVoid database={database} exam={voiding} busy={busy} onVoided={() => voided(voiding.id)} onCancel={() => setVoiding(undefined)}
+            // What is behind is already another thing: show it, and do not count on the button that opened this.
+            onStale={() => { afterDialog.current = "exams-title"; void reload(); }} />
+        )}
+      </Dialog>
+    </>
+  );
+}
+
+function ConfirmVoid({ database, exam, busy, onVoided, onStale, onCancel }: {
+  database: Database;
+  exam: Exam;
+  /** Shared with the dialog, which must not close halfway. */
+  busy: RefObject<boolean>;
+  onVoided: () => Promise<void>;
+  onStale: () => void;
+  onCancel: () => void;
+}) {
+  const [failure, setFailure] = useState<{ stale?: string }>();
+  const [saving, setSaving] = useState(false);
+
+  async function confirm() {
+    if (busy.current) return;
+    busy.current = true;
+    setSaving(true);
+    setFailure(undefined);
+    try {
+      await voidExam(database, exam.id, exam);
+      await onVoided();
+    } catch (e) {
+      const stale = e instanceof StaleExamError ? e.message : undefined;
+      setFailure({ stale });
+      setSaving(false);
+      if (stale) onStale();
+    } finally {
+      busy.current = false;
+    }
+  }
+
+  return (
+    <>
+      <p className="mt-3">
+        El examen del <b>{longDate(exam.date)}</b> seguirá guardado y a la vista, marcado como «Anulado», y ya no contará como graduación actual.
+        No se puede deshacer.
+      </p>
+      {failure && <p role="alert" className="ui-error mt-3">{failure.stale ?? "No se pudo anular y no se cambió nada. Vuelve a intentar."}</p>}
+      <div className="exam-confirm">
+        <Button onClick={onCancel} disabled={saving}>{failure?.stale ? "Cerrar" : "Cancelar"}</Button>
+        {!failure?.stale && <Button variant="solid" onClick={confirm} disabled={saving}>{saving ? "Anulando…" : "Anular examen"}</Button>}
+      </div>
     </>
   );
 }

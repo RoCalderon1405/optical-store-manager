@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { examData, type Exam, type ExamDraft, examSchema, type Eye, sortExams } from "../src/modules/exams/domain";
+import { currentExam, examData, type Exam, type ExamDraft, examSchema, type Eye, parseExam, sortExams } from "../src/modules/exams/domain";
 
 const TODAY = "2026-12-23";
 const noEye: Eye = { sphere: "", cylinder: "", axis: "", addition: "", acuity: "" };
@@ -118,5 +118,27 @@ describe("stored text and order", () => {
     const list = [exam("b", "2025-01-01"), exam("c", "2026-01-01"), exam("a", "2025-01-01")];
     expect(sortExams(list).map((e) => e.id)).toEqual(["c", "a", "b"]);
     expect(sortExams([...list].reverse()).map((e) => e.id)).toEqual(["c", "a", "b"]);
+  });
+});
+
+describe("voided exams", () => {
+  const draft: ExamDraft = { ...empty, notes: "n" };
+  const eyeText = '{"sphere":"","cylinder":"","axis":"","addition":"","acuity":""}';
+  const text = `{"date":"${TODAY}","right":${eyeText},"left":${eyeText},"pupillaryDistance":"","notes":"n"}`;
+  it("adds nothing to the text of an exam that is not voided, and marks the voided one", () => {
+    expect(examData(draft)).toBe(text);
+    expect(examData({ ...draft, voided: true })).toBe(`${text.slice(0, -1)},"voided":true}`);
+  });
+  it("reads an exam with and without the mark", () => {
+    expect(parseExam(text)).toEqual(draft);
+    expect(parseExam(text)).not.toHaveProperty("voided");
+    expect(parseExam(examData({ ...draft, voided: true }))).toEqual({ ...draft, voided: true });
+  });
+  it("never counts a voided one as the current prescription", () => {
+    const exam = (id: string, date: string, voided?: true): Exam => ({ ...draft, date, id, patientId: "p", ...(voided && { voided }) });
+    const list = sortExams([exam("a", "2025-01-01"), exam("b", "2026-01-01", true), exam("c", "2024-01-01")]);
+    expect(currentExam(list)?.id).toBe("a");
+    expect(currentExam(list.filter((e) => e.voided))).toBeUndefined();
+    expect(currentExam([])).toBeUndefined();
   });
 });

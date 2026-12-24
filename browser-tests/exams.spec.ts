@@ -156,3 +156,64 @@ test("an exam keeps its identifier and patient, is not deleted and holds valid J
   expect(results).toEqual(Array(6).fill("rejected"));
   expect(await fingerprint(page)).toBe(bytes);
 });
+
+const voidIt = (p: Page, opened: Exam) =>
+  p.evaluate(
+    (opened) =>
+      window.testApi.exams.voidExam(window.database, opened.id, opened).then(
+        (exam) => ({ exam, message: "", code: "" }),
+        (e: Error & { code?: string }) => ({ exam: undefined, message: e.message, code: e.code ?? "" }),
+      ),
+    opened,
+  );
+
+test("voiding an exam keeps it, marked, also one that today's rules would refuse", async ({ launch }) => {
+  const page = await withDatabase(await launch());
+  await openDb(page);
+  const patientId = await addPatient(page);
+  const opened = await create(page, patientId);
+  // The birth date is corrected afterwards: the stored exam is now "before birth".
+  await page.evaluate((id) => window.database.db.run(window.testApi.sql`UPDATE patient SET birth_date = '2027-01-01' WHERE id = ${id}`), patientId);
+  const before = (await writes(page)).number;
+
+  const { exam } = await voidIt(page, opened);
+  expect(exam).toEqual({ ...opened, voided: true });
+  expect(await writes(page)).toMatchObject({ number: before + 1, marks: { [`exam/${patientId}/${opened.id}`]: before + 1 } });
+  await closeDb(page);
+  await openDb(page);
+  expect(await list(page, patientId)).toEqual([exam]);
+});
+
+test("a stale voiding is refused, and a voided exam cannot be corrected", async ({ launch }) => {
+  const page = await withDatabase(await launch());
+  await openDb(page);
+  const opened = await create(page, await addPatient(page));
+  const { exam: newer } = await attempt(page, { opened, data: { ...draft, notes: "Desde otro dispositivo" } });
+  let bytes = await fingerprint(page);
+  expect(await voidIt(page, opened)).toMatchObject({ code: "stale-exam" });
+  expect(await fingerprint(page)).toBe(bytes);
+
+  const { exam: voided } = await voidIt(page, newer!);
+  bytes = await fingerprint(page);
+  // Repeated, and a form that was opened before the voiding.
+  expect(await voidIt(page, newer!)).toMatchObject({ code: "stale-exam" });
+  expect(await attempt(page, { opened: newer!, data: { ...draft, notes: "Encima" } })).toMatchObject({ code: "stale-exam" });
+  // Nor knowing that it is voided.
+  expect((await attempt(page, { opened: voided!, data: { ...draft, notes: "Encima" } })).message).toContain("anulado");
+  expect((await voidIt(page, voided!)).exam).toEqual(voided);
+  expect((await voidIt(page, { ...voided!, id: "no-existe" })).message).toContain("No se encontró");
+  expect(await fingerprint(page)).toBe(bytes);
+  expect(await list(page, opened.patientId)).toEqual([voided]);
+});
+
+test("a voiding that fails to be written changes nothing", async ({ launch }) => {
+  const page = await withDatabase(await launch());
+  await openDb(page);
+  const patientId = await addPatient(page);
+  const opened = await create(page, patientId, { ...draft, notes: "secreto ficticio" });
+  const bytes = await fingerprint(page);
+  await page.evaluate(() => window.database.db.run(window.testApi.sql.raw("CREATE TEMP TRIGGER fails AFTER UPDATE ON exam BEGIN SELECT RAISE(ABORT, 'fails'); END")));
+  expect((await voidIt(page, opened)).message).toBe("No se pudo guardar el examen; no se cambió nada.");
+  expect(await fingerprint(page)).toBe(bytes);
+  expect(await list(page, patientId)).toEqual([opened]);
+});

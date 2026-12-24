@@ -575,3 +575,32 @@ test("undo the last merge without Drive: cancel, save the file, confirm, and ent
   await other.context().close();
   expect(problems).toEqual([]);
 });
+
+test("conflicts: an exam voided here and corrected on the other says which one is voided", async ({ page, browser }) => {
+  const problems = await watch(page);
+  await page.reload();
+  await createAccess(page);
+  await register(page, NAME, "4495550102");
+  await recordExam(page, "-1.00");
+  await toList(page);
+  const other = await secondDevice(browser, await saveFile(page));
+  await openPatient(other, NAME);
+  await correctExam(other, "-2.00");
+  const file = await saveFile(other);
+
+  await toHome(page);
+  await openPatient(page, NAME);
+  await press(page, "Anular examen");
+  await page.getByRole("dialog").getByRole("button", { name: "Anular examen" }).click();
+  await expect(page.getByText("No hay un examen válido")).toBeVisible();
+  await toBackup(page);
+  await pick(page, file);
+
+  const exam = `${NAME} · Examen de la vista`;
+  await expect(radio(page, exam, "En este dispositivo")).toHaveAccessibleDescription(/Anulado/);
+  await expect(radio(page, exam, "En el archivo")).not.toHaveAccessibleDescription(/Anulado/);
+  await expect(page.locator(".option .exam-voided")).toBeVisible();
+  await shot(page, "9-voided-conflict");
+  await other.context().close();
+  expect(problems).toEqual([]);
+});

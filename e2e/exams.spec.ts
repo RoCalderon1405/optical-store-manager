@@ -382,3 +382,69 @@ test("the longest values fit at every width", async ({ page }) => {
   await screenshots(page, "exams-14-eyes-320");
   await noSidewaysScroll(page, "exams-size-form");
 });
+
+test("voiding an exam: cancel, confirm, marked, not correctable and the previous one is the current one", async ({ page }) => {
+  const problems = await watch(page);
+  await addPatient(page, ANA, "Ana Ficticia");
+  await addExam(page, EXAM_A, ANA, { date: "2026-03-05", notes: "Capturado por error" });
+  await addExam(page, EXAM_B, ANA, { date: "2025-02-02", notes: "El bueno" });
+  await reopen(page);
+  await goTo(page, `#paciente/${ANA}`);
+  const confirmation = page.getByRole("dialog", { name: "¿Anular el examen?" });
+  const current = page.getByRole("region", { name: "Graduación" });
+  const trigger = current.getByRole("button", { name: "Anular examen" });
+  const confirm = confirmation.getByRole("button", { name: "Anular examen" });
+
+  await trigger.click();
+  await expect(confirmation).toContainText("5 de marzo de 2026");
+  await expect(confirmation).toContainText("No se puede deshacer");
+  await screenshots(page, "exams-15-void-confirm");
+  await confirmation.getByRole("button", { name: "Cancelar" }).click();
+  await expect(confirmation).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await expect(page.getByText("Anulado")).toHaveCount(0);
+
+  // A write that fails is said without closing the dialog.
+  await trigger.click();
+  await faults(page, { failOn: "^update" });
+  await confirm.click();
+  await expect(confirmation.getByRole("alert")).toHaveText("No se pudo anular y no se cambió nada. Vuelve a intentar.");
+  await faults(page, {});
+  await confirm.dblclick();
+  await expect(confirmation).toBeHidden();
+
+  const voided = page.locator("details");
+  await expect(voided.locator("summary")).toHaveText("Examen del 5 de marzo de 2026 Anulado");
+  await expect(voided.locator("summary")).toBeFocused();
+  await expect(voided.locator(".exam-notes")).toHaveText("Capturado por error");
+  await expect(voided.getByRole("button")).toHaveCount(0);
+  await expect(current.locator(".exam-notes")).toHaveText("El bueno");
+  await screenshots(page, "exams-16-voided");
+
+  await reopen(page);
+  await expect(current.locator(".exam-notes")).toHaveText("El bueno");
+  await expect(voided.locator("summary")).toContainText("Anulado");
+  await goTo(page, `#paciente/${ANA}/examen/${EXAM_A}`);
+  await expect(heading(page, "Examen anulado")).toBeVisible();
+  await expect(page.getByRole("textbox")).toHaveCount(0);
+  await press(page, "Volver al paciente");
+
+  // Changed from another device while the dialog was open.
+  await trigger.click();
+  await write(page, `UPDATE exam SET data = json_set(data, '$.notes', 'Desde otro dispositivo') WHERE id = '${EXAM_B}'`);
+  await confirm.click();
+  await expect(confirmation.getByRole("alert")).toContainText("cambió desde que lo abriste");
+  await expect(confirm).toHaveCount(0);
+  await confirmation.getByRole("button", { name: "Cerrar" }).click();
+  await expect(current.locator(".exam-notes")).toHaveText("Desde otro dispositivo");
+  await expect(page.getByRole("heading", { name: "Graduación" })).toBeFocused();
+
+  await trigger.click();
+  await confirm.click();
+  await expect(page.getByText("No hay un examen válido: todos están anulados.")).toBeVisible();
+  await expect(voided).toHaveCount(2);
+  await noSidewaysScroll(page, "exams-size-voided");
+  await page.setViewportSize({ width: 320, height: 568 });
+  await screenshots(page, "exams-17-all-voided-320");
+  expect(problems).toEqual([]);
+});
