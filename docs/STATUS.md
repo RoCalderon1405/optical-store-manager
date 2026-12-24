@@ -16,10 +16,14 @@ Read at the start of every session and updated at the end.
    - Done: patient screens: list with search, record, register and edit, with a general unsaved changes warning (branch `patients`).
    - Done: exam data layer, `src/modules/exams/`: migration 5, validation and merging of whole exams (branch `exams`).
    - Done: exam screens inside the patient record: newest and earlier exams, recording and correcting (branch `exams`).
-   - Done: registration by WhatsApp: the store's number in Configuración, the public page `/registro`, and sending the link and pasting the reply in "Nuevo paciente", with readable phones and the unread date warned at its field (branch `registration`). Pending: the owner's trial, and real phones and WhatsApp.
-   - Next: the Drive backup.
+   - Done: registration by WhatsApp: the store's number in Configuración, the public page `/registro`, and sending the link and pasting the reply in "Nuevo paciente", with readable phones and the unread date warned at its field (branch `registration`). Approved by the owner on 2026-12-23. Pending: real phones and WhatsApp.
+   - Next: the backup, on branch `backup`, in this order:
+     1. In progress: "Respaldo" screen with the manual file: save it, merge one, and choose when both devices changed the same thing.
+     2. First run: open an existing backup on a second device.
+     3. Google Drive: connection, "Buscar cambios", automatic upload and the 3 day warning, tested against a simulated Google.
+     4. The owner's Google Cloud project, with guidance, and a trial with the real Drive.
    - Mockup for reference: `npm run disenos`, then http://localhost:5196/
-2. **Pull requests:** every branch is pushed. #1 (`ci` into `main`) is merged and its CI was green. The repository is private again (the owner confirmed it on 2026-12-23). The GitHub connector can read it but gets 403 opening pull requests: the Claude GitHub app needs write access; GitHub CLI is not installed, by the owner's choice. Pending order: `prueba-tecnica`, `disenos`, `focus`, `english`, `final-design`, `common-components`, `access`, `brand`, `patients`, `exams` and `registration`, each based on the previous one; merge only with green CI.
+2. **Pull requests:** every branch is pushed. #1 (`ci` into `main`) is merged and its CI was green. The repository is private again (the owner confirmed it on 2026-12-23). The GitHub connector can read it but gets 403 opening pull requests: the Claude GitHub app needs write access; GitHub CLI is not installed, by the owner's choice. Pending order: `prueba-tecnica`, `disenos`, `focus`, `english`, `final-design`, `common-components`, `access`, `brand`, `patients`, `exams`, `registration` and `backup`, each based on the previous one; merge only with green CI.
 3. Manual CI job with WebKit on macOS. If it does not support the storage, record it as "not verified".
 
 ## Later ideas
