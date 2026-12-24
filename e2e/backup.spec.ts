@@ -411,6 +411,8 @@ test("first run from a backup: errors at their field, the way back, and a round 
   await configure(page, "Óptica Ficticia", "Vino");
   await field(page, "WhatsApp de la óptica (opcional)").fill("4495550100");
   await press(page, "Guardar");
+  // The earlier notice may still be there: the button is what says that this save ended.
+  await expect(page.getByRole("button", { name: "Guardar", exact: true })).toBeEnabled();
   await toHome(page);
   await register(page, NAME, "4495550102");
   await recordExam(page, "-1.00");
