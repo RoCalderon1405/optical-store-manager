@@ -12,6 +12,7 @@ self.addEventListener("activate", (e) => {
   );
 });
 self.addEventListener("fetch", (e) => {
-  if (e.request.method !== "GET") return;
+  // Only its own files: Google is simulated by the tests, which cannot see what goes through here.
+  if (e.request.method !== "GET" || !e.request.url.startsWith(self.location.origin)) return;
   e.respondWith(caches.match(e.request, { cacheName: VERSION, ignoreSearch: true, ignoreVary: true }).then((r) => r ?? fetch(e.request)));
 });

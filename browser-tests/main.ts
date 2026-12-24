@@ -8,12 +8,13 @@ import * as exams from "../src/modules/exams/use-cases";
 import * as patients from "../src/modules/patients/use-cases";
 import * as store from "../src/modules/store/use-cases";
 import * as encryption from "../src/core/encryption/encryption";
+import { createDrive } from "../src/core/google/drive";
 import * as backup from "../src/modules/backup/use-cases";
 import * as rules from "../src/modules/backup/domain";
 import { FIELDS } from "../src/modules/backup/repository";
 
 // Access for the Playwright tests; this page is not published.
-const api = { access, exams, patients, store, encryption, backup, rules, FIELDS, openDatabase, MIGRATIONS, DatabaseError, patient, payment, eq, sql };
+const api = { createDrive, access, exams, patients, store, encryption, backup, rules, FIELDS, openDatabase, MIGRATIONS, DatabaseError, patient, payment, eq, sql };
 declare global {
   interface Window {
     testApi: typeof api;

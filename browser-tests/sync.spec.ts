@@ -7,6 +7,7 @@ import type { Drive } from "../src/modules/backup/use-cases";
 import type { Conflict, Choices, State } from "../src/modules/backup/domain";
 import type { Keys } from "../src/core/encryption/encryption";
 import type { Exam, ExamDraft } from "../src/modules/exams/domain";
+import { SimulatedDrive } from "../test/google-drive";
 import { openDb, closeDb, withDatabase, breakableDisk, fingerprint, breakDisk, test } from "./helpers";
 
 const STORE = "11111111-2222-4333-8444-555555555555";
@@ -1199,4 +1200,32 @@ test("the same exam changed on two devices is one conflict with whole prescripti
   for (const p of [a, b]) expect(await examsOf(p, id)).toEqual([fromA]);
   expect(await examRows(a)).toEqual(await examRows(b));
   drive.checkPrivacy();
+});
+
+test("two devices sync through the Google Drive client, against a simulated Google", async ({ launch }) => {
+  const google = new SimulatedDrive();
+  google.pageSize = 1;
+  const [a, b] = (await team(launch, new FakeDrive(), ["phone", "computer"])).pages as [Page, Page];
+  for (const p of [a, b]) {
+    await p.context().route("https://www.googleapis.com/**", google.route);
+    await p.evaluate((token) => {
+      window.drive = window.testApi.createDrive({ token: () => token });
+    }, google.token);
+  }
+  const id = await addPatient(a);
+  await addPayment(a, id, 100);
+  expect(await sync(a)).toMatchObject({ uploaded: true, notices: [] });
+  expect(await sync(b)).toMatchObject({ comparison: "drive", changed: true });
+  await addPayment(a, id, 20);
+  await addPayment(b, id, 3);
+  await syncAll([a, b]);
+  expect(total(await snapshot(a))).toBe(123);
+  expect(await snapshot(a)).toEqual(await snapshot(b));
+  expect(google.folders()).toHaveLength(1);
+  const uploaded = [...google.files.values()].filter((f) => f.mimeType !== google.folders()[0]!.mimeType);
+  expect(uploaded.length).toBeGreaterThan(1);
+  for (const f of uploaded) {
+    expect(f.parents).toEqual([google.folders()[0]!.id]);
+    for (const forbidden of [NAME, PHONE, "SQLite format 3"]) expect(f.bytes.includes(forbidden)).toBe(false);
+  }
 });

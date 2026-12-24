@@ -8,6 +8,7 @@ test("opens the database under the production headers, also after reloading", as
   const response = (await page.goto("/"))!;
   const headers = response.headers();
   expect(headers["content-security-policy"]).toContain("script-src 'self' 'wasm-unsafe-eval'");
+  expect(headers["content-security-policy"]).toContain("default-src 'self'; connect-src 'self' https://www.googleapis.com;");
   expect(headers["x-robots-tag"]).toBe("noindex");
   expect(headers["x-content-type-options"]).toBe("nosniff");
   expect(headers["referrer-policy"]).toBe("no-referrer");
