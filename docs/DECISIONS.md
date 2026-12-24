@@ -62,6 +62,10 @@ One row per decision in force. If something changes, add a new row and mark the 
 | 2026-12-24 | The automatic backup never merges: with changes on both sides it uploads this device's own copy and shows a notice | Nothing changes on screen without asking, and the work done here is not left without a backup | Merging alone; not uploading until the person answers |
 | 2026-12-24 | The last backup and the 3 day count live in the browser's storage, not in the database | They belong to the device: they must not merge or travel in a backup. If lost, it only warns sooner | A table in the database |
 | 2026-12-24 | A downloaded file counts as a backup only when the person confirms it is saved | The browser does not say whether the download finished | Counting it on download |
+| 2026-12-24 | Real Google goes last; stages B to E are built against a simulated one | Owner's request: see the whole prototype first. Accepted risk: differences with the real Google appear at the end | Connecting it to close stage B |
+| 2026-12-24 | "Scalable" means adding modules without touching the others, and thousands of records | It keeps the one person per store and no server decisions | Server, staff, several people at once |
+| 2026-12-24 | One pull request per stage | Twelve chained ones added work and never ran in CI | One per branch |
+| 2026-12-24 | An exam recorded by mistake is voided and stays visible as such | Deleting it would make it reappear when merging | Deleting |
 
 ## To be decided
 - Whether the price includes updates, or they are charged separately.

@@ -8,6 +8,15 @@ Read at the start of every session and updated at the end.
 ## Next step
 **Authorized by the owner on 2026-12-23, only this time:** work through to the end of stage E without waiting for their approval between stages, committing and pushing each step to the private repository. It does not include releasing the app on the internet, spending, connecting their Google account or using real data. Each stage closes with a review and a self-assessment of at least 9 of 10, with what was not verified said plainly. The design is in `DESIGN-B-E.md`.
 
+**Order approved by the owner on 2026-12-24:** a complete prototype first, with a simulated Google; the real Google goes last.
+- **1. Close stage B:** the items of step 4 below, plus voiding an exam. Then one pull request from `backup` into `main`, and a trial on a real Android by cable, without publishing.
+- **2. Foundations, nothing visible changes:** one "changed since you opened it" error and notice; one list of tables for merging, with the two shapes of the design; a common piece for whole tables; routes and notices out of `Shell.tsx`; checks for layers and repeated code; React lint for all of `src`; remove `react-router`; `docs/ARCHITECTURE.md` and a test that fails if a module is missing from `MAP.md`.
+- **3. Features, up to two developers in separate worktrees:** line 1 is inventory and Excel, sales, PDF, closings and dashboard; line 2 is agenda, expenses, invitations. Shared files (migrations, table list, navigation) are integrated one at a time.
+- **4. Close the prototype:** fictional store for development with 5,000 patients, final review of at least 9 of 10, short guide in Spanish for the store.
+- **5. With the owner:** Google Cloud project, real Drive and Calendar, first release. Each needs authorization.
+
+Detail of what is in progress:
+
 1. **Stage B, real screens:** the owner approved Mostrador on 2026-12-23, asked for a dark theme (done in the mockup) and for a component library (Base UI, see `DECISIONS.md`). In this order, each one tested:
    - Done: common components in `src/common/` on Base UI, with the Mostrador look and both themes, tried in the mockup (branch `common-components`).
    - Done: phase 1 removed; the app opens the local database under the production headers, with loading and error states (branch `access`).
@@ -24,18 +33,17 @@ Read at the start of every session and updated at the end.
      2. Done: first run: "Ya uso la app en otro dispositivo" opens a backup file with the password or the recovery code. Pending: the owner's trial of steps 1 and 2, and real phones.
      3. Done: Google Drive: connection, "Buscar cambios", automatic upload and the 3 day warning, tested only against a simulated Google. Without a client id the screen says it is not available yet.
      4. Findings of the closing review of stage B (2026-12-24, 6.5 of 10, no loss of current data found), each with a test:
-        - Backup: tell on the home screen that the permission ended; "Buscar cambios" also uploads this device's changes when both changed; a truncated file must not displace the good one of its day; explain how to recover with a lost phone.
-        - Patients: a form open during a merge must not overwrite what arrived.
+        - Done: Backup: tell on the home screen that the permission ended; "Buscar cambios" also uploads this device's changes when both changed; a truncated file must not displace the good one of its day; explain how to recover with a lost phone.
+        - Done: Patients: a form open during a merge must not overwrite what arrived; the same in Configuración. An unreadable exam is reported, not deleted.
         - Undo the last merge from the app, syncing first and warning.
         - Open without internet and install the app: the plan promises it and it was never built.
-     5. The owner's Google Cloud project, with guidance, and a trial with the real Drive.
    - Mockup for reference: `npm run disenos`, then http://localhost:5196/
-2. **Pull requests:** every branch is pushed. #1 (`ci` into `main`) is merged and its CI was green. The repository is private again (the owner confirmed it on 2026-12-23). The GitHub connector can read it but gets 403 opening pull requests: the Claude GitHub app needs write access; GitHub CLI is not installed, by the owner's choice. Pending order: `prueba-tecnica`, `disenos`, `focus`, `english`, `final-design`, `common-components`, `access`, `brand`, `patients`, `exams`, `registration` and `backup`, each based on the previous one; merge only with green CI.
+2. **Pull requests:** every branch is pushed. #1 (`ci` into `main`) is merged and its CI was green. The repository is private again (the owner confirmed it on 2026-12-23). The GitHub connector can read it but gets 403 opening pull requests: the Claude GitHub app needs write access; GitHub CLI is not installed, by the owner's choice. `backup` contains every earlier branch, so a single pull request from it replaces the chain; merge only with green CI. The owner either gives that access or opens it from a link.
 3. Manual CI job with WebKit on macOS. If it does not support the storage, record it as "not verified".
 
 ## Later ideas
 Ideas that come up along the way are written here, not built.
-- Void an exam recorded by mistake or on the wrong patient (exams cannot be deleted because they would reappear when merging). Solve before using real patients.
+- Export sales and expenses to Excel, for the accountant. Not approved yet.
 - Their Excel splits the profit 50/50 between two partners and records contributions and reimbursements. It is not in the plan; ask before building it.
 
 ## Done
@@ -93,7 +101,7 @@ Its code was removed from the branch `access`. To adapt from the tag when each s
 - If the system restores the browser profile from a copy, the device identity would be repeated and a change could be ignored. No protection.
 - Patient screens: Android's back button, screen reader, resizing across 980px with a form open, and midnight passing with the app open.
 - Registration with real WhatsApp on Android and iPhone: the new tab, copying, and the text WhatsApp gives when a message is copied (only simulated). Patients can open the link only once the site is published.
-- `npm run test:browser` in full passed on 2026-12-23 at the end of `exams` (124 tests); repeat it before closing the stage.
+- `npm run test:e2e` (100) and `npm run test:browser` (156) passed in full on 2026-12-24 with the review fixes; repeat them before closing the stage.
 - A real full disk (only simulated on write) and a power cut in the middle of an operation.
 - Dark theme: flash on load and browser bar color on real devices.
 - Designs: screen reader, 200% zoom, and fonts on Android and iPhone.
