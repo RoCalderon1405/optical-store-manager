@@ -54,7 +54,7 @@ export function ExamValue({ value }: { value: string }) {
   );
 }
 
-export function ExamSection({ database, patientId, onNew, onEdit }: { database: Database; patientId: string; onNew: () => void; onEdit: (examId: string) => void }) {
+export function ExamSection({ database, version, patientId, onNew, onEdit }: { database: Database; version: number; patientId: string; onNew: () => void; onEdit: (examId: string) => void }) {
   // Remounted for each patient, so one person's exams are never drawn under another's name.
   const [exams, setExams] = useState<Exam[] | "failed">();
   const [attempt, setAttempt] = useState(0);
@@ -63,7 +63,7 @@ export function ExamSection({ database, patientId, onNew, onEdit }: { database: 
   useEffect(() => { justSaved.id = ""; }, []);
   useEffect(() => {
     listExams(database, patientId).then(setExams, () => setExams("failed"));
-  }, [database, patientId, attempt]);
+  }, [database, patientId, attempt, version]);
 
   const edit = (exam: Exam) => <Button className="exam-edit" onClick={() => onEdit(exam.id)}>Editar examen</Button>;
   const [newest, ...earlier] = Array.isArray(exams) ? exams : [];

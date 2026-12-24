@@ -1,7 +1,8 @@
 /** The only place in the backup that queries the database. */
 import { sql } from "drizzle-orm";
+import { z } from "zod";
 import type { Database, Transaction } from "../../core/database/connection";
-import { type Choices, type Conflict, merge, sameState, type State } from "./domain";
+import { type Choices, type Conflict, type DeviceState, merge, sameState, type State, type Vector } from "./domain";
 
 /** Editable patient fields; each one also needs its trigger in a migration. */
 export const FIELDS = ["name", "phone", "email", "birth_date", "guardian_name", "guardian_phone"] as const;
@@ -35,6 +36,34 @@ async function readFrom(tx: Transaction) {
 
 export const readLocal = (database: Database) => database.db.transaction(readFrom);
 export const readFile = async (database: Database, content: Uint8Array) => toState(await database.read(content, QUERIES));
+
+export const readVector = async (database: Database): Promise<Vector> =>
+  Object.fromEntries((await database.db.values(sql.raw(QUERIES[0]!))) as [string, number][]);
+
+/** In the browser's storage and not in the database: so it is never merged nor travels in a backup. */
+const deviceKey = (store: string) => `backup-state/${store}`;
+const deviceState = z.object({
+  connected: z.boolean().optional(),
+  last: z.object({ time: z.iso.datetime(), vector: z.record(z.string(), z.number()) }).optional(),
+  since: z.iso.datetime().optional(),
+});
+
+/** Unreadable counts as never backed up, which only errs towards warning. */
+export function readDeviceState(store: string): DeviceState {
+  try {
+    return deviceState.parse(JSON.parse(localStorage.getItem(deviceKey(store)) ?? "{}"));
+  } catch {
+    return {};
+  }
+}
+
+export function writeDeviceState(store: string, state: DeviceState) {
+  try {
+    localStorage.setItem(deviceKey(store), JSON.stringify(state));
+  } catch {
+    // Without room it is remembered only while the app is open.
+  }
+}
 
 export async function nextUpload(database: Database) {
   const [[device, upload]] = (await database.db.values(sql`UPDATE local SET uploaded = uploaded + 1 RETURNING device, uploaded`)) as [[string, number]];

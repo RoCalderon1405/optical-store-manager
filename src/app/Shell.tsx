@@ -1,10 +1,13 @@
 /** What is seen once unlocked: the header, the patients, Configuración and Respaldo, each with its address. */
-import { type MouseEvent, useCallback, useEffect, useRef, useState } from "react";
+import { type MouseEvent, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "../common/Button";
 import { Dialog } from "../common/Dialog";
 import type { Database } from "../core/database/connection";
 import type { Keys } from "../core/encryption/encryption";
+import { DRIVE_SCOPE, forgetToken, hasPermission } from "../core/google/auth";
+import { createDrive } from "../core/google/drive";
 import { Backup } from "../modules/backup/screens/Backup";
+import { createBackupSession } from "../modules/backup/use-cases";
 import { ExamForm } from "../modules/exams/screens/ExamForm";
 import { ExamSection, ExamValue } from "../modules/exams/screens/ExamSection";
 import { registrationLink } from "../modules/patients/registration";
@@ -36,7 +39,18 @@ function readRoute(): Route {
   return { page: "home" };
 }
 
-export function Shell({ database, keys, store, onStore, lock }: { database: Database; keys: Keys; store: Store; onStore: (store: Store) => void; lock: () => void }) {
+export function Shell({ database, keys, onKeys, store, onStore, lock }: {
+  database: Database;
+  keys: Keys;
+  onKeys: (keys: Keys) => void;
+  store: Store;
+  onStore: (store: Store) => void;
+  lock: () => void;
+}) {
+  const [session] = useState(() => createBackupSession({ database, keys, onKeys, drive: createDrive(), permitted: () => hasPermission(DRIVE_SCOPE), forget: forgetToken }));
+  const { newer, overdue } = useSyncExternalStore(session.subscribe, session.status);
+  /** Grows when a backup brought data: what is on screen is read again. */
+  const [version, setVersion] = useState(0);
   const [route, setRoute] = useState(readRoute);
   /** What to do if the person accepts losing what was not saved. */
   const [leaving, setLeaving] = useState<() => void>();
@@ -48,6 +62,9 @@ export function Shell({ database, keys, store, onStore, lock }: { database: Data
   const heading = useRef<HTMLHeadingElement>(null);
   const settings = route.page === "settings";
   const backup = route.page === "backup";
+
+  // Locking unmounts this: the automatic backup stops and the permission is forgotten.
+  useEffect(() => session.start(), [session]);
 
   const onDirty = useCallback((value: boolean) => { dirty.current = value; }, []);
   /** Runs `action` now, or after asking if there are unsaved changes. */
@@ -100,6 +117,18 @@ export function Shell({ database, keys, store, onStore, lock }: { database: Data
           <button type="button" onClick={() => guard(lock)}>Bloquear</button>
         </nav>
       </header>
+      {overdue && (
+        <div className="shell-warning" role="alert">
+          <p><b>Llevas 3 días o más sin respaldar tus cambios.</b> Si este dispositivo se pierde o se daña, se pierden.</p>
+          {!backup && <Button variant="solid" onClick={() => guard(() => go(BACKUP))}>Respaldar ahora</Button>}
+        </div>
+      )}
+      {newer && !backup && (
+        <div className="shell-notice" role="status">
+          <p>Hay datos más nuevos en tu Drive.</p>
+          <Button onClick={() => guard(() => go(BACKUP))}>Ir a Respaldo</Button>
+        </div>
+      )}
       {route.page === "settings" ? (
         <main className="page">
           <Button variant="text" className="back" onClick={() => guard(home)}>‹ Volver</Button>
@@ -110,19 +139,22 @@ export function Shell({ database, keys, store, onStore, lock }: { database: Data
         <main className="page">
           <Button variant="text" className="back" onClick={() => guard(() => leave(""))}>‹ Volver</Button>
           <h1 ref={heading} tabIndex={-1}>Respaldo</h1>
-          <Backup database={database} keys={keys} onDirty={onDirty}
+          <Backup database={database} session={session} onDirty={onDirty}
             views={{ exam: (value) => <ExamValue value={value} />, brand: (value) => <BrandValue value={value} /> }}
-            // Only the looks: if they cannot be read now, the next start shows them.
-            onMerged={() => { loadStore(database).then(onStore, () => {}); }} />
+            onMerged={() => {
+              setVersion((n) => n + 1);
+              // Only the looks: if they cannot be read now, the next start shows them.
+              loadStore(database).then(onStore, () => {});
+            }} />
         </main>
       ) : (
-        <Patients database={database} page={route.page} id={route.id} examId={route.examId} nav={nav} onDirty={onDirty} invite={invite} onSetup={openSettings} exams={(patient) => {
+        <Patients database={database} version={version} page={route.page} id={route.id} examId={route.examId} nav={nav} onDirty={onDirty} invite={invite} onSetup={openSettings} exams={(patient) => {
           const record = `#paciente/${patient.id}`;
           return route.page === "exam" ? (
             <ExamForm key={`${patient.id}-${route.examId}`} database={database} patient={patient} examId={route.examId} onDirty={onDirty} guard={guard}
               onSaved={() => nav.saved(record)} onCancel={() => guard(() => leave(record))} onBack={() => nav.saved(record)} />
           ) : (
-            <ExamSection key={patient.id} database={database} patientId={patient.id} onNew={() => go(`${record}/examen-nuevo`)} onEdit={(examId) => go(`${record}/examen/${examId}`)} />
+            <ExamSection key={patient.id} database={database} version={version} patientId={patient.id} onNew={() => go(`${record}/examen-nuevo`)} onEdit={(examId) => go(`${record}/examen/${examId}`)} />
           );
         }} notice={store.name === null && (
           <div className="setup-notice">

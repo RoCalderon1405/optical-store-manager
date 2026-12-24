@@ -1,24 +1,19 @@
 /** Respaldo with the manual file, between separate browsers. Fictional store and people only. */
 import { readFile } from "node:fs/promises";
-import { type Browser, expect, test, type Page } from "@playwright/test";
-import { captureDatabase, createAccess, EMAIL, field, fillSetup, heading, noSidewaysScroll, PASSWORD, press, register, screenshots, secret, toList, unlock, watch, write } from "./helpers";
+import { expect, test, type Page } from "@playwright/test";
+import {
+  changePhone, createAccess, EMAIL, field, fillSetup, heading, newDevice, noSidewaysScroll, openButton, openPatient, PASSWORD, pick, picker, press,
+  register, screenshots, secondDevice, secret, start, toBackup, toHome, toList, unlock, watch, write,
+} from "./helpers";
 
 const NAME = "Zoé Ficticia Núñez";
 const shot = (page: Page, step: string) => screenshots(page, `backup-${step}`);
-const person = (page: Page, name: string) => page.locator(".people a", { hasText: name });
 const group = (page: Page, name: string) => page.getByRole("group", { name });
 const radio = (page: Page, within: string, name: string | RegExp) => group(page, within).getByRole("radio", { name });
 const join = (page: Page) => page.getByRole("button", { name: "Unir", exact: true });
-const picker = (page: Page) => page.getByLabel("Elegir archivo");
 /** In every conflict on screen, this device's option is drawn first. */
 const mineFirst = (page: Page, count: number) =>
   expect(page.locator(".conflicts fieldset .option:first-child label")).toHaveText(Array(count).fill(/este dispositivo/));
-
-async function start(page: Page) {
-  await page.emulateMedia({ colorScheme: "light" });
-  await captureDatabase(page);
-  await page.goto("/");
-}
 
 /** First run, keeping the recovery code. */
 async function createStore(page: Page) {
@@ -29,16 +24,6 @@ async function createStore(page: Page) {
   return code;
 }
 
-const toBackup = async (page: Page) => {
-  await press(page, "Configuración");
-  await press(page, "Ir a Respaldo");
-  await expect(heading(page, "Respaldo")).toBeFocused();
-};
-const toHome = async (page: Page) => {
-  await page.getByRole("link", { name: /, inicio$/ }).click();
-  await expect(page.getByRole("searchbox", { name: "Buscar por nombre o teléfono" })).toBeVisible();
-};
-
 /** From any screen: saves the file and leaves the page on Respaldo. */
 async function saveFile(page: Page) {
   await toBackup(page);
@@ -47,32 +32,11 @@ async function saveFile(page: Page) {
   await expect(page.getByText(/no avisa si el archivo quedó guardado/)).toBeVisible();
   return readFile(await download.path());
 }
-const pick = (page: Page, buffer: Buffer) => picker(page).setInputFiles({ name: "respaldo.gop", mimeType: "application/octet-stream", buffer });
 
 async function merge(page: Page, file: Buffer, message: string | RegExp = "Listo: se unieron los datos del archivo.") {
   await toBackup(page);
   await pick(page, file);
   await expect(page.getByText(message)).toBeFocused();
-}
-
-/** First run of another device: another browser with its own database, opened from a backup file. */
-async function newDevice(browser: Browser) {
-  const page = await (await browser.newContext()).newPage();
-  await start(page);
-  await expect(heading(page, "Crea tu acceso")).toBeFocused();
-  await press(page, "Ya uso la app en otro dispositivo");
-  await expect(heading(page, "Abre tu respaldo")).toBeFocused();
-  return page;
-}
-const openButton = (page: Page) => page.getByRole("button", { name: "Abrir y entrar" });
-
-async function secondDevice(browser: Browser, file: Buffer) {
-  const page = await newDevice(browser);
-  await pick(page, file);
-  await secret(page, "Contraseña").fill(PASSWORD);
-  await openButton(page).click();
-  await expect(page.locator("header")).toBeVisible();
-  return page;
 }
 
 async function recordExam(page: Page, sphere: string) {
@@ -87,12 +51,6 @@ async function correctExam(page: Page, sphere: string) {
   await press(page, "Guardar cambios");
   await expect(page.locator(".rx")).toContainText(sphere);
 }
-async function changePhone(page: Page, phone: string) {
-  await press(page, "Editar");
-  await field(page, "Teléfono").fill(phone);
-  await press(page, "Guardar cambios");
-  await expect(heading(page, NAME)).toBeVisible();
-}
 async function configure(page: Page, name: string, palette: string) {
   await press(page, "Configuración");
   await field(page, "Nombre").fill(name);
@@ -100,11 +58,6 @@ async function configure(page: Page, name: string, palette: string) {
   await press(page, "Guardar");
   await expect(page).toHaveTitle(name);
 }
-const openPatient = async (page: Page, name: string) => {
-  await person(page, name).click();
-  await expect(heading(page, name)).toBeVisible();
-};
-
 test.beforeEach(async ({ page }) => { await start(page); });
 
 test("save the file, merge it again and refuse what cannot be used", async ({ page, browser }) => {

@@ -19,12 +19,15 @@ export type Operations = {
   close: () => void;
 };
 export type WorkerRequest = { id: number; op: keyof Operations; args: unknown[] };
+/** `id` 0 answers nothing: it says that something was written. */
 export type WorkerResponse = { id: number; value?: unknown; error?: { code: ErrorCode; message: string } };
 
 let sqlite3: Sqlite3Static;
 let pool: SAHPoolUtil | undefined;
 let db: Database | undefined;
 let migrations: readonly string[] = [];
+/** Rows written by this connection the last time it was reported. */
+let written = 0;
 let releaseLock: (() => Promise<unknown>) | undefined;
 
 /** opfs-sahpool allows a single tab: it is detected before touching the files. */
@@ -200,6 +203,8 @@ function query(sql: string, params: unknown[], method: Method) {
   // If SQLite already undid the transaction by itself, Drizzle's rollback must not hide the original error.
   if (sql === "rollback") return rollback(db!), { rows: [] };
   const rows = db!.exec({ sql, bind: params.length ? (params as string[]) : undefined, rowMode: "array", returnValue: "resultRows" });
+  // Reported once nothing is left open: a commit, or a write on its own. Every module goes through here.
+  if (sqlite3.capi.sqlite3_get_autocommit(db!) && written !== (written = db!.changes(true))) self.postMessage({ id: 0 } satisfies WorkerResponse);
   return { rows: (method === "get" ? rows[0] : rows) as unknown[] };
 }
 

@@ -19,3 +19,10 @@ body { background: var(--superficie); color: var(--tinta); font: var(--t2)/1.45 
 .shell .back { min-height: 44px; margin: calc(-1 * var(--s3)) 0 var(--s1) calc(-1 * var(--s4)); }
 .shell-choices { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s2); margin-top: var(--s5); }
 .shell-choices > * { flex: 1 1 auto; }
+
+/* What is said on every page about the backup. */
+.shell-warning, .shell-notice { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--s2) var(--s4); padding: var(--s3) max(var(--s4), env(safe-area-inset-right)) var(--s3) max(var(--s4), env(safe-area-inset-left)); }
+.shell-warning { border-bottom: 4px solid var(--alerta); background: var(--fondo); color: var(--alerta); font-size: var(--t3); }
+.shell-warning p, .shell-notice p { max-width: 520px; }
+.shell-notice { border-bottom: 1px solid var(--linea); background: var(--suave); font-weight: 700; }
+.shell-notice .ui-button { min-height: 44px; }

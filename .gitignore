@@ -1,6 +1,7 @@
 node_modules/
 dist/
 dist-browser-tests/
+dist-without-google/
 .wrangler/
 .dev.vars
 .env

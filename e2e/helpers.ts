@@ -1,5 +1,5 @@
 /** Fictional data only. */
-import { expect, test, type Page } from "@playwright/test";
+import { type Browser, type BrowserContext, expect, test, type Page } from "@playwright/test";
 
 export const EMAIL = "persona@example.com";
 export const PASSWORD = "clave ficticia 1";
@@ -103,4 +103,56 @@ export async function write(page: Page, sql: string, method: "run" | "values" = 
       worker.postMessage({ id: -1, op: "query", args: [statement, [], method] });
     });
   }, [sql, method] as const);
+}
+
+/** Call instead of the first `goto`. */
+export async function start(page: Page) {
+  await page.emulateMedia({ colorScheme: "light" });
+  await captureDatabase(page);
+  await page.goto("/");
+}
+
+export const toBackup = async (page: Page) => {
+  await press(page, "Configuración");
+  await press(page, "Ir a Respaldo");
+  await expect(heading(page, "Respaldo")).toBeFocused();
+};
+export const toHome = async (page: Page) => {
+  await page.getByRole("link", { name: /, inicio$/ }).click();
+  await expect(page.getByRole("searchbox", { name: "Buscar por nombre o teléfono" })).toBeVisible();
+};
+export const openPatient = async (page: Page, name: string) => {
+  await page.locator(".people a", { hasText: name }).click();
+  await expect(heading(page, name)).toBeVisible();
+};
+export async function changePhone(page: Page, phone: string) {
+  const name = (await page.getByRole("heading", { level: 1 }).textContent())!;
+  await press(page, "Editar");
+  await field(page, "Teléfono").fill(phone);
+  await press(page, "Guardar cambios");
+  await expect(heading(page, name)).toBeVisible();
+}
+
+export const picker = (page: Page) => page.getByLabel("Elegir archivo");
+export const pick = (page: Page, buffer: Buffer) => picker(page).setInputFiles({ name: "respaldo.gop", mimeType: "application/octet-stream", buffer });
+export const openButton = (page: Page) => page.getByRole("button", { name: "Abrir y entrar" });
+
+/** First run of another device: another browser with its own database, opened from a backup file. */
+export async function newDevice(browser: Browser, prepare?: (context: BrowserContext) => Promise<unknown>) {
+  const context = await browser.newContext();
+  await prepare?.(context);
+  const page = await context.newPage();
+  await start(page);
+  await expect(heading(page, "Crea tu acceso")).toBeFocused();
+  await press(page, "Ya uso la app en otro dispositivo");
+  await expect(heading(page, "Abre tu respaldo")).toBeFocused();
+  return page;
+}
+export async function secondDevice(browser: Browser, file: Buffer, prepare?: (context: BrowserContext) => Promise<unknown>) {
+  const page = await newDevice(browser, prepare);
+  await pick(page, file);
+  await secret(page, "Contraseña").fill(PASSWORD);
+  await openButton(page).click();
+  await expect(page.locator("header")).toBeVisible();
+  return page;
 }

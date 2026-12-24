@@ -59,6 +59,9 @@ One row per decision in force. If something changes, add a new row and mark the 
 | 2026-12-23 | Folio derived from the sale id, not consecutive | Two offline devices would repeat a consecutive one | 1, 2, 3… |
 | 2026-12-23 | From the Excel only the inventory is imported | It is what the plan asks; its sales have doubtful rows and no phones | Importing sales and expenses |
 | 2026-12-23 | Google event id derived from the appointment | Retrying or using two devices never repeats an invitation | Storing the id Google gives |
+| 2026-12-24 | The automatic backup never merges: with changes on both sides it uploads this device's own copy and shows a notice | Nothing changes on screen without asking, and the work done here is not left without a backup | Merging alone; not uploading until the person answers |
+| 2026-12-24 | The last backup and the 3 day count live in the browser's storage, not in the database | They belong to the device: they must not merge or travel in a backup. If lost, it only warns sooner | A table in the database |
+| 2026-12-24 | A downloaded file counts as a backup only when the person confirms it is saved | The browser does not say whether the download finished | Counting it on download |
 
 ## To be decided
 - Whether the price includes updates, or they are charged separately.

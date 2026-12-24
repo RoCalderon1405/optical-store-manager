@@ -118,3 +118,33 @@ export function surplus<T extends { upload: number; day: string }>(own: T[]): T[
       return i >= 2 && !lastOfDay;
     });
 }
+
+/**
+ * What this device remembers about its own backups. It is not data of the store: it is not merged and
+ * it does not travel inside a backup.
+ */
+export type DeviceState = {
+  /** Google Drive was connected here at some time. */
+  connected?: boolean;
+  /** The last backup that is known to be saved, and what it covered. */
+  last?: { time: string; vector: Vector };
+  /** Since when there are changes without a backup. */
+  since?: string;
+};
+
+/** Starts or stops counting according to what is in the database now. */
+export function observe(state: DeviceState, vector: Vector, now: Date): DeviceState {
+  if (covers(state.last?.vector ?? {}, vector)) return { ...state, since: undefined };
+  // A clock moved backwards starts the count again instead of postponing it until that date.
+  const counting = state.since && Date.parse(state.since) <= now.getTime();
+  return { ...state, since: counting ? state.since : now.toISOString() };
+}
+
+/** `covered` was saved at `time`; `vector` is what there is now, which may already be more. */
+export function recordBackup(state: DeviceState, covered: Vector, time: Date, vector: Vector, now: Date): DeviceState {
+  const last = { time: time.toISOString(), vector: mergeVectors([state.last?.vector ?? {}, covered]) };
+  return observe({ ...state, last, since: last.time }, vector, now);
+}
+
+export const WARNING_AFTER = 3 * 24 * 60 * 60 * 1000;
+export const overdue = (since: string | undefined, now: Date) => !!since && now.getTime() - Date.parse(since) >= WARNING_AFTER;

@@ -11,10 +11,11 @@ import * as encryption from "../src/core/encryption/encryption";
 import { createDrive } from "../src/core/google/drive";
 import * as backup from "../src/modules/backup/use-cases";
 import * as rules from "../src/modules/backup/domain";
+import { readDeviceState } from "../src/modules/backup/repository";
 import { FIELDS } from "../src/modules/backup/repository";
 
 // Access for the Playwright tests; this page is not published.
-const api = { createDrive, access, exams, patients, store, encryption, backup, rules, FIELDS, openDatabase, MIGRATIONS, DatabaseError, patient, payment, eq, sql };
+const api = { createDrive, readDeviceState, access, exams, patients, store, encryption, backup, rules, FIELDS, openDatabase, MIGRATIONS, DatabaseError, patient, payment, eq, sql };
 declare global {
   interface Window {
     testApi: typeof api;

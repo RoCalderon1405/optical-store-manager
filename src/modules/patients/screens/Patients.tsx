@@ -30,8 +30,10 @@ const useWide = () => useSyncExternalStore(onWideChange, () => wideQuery.matches
 /** Rows drawn at a time: all 5,000 took over a second on a slowed processor. */
 const PAGE = 100;
 
-export function Patients({ database, page, id, examId, exams, notice, invite, onSetup, nav, onDirty }: {
+export function Patients({ database, version, page, id, examId, exams, notice, invite, onSetup, nav, onDirty }: {
   database: Database;
+  /** Grows when data came from a backup. */
+  version: number;
   page: "home" | "new" | "record" | "edit" | "exam";
   id?: string;
   /** Absent for a new exam. */
@@ -63,7 +65,7 @@ export function Patients({ database, page, id, examId, exams, notice, invite, on
 
   useEffect(() => {
     listPatients(database).then(setList, () => setFailed(true));
-  }, [database, attempt]);
+  }, [database, attempt, version]);
 
   useEffect(() => {
     const scrolled = () => { if (!wideQuery.matches && !panel.current?.hidden) place.current = window.scrollY; };

@@ -73,11 +73,8 @@ export function createDrive({
     (await call(path, (r) => r.json() as Promise<{ id: string }>, { method: "POST", headers: { "Content-Type": type }, body }, timeout)).id;
 
   return {
-    async list() {
-      const parents = (await folders()).map((f) => `'${f.id}' in parents`);
-      if (!parents.length) return [];
-      return query<{ id: string; name: string }>(`(${parents.join(" or ")}) and trashed = false`, "id,name");
-    },
+    /** Wherever they are: the app only sees what it created, so moving or renaming the folder hides nothing. */
+    list: () => query<{ id: string; name: string }>(`mimeType != '${FOLDER_TYPE}' and trashed = false`, "id,name"),
 
     async upload(name: string, bytes: Uint8Array) {
       const folder = (await folders())[0]?.id ?? (await create("/drive/v3/files?fields=id", "application/json", JSON.stringify({ name: FOLDER, mimeType: FOLDER_TYPE })));

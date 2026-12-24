@@ -69,12 +69,14 @@ export class SimulatedDrive {
     const parents = [...q.matchAll(/'([^']+)' in parents/g)].map((m) => m[1]!);
     const name = /name = '([^']+)'/.exec(q)?.[1];
     const mimeType = /mimeType = '([^']+)'/.exec(q)?.[1];
-    const rest = q.replace(/'[^']+' in parents|name = '[^']+'|mimeType = '[^']+'|trashed = false|\band\b|\bor\b|[()\s]/g, "");
+    const notType = /mimeType != '([^']+)'/.exec(q)?.[1];
+    const rest = q.replace(/'[^']+' in parents|name = '[^']+'|mimeType !?= '[^']+'|trashed = false|\band\b|\bor\b|[()\s]/g, "");
     if (rest) throw new Error(`query not simulated: ${q}`);
     return [...this.files.values()].filter(
       (f) =>
         (!name || f.name === name) &&
         (!mimeType || f.mimeType === mimeType) &&
+        f.mimeType !== notType &&
         (!parents.length || f.parents.some((p) => parents.includes(p))) &&
         !(q.includes("trashed = false") && f.trashed),
     );

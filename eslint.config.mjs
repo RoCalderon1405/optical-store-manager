@@ -6,5 +6,5 @@ export default defineConfig([
   ...tseslint.configs.recommended,
   { rules: { "@typescript-eslint/no-unused-vars": ["error", { ignoreRestSiblings: true, varsIgnorePattern: "^_" }] } },
   { files: ["src/app/**/*.tsx"], ...reactHooks.configs.flat.recommended },
-  globalIgnores(["dist", "dist-browser-tests", ".wrangler", "test-results", "playwright-report"]),
+  globalIgnores(["dist", "dist-browser-tests", "dist-without-google", ".wrangler", "test-results", "playwright-report"]),
 ]);

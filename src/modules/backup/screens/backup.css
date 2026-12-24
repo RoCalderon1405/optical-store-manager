@@ -3,7 +3,11 @@
 .backup h2, .conflicts h2 { padding-bottom: var(--s2); border-bottom: 2px solid var(--regla); font: 700 var(--t3)/1.3 var(--display); }
 .backup > p, .conflicts > p { margin-top: var(--s3); }
 .backup > .ui-button { width: 100%; margin-top: var(--s4); }
-.backup > p:focus, .conflicts h2:focus { outline: none; }
+.backup > p:focus, .conflicts h2:focus, .ask > p:focus { outline: none; }
+.last-backup { margin-top: var(--s2); }
+.backup > .outcome, .backup > .ui-error, .backup > .ui-warning, .ask { margin-top: var(--s3); }
+.ask { padding: var(--s3); border: 1.5px solid var(--primario); border-radius: 10px; background: var(--suave); }
+.ask > .ui-button { width: 100%; margin-top: var(--s3); }
 .outcome { padding: var(--s3); border: 1.5px solid var(--linea); border-radius: 10px; background: var(--fondo); font-weight: 700; }
 .backup .ui-button:disabled, .backup .ui-button[aria-disabled="true"], .conflicts .ui-button:disabled { opacity: 0.5; cursor: default; }
 

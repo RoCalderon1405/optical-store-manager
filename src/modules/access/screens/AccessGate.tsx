@@ -12,7 +12,7 @@ export function AccessGate({ database, brand, onRestored, children }: {
   brand: ReactNode;
   /** The data came from a backup: what was read at startup has to be read again. */
   onRestored: () => Promise<void>;
-  children: (session: { keys: Keys; lock: () => void }) => ReactNode;
+  children: (session: { keys: Keys; onKeys: (keys: Keys) => void; lock: () => void }) => ReactNode;
 }) {
   // undefined: not read yet. null: nobody has created the access.
   const [email, setEmail] = useState<string | null>();
@@ -31,6 +31,7 @@ export function AccessGate({ database, brand, onRestored, children }: {
     if (email === null) return <Setup database={database} onDone={enter} onRestored={async (restored, opened) => { await onRestored(); enter(restored, opened); }} />;
     return <Unlock database={database} email={email} onOpen={setKeys} />;
   };
-  if (keys) return children({ keys, lock: () => setKeys(undefined) });
+  // Only while open: what finishes after locking must not open the app again.
+  if (keys) return children({ keys, onKeys: (next) => setKeys((open) => open && next), lock: () => setKeys(undefined) });
   return <BrandSlot value={brand}>{step()}</BrandSlot>;
 }

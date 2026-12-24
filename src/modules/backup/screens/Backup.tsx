@@ -1,52 +1,142 @@
-/** Respaldo: the encrypted file that is saved and merged by hand. */
-import { type ChangeEvent, useEffect, useRef, useState } from "react";
-import { today } from "../../../common/dates";
+/** Respaldo: Google Drive, and the encrypted file that is saved and merged by hand. */
+import { type ChangeEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "../../../common/Button";
+import { dateTime, today } from "../../../common/dates";
 import type { Database } from "../../../core/database/connection";
-import type { Keys } from "../../../core/encryption/encryption";
-import type { Choices, Conflict } from "../domain";
-import { exportFile, importFile } from "../use-cases";
+import { DRIVE_SCOPE, GoogleError, hasPermission, isConfigured, signIn } from "../../../core/google/auth";
+import type { Choices, Conflict, Vector } from "../domain";
+import { backUp, type BackupSession, backupVector, exportFile, importFile, sync } from "../use-cases";
 import { Conflicts, type Views } from "./Conflicts";
-import { messageOf } from "./describe";
+import { driveWarnings, messageOf } from "./describe";
 import "./backup.css";
 
-type Pending = { file: Uint8Array; conflicts: Conflict[]; again: boolean };
+/** Without `file`, what is being merged is in Drive. */
+type Pending = { file?: Uint8Array; conflicts: Conflict[]; again: boolean };
+type Where = "drive" | "save" | "merge";
+/** Times in es-MX already end in "a.m." or "p.m.": one period, not two. */
+const sentence = (text: string) => text.replace(/\.?$/, ".");
 
-export function Backup({ database, keys, views, onMerged, onDirty }: {
+export function Backup({ database, session, views, onMerged, onDirty }: {
   database: Database;
-  keys: Keys;
+  session: BackupSession;
   views: Views;
   /** Something changed: what is already on screen has to be read again. */
   onMerged: () => void;
   onDirty: (dirty: boolean) => void;
 }) {
+  const status = useSyncExternalStore(session.subscribe, session.status);
   const [working, setWorking] = useState("");
-  const [result, setResult] = useState<{ text: string; error?: boolean; where: "save" | "merge" }>();
+  const [result, setResult] = useState<{ text: string; error?: boolean; where: Where }>();
   const [pending, setPending] = useState<Pending>();
+  /** While the Google window is open: how to give up on it. */
+  const [signing, setSigning] = useState<AbortController>();
+  /** "Ahora no" to the question about updating. */
+  const [later, setLater] = useState(false);
+  /** A file that was just downloaded and nobody has confirmed. */
+  const [download, setDownload] = useState<{ covered: Vector; time: Date }>();
   const notice = useRef<HTMLParagraphElement>(null);
+  const question = useRef<HTMLParagraphElement>(null);
+  const waiting = useRef<HTMLParagraphElement>(null);
   const choosing = !!pending;
+  const permitted = hasPermission(DRIVE_SCOPE);
+  const asking = permitted && !later && !working ? status.newer : undefined;
 
   useEffect(() => { onDirty(choosing); }, [choosing, onDirty]);
   useEffect(() => () => onDirty(false), [onDirty]);
+  // Leaving or locking closes the Google window.
+  useEffect(() => () => signing?.abort(), [signing]);
   // The control that was used is gone or was disabled: the focus goes to what happened.
   useEffect(() => { if (result) notice.current?.focus(); }, [result]);
+  useEffect(() => { if (asking?.time) question.current?.focus(); }, [asking?.time]);
+  useEffect(() => { if (signing) waiting.current?.focus(); }, [signing]);
+
+  const say = (where: Where, text: string, error?: boolean) => setResult({ where, text, error });
+
+  /** Looks at Drive and uploads; anything newer there is asked about, never merged here. */
+  async function look() {
+    setWorking("Buscando cambios…");
+    try {
+      const r = await session.run(backUp);
+      if (!r.newer) say("drive", r.comparison === "same" ? "Todo está al día." : "Listo: el respaldo quedó en tu Drive.");
+    } catch (e) {
+      say("drive", messageOf(e), true);
+    }
+    setWorking("");
+  }
+
+  function connect() {
+    setResult(undefined);
+    setLater(false);
+    if (hasPermission(DRIVE_SCOPE)) return void look();
+    const stop = new AbortController();
+    // Nothing is awaited before this: the browser would block the window.
+    const permission = signIn(DRIVE_SCOPE, { signal: stop.signal });
+    setSigning(stop);
+    permission.then(
+      () => {
+        setSigning(undefined);
+        session.connected();
+        return look();
+      },
+      (e: unknown) => {
+        setSigning(undefined);
+        say("drive", messageOf(e), !(e instanceof GoogleError && e.code === "cancelled"));
+      },
+    );
+  }
+
+  async function update(choices?: Choices) {
+    setResult(undefined);
+    setWorking("Actualizando…");
+    try {
+      const r = await session.run((context) => sync({ ...context, choices }));
+      if (r.changed) onMerged();
+      if (r.conflicts.length) setPending({ conflicts: r.conflicts, again: !!choices });
+      else {
+        setPending(undefined);
+        say("drive", r.changed ? "Listo: tus datos se actualizaron con los de tu Drive."
+          : r.newer ? "No se actualizaron tus datos."
+          : choices ? "Listo: se quedó lo de este dispositivo; ningún dato cambió."
+          : "Todo está al día.");
+      }
+    } catch (e) {
+      say("drive", messageOf(e), true);
+      // Without permission there is nothing to retry from the choice.
+      if (!hasPermission(DRIVE_SCOPE)) setPending(undefined);
+    }
+    setWorking("");
+  }
 
   async function save() {
     setResult(undefined);
+    setDownload(undefined);
     setWorking("Preparando el archivo…");
     try {
-      const url = URL.createObjectURL(new Blob([(await exportFile(database, keys)) as Uint8Array<ArrayBuffer>], { type: "application/octet-stream" }));
+      // Before the file: what gets saved later is not counted as inside it.
+      const [covered, time] = [await backupVector(database), new Date()];
+      const url = URL.createObjectURL(new Blob([(await exportFile(database, session.keys())) as Uint8Array<ArrayBuffer>], { type: "application/octet-stream" }));
       const link = document.createElement("a");
       link.href = url;
       link.download = `respaldo-gestor-${today()}.gop`;
       link.click();
       // Revoking at once can cancel the download in some browsers.
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
-      setResult({ where: "save", text: "Se inició la descarga. El navegador no avisa si el archivo quedó guardado: revisa que esté en tus descargas." });
+      setDownload({ covered, time });
+      say("save", "Se inició la descarga. El navegador no avisa si el archivo quedó guardado: revisa que esté en tus descargas.");
     } catch (e) {
-      setResult({ where: "save", text: messageOf(e), error: true });
+      say("save", messageOf(e), true);
     }
     setWorking("");
+  }
+
+  async function confirmSaved() {
+    try {
+      await session.saved(download!.covered, download!.time);
+      setDownload(undefined);
+      say("save", "Anotado: ese archivo cuenta como tu último respaldo.");
+    } catch (e) {
+      say("save", messageOf(e), true);
+    }
   }
 
   async function join(read: () => Promise<Uint8Array>, choices?: Choices) {
@@ -54,21 +144,19 @@ export function Backup({ database, keys, views, onMerged, onDirty }: {
     setWorking("Uniendo…");
     try {
       const file = await read();
-      const { changed, conflicts } = await importFile({ database, keys, file, choices });
+      const { changed, conflicts, keys } = await importFile({ database, keys: session.keys(), file, choices });
+      session.adopt(keys);
       if (conflicts.length) setPending({ file, conflicts, again: !!choices });
       else {
         setPending(undefined);
         if (changed) onMerged();
-        setResult({
-          where: "merge",
-          text: changed ? "Listo: se unieron los datos del archivo."
-            : choices ? "Listo: se quedó lo de este dispositivo; ningún dato cambió."
-            : "Ese archivo no trae nada nuevo. No se cambió nada.",
-        });
+        say("merge", changed ? "Listo: se unieron los datos del archivo."
+          : choices ? "Listo: se quedó lo de este dispositivo; ningún dato cambió."
+          : "Ese archivo no trae nada nuevo. No se cambió nada.");
       }
     } catch (e) {
       // With a choice pending it stays on screen, to retry or cancel.
-      setResult({ where: "merge", text: messageOf(e), error: true });
+      say("merge", messageOf(e), true);
     }
     setWorking("");
   }
@@ -79,35 +167,86 @@ export function Backup({ database, keys, views, onMerged, onDirty }: {
     if (file) void join(async () => new Uint8Array(await file.arrayBuffer()));
   }
 
-  const outcome = (where: "save" | "merge") => result?.where === where && (
+  const outcome = (where: Where) => result?.where === where && (
     <p ref={notice} tabIndex={-1} role={result.error ? "alert" : "status"} className={result.error ? "ui-error" : "outcome"}>{result.text}</p>
   );
+  const warnings = driveWarnings(status.notices).map((text) => <p key={text} className="ui-warning">{text}</p>);
 
   if (pending) return (
     <>
       {pending.again && <p role="alert" className="ui-warning">Los datos de este dispositivo cambiaron mientras elegías. Revisa y vuelve a elegir.</p>}
-      {outcome("merge")}
-      <Conflicts database={database} conflicts={pending.conflicts} otherLabel="En el archivo" views={views} busy={!!working}
-        onChoose={(choices) => void join(async () => pending.file, choices)}
-        onCancel={() => { setPending(undefined); setResult({ where: "merge", text: "Cancelaste: no se cambió nada." }); }} />
+      {outcome(pending.file ? "merge" : "drive")}
+      {!pending.file && warnings}
+      <Conflicts database={database} conflicts={pending.conflicts} otherLabel={pending.file ? "En el archivo" : "En tu Drive"} views={views} busy={!!working}
+        onChoose={(choices) => void (pending.file ? join(async () => pending.file!, choices) : update(choices))}
+        onCancel={() => {
+          setPending(undefined);
+          setLater(true);
+          say(pending.file ? "merge" : "drive", pending.file ? "Cancelaste: no se cambió nada." : "Cancelaste: tus datos no cambiaron.");
+        }} />
     </>
   );
 
+  const busy = !!working || !!signing;
   return (
     <>
+      <p className="last-backup">
+        {status.last ? <>Último respaldo de este dispositivo: <b>{sentence(dateTime(status.last.time))}</b></> : "Todavía no hay un respaldo guardado de este dispositivo."}
+      </p>
+      <section className="backup" aria-labelledby="drive-title">
+        <h2 id="drive-title">Google Drive</h2>
+        {!isConfigured() ? <p>Google Drive todavía no está disponible. Mientras tanto puedes guardar tus datos en el archivo de abajo.</p> : (
+          <>
+            {permitted ? <p>Mientras dure el permiso de Google, cada cambio se respalda solo.</p>
+              : status.connected ? <p>El permiso de Google dura poco. Toca «Buscar cambios» para volver a respaldar.</p>
+              : <p>Tu respaldo sube cifrado a una carpeta visible de tu Drive llamada «Gestor óptica». La app solo ve los archivos que ella misma crea.</p>}
+            {warnings}
+            {asking ? (
+              <div className="ask">
+                <p ref={question} tabIndex={-1}>
+                  <b>Hay datos más nuevos en tu Drive, del {sentence(dateTime(asking.time))} ¿Actualizar?</b>
+                  {asking.both && " Aquí también hay cambios: se juntarán los datos de los dos."}
+                </p>
+                <div className="conflict-actions">
+                  <Button onClick={() => { setLater(true); say("drive", "No se cambió nada. Cuando quieras, toca «Buscar cambios»."); }}>Ahora no</Button>
+                  <Button variant="solid" onClick={() => void update()}>Actualizar</Button>
+                </div>
+              </div>
+            ) : signing ? (
+              <>
+                <p ref={waiting} tabIndex={-1} role="status" className="outcome">Completa el permiso en la ventana de Google.</p>
+                <Button onClick={() => signing.abort()}>Cancelar</Button>
+              </>
+            ) : (
+              <Button variant="solid" onClick={connect} disabled={busy}>{status.connected ? "Buscar cambios" : "Conectar con Google"}</Button>
+            )}
+            {outcome("drive")}
+            {!result && !working && !!status.error && (
+              <p role="status" className="ui-error">No se pudo respaldar. {messageOf(status.error)} Se volverá a intentar con el próximo cambio o con «Buscar cambios».</p>
+            )}
+            {status.busy && !working && <p role="status" className="note">Subiendo el respaldo…</p>}
+          </>
+        )}
+      </section>
       <section className="backup" aria-labelledby="save-title">
         <h2 id="save-title">Guardar tus datos</h2>
         <p>El archivo va cifrado: solo se abre con tu contraseña o tu código de recuperación. Si pierdes los dos, nadie podrá abrirlo.</p>
-        <Button variant="solid" onClick={save} disabled={!!working}>Guardar archivo</Button>
+        <Button variant={isConfigured() ? "outline" : "solid"} onClick={save} disabled={busy}>Guardar archivo</Button>
         {outcome("save")}
+        {download && (
+          <div className="ask">
+            <p>¿Ya viste el archivo en tus descargas?</p>
+            <Button onClick={() => void confirmSaved()}>Sí, ya está guardado</Button>
+          </div>
+        )}
       </section>
       <section className="backup" aria-labelledby="merge-title">
         <h2 id="merge-title">Unir un archivo</h2>
         <p>Elige el archivo guardado en otro dispositivo de tu óptica. Aquí no se borra nada: se juntan los datos de los dos.</p>
         {/* Without `accept`: some phones grey out an extension they do not know. */}
-        <label className="ui-button file" aria-disabled={!!working}>
+        <label className="ui-button file" aria-disabled={busy}>
           Elegir archivo
-          <input type="file" onChange={pick} disabled={!!working} />
+          <input type="file" onChange={pick} disabled={busy} />
         </label>
         {outcome("merge")}
       </section>

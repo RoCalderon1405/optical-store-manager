@@ -52,9 +52,16 @@ export function Settings({ database, store, onSaved, onDirty, onBackup }: {
   const [busy, setBusy] = useState(false);
   const [theme, setTheme] = useState(() => window.theme.get());
 
-  const changes = changesOf(store, draft);
+  /** The store the form was filled with: only what differs from it is a change of the person. */
+  const [base, setBase] = useState(store);
+  const changes = changesOf(base, draft);
   // A store without a name always has a pending name; an empty one is not something to lose.
-  const dirty = !!changes.brand || changes.phone !== undefined || draft.name.trim() !== draftOf(store).name;
+  const dirty = !!changes.brand || changes.phone !== undefined || draft.name.trim() !== draftOf(base).name;
+  // A merge can change the store with this open: an untouched form takes the new data.
+  if (base !== store && !dirty) {
+    setBase(store);
+    setDraft(draftOf(store));
+  }
   useEffect(() => { onDirty(dirty); }, [dirty, onDirty]);
   useEffect(() => () => onDirty(false), [onDirty]);
 
@@ -101,6 +108,7 @@ export function Settings({ database, store, onSaved, onDirty, onBackup }: {
     setBusy(true);
     try {
       const saved = await saveStore(database, changes);
+      setBase(saved);
       setDraft(draftOf(saved));
       onSaved(saved);
       notify("Cambios guardados");

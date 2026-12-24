@@ -14,6 +14,8 @@ export type Database = {
    * calling `db`, `exportBytes` or `replace` there waits for its turn forever.
    */
   db: SqliteRemoteDatabase;
+  /** Calls `listener` after something was written; returns how to stop. */
+  onChange(listener: () => void): () => void;
   /** true if the browser promised not to delete the data for lack of space. */
   persistent: boolean;
   exportBytes(): Promise<Uint8Array>;
@@ -43,7 +45,9 @@ async function create(migrations: readonly string[]): Promise<Database> {
   const pending = new Map<number, { resolve: (v: never) => void; reject: (e: Error) => void }>();
   let next = 0;
   let dead: Error | undefined;
+  const listeners = new Set<() => void>();
   worker.onmessage = ({ data: { id, value, error } }: MessageEvent<WorkerResponse>) => {
+    if (id === 0) return listeners.forEach((l) => l());
     const p = pending.get(id);
     pending.delete(id);
     if (error) p?.reject(new DatabaseError(error.code, error.message));
@@ -94,6 +98,10 @@ async function create(migrations: readonly string[]): Promise<Database> {
   }
   return {
     db,
+    onChange: (listener) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
     persistent: await (navigator.storage.persist?.().catch(() => false) ?? false),
     exportBytes: () => enqueue(() => request("exportBytes")),
     replace: (bytes) => enqueue(() => request("replace", bytes)),

@@ -2,7 +2,7 @@
 
 Read at the start of every session and updated at the end.
 
-**Last updated:** 2026-12-23
+**Last updated:** 2026-12-24
 **Current stage:** B in progress: design approved; building the real screens. Pull requests and WebKit are still pending
 
 ## Next step
@@ -22,8 +22,13 @@ Read at the start of every session and updated at the end.
    - Next: the backup, on branch `backup`, in this order:
      1. Done: "Respaldo" screen with the manual file: save it, merge one, and choose when both devices changed the same thing. Pending: the owner's trial, together with step 2, and saving and picking the file on real phones.
      2. Done: first run: "Ya uso la app en otro dispositivo" opens a backup file with the password or the recovery code. Pending: the owner's trial of steps 1 and 2, and real phones.
-     3. Google Drive: connection, "Buscar cambios", automatic upload and the 3 day warning, tested against a simulated Google.
-     4. The owner's Google Cloud project, with guidance, and a trial with the real Drive.
+     3. Done: Google Drive: connection, "Buscar cambios", automatic upload and the 3 day warning, tested only against a simulated Google. Without a client id the screen says it is not available yet.
+     4. Findings of the closing review of stage B (2026-12-24, 6.5 of 10, no loss of current data found), each with a test:
+        - Backup: tell on the home screen that the permission ended; "Buscar cambios" also uploads this device's changes when both changed; a truncated file must not displace the good one of its day; explain how to recover with a lost phone.
+        - Patients: a form open during a merge must not overwrite what arrived.
+        - Undo the last merge from the app, syncing first and warning.
+        - Open without internet and install the app: the plan promises it and it was never built.
+     5. The owner's Google Cloud project, with guidance, and a trial with the real Drive.
    - Mockup for reference: `npm run disenos`, then http://localhost:5196/
 2. **Pull requests:** every branch is pushed. #1 (`ci` into `main`) is merged and its CI was green. The repository is private again (the owner confirmed it on 2026-12-23). The GitHub connector can read it but gets 403 opening pull requests: the Claude GitHub app needs write access; GitHub CLI is not installed, by the owner's choice. Pending order: `prueba-tecnica`, `disenos`, `focus`, `english`, `final-design`, `common-components`, `access`, `brand`, `patients`, `exams`, `registration` and `backup`, each based on the previous one; merge only with green CI.
 3. Manual CI job with WebKit on macOS. If it does not support the storage, record it as "not verified".
@@ -31,6 +36,7 @@ Read at the start of every session and updated at the end.
 ## Later ideas
 Ideas that come up along the way are written here, not built.
 - Void an exam recorded by mistake or on the wrong patient (exams cannot be deleted because they would reappear when merging). Solve before using real patients.
+- Their Excel splits the profit 50/50 between two partners and records contributions and reimbursements. It is not in the plan; ask before building it.
 
 ## Done
 **Git:** pushed to GitHub on 2026-12-23. Chained branches: `main`, `ci`, `prueba-tecnica`, `disenos`, `focus`, `english`, `final-design`, `common-components`, `access`, `brand`, `patients`, `exams`, `registration`.

@@ -52,7 +52,7 @@ function App() {
   const reload = () => loadStore(database).then((saved) => setStatus({ database, store: saved }), () => {});
   return (
     <AccessGate database={database} brand={<BrandMark store={status.store} />} onRestored={reload}>
-      {({ keys, lock }) => <Shell database={database} keys={keys} store={status.store} onStore={(saved) => setStatus({ database, store: saved })} lock={lock} />}
+      {({ keys, onKeys, lock }) => <Shell database={database} keys={keys} onKeys={onKeys} store={status.store} onStore={(saved) => setStatus({ database, store: saved })} lock={lock} />}
     </AccessGate>
   );
 }

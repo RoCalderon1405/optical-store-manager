@@ -118,7 +118,7 @@ describe("Drive client", () => {
     expect(await drive.download(id)).toEqual(bytes);
   });
 
-  it("reads every folder and every page, uploads to the oldest and skips the trash", async () => {
+  it("reads every page wherever the files are, uploads to the oldest folder and skips the trash", async () => {
     const oldest = folder();
     const newest = folder();
     google.add({ name: "Gestor óptica", mimeType: "application/vnd.google-apps.folder", trashed: true });
@@ -127,10 +127,22 @@ describe("Drive client", () => {
     google.add({ name: "elsewhere", parents: ["root"] });
     google.pageSize = 1;
     const drive = client();
-    expect((await drive.list()).map((f) => f.name).sort()).toEqual(["a", "b", "c"]);
+    expect((await drive.list()).map((f) => f.name).sort()).toEqual(["a", "b", "c", "elsewhere"]);
     const id = await drive.upload("d", bytes);
     expect(google.files.get(id)!.parents).toEqual([oldest]);
     expect(google.folders()).toHaveLength(3);
+  });
+
+  it("still finds the backups after the folder is renamed or moved", async () => {
+    const drive = client();
+    await drive.upload("a.gop", bytes);
+    const [mine] = google.folders();
+    mine!.name = "Otro nombre";
+    mine!.parents = ["somewhere"];
+    for (const f of google.files.values()) if (f !== mine) f.parents = ["root"];
+    expect((await drive.list()).map((f) => f.name)).toEqual(["a.gop"]);
+    await drive.upload("b.gop", bytes);
+    expect((await drive.list()).map((f) => f.name)).toEqual(["a.gop", "b.gop"]);
   });
 
   it("retries a busy Google a few times when reading and deleting, never when uploading", async () => {

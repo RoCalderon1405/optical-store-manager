@@ -26,10 +26,13 @@ Which file corresponds to each thing. Updated when each stage closes.
 | SQLite inside the Worker, storage and copies | `src/core/database/worker.ts` | same |
 | Tables and migrations | `src/core/database/schema.ts`, `migrations.ts` | same |
 | Encryption, password and recovery code | `src/core/encryption/encryption.ts` | `browser-tests/encryption.spec.ts` |
+| Google permission: popup to the public page `/google` (third Vite entry), token only in memory | `src/core/google/auth.ts`, `google.html`, `src/app/google.ts` | `test/google.test.ts`, `e2e/google.spec.ts` |
+| Reading and writing files in Drive; retries and errors | `src/core/google/drive.ts` | `test/google.test.ts`, with the simulator `test/google-drive.ts` |
 | Rules for merging devices | `src/modules/backup/domain.ts` | `browser-tests/sync.spec.ts` |
-| Sync, check, import, export, change password | `src/modules/backup/use-cases.ts` | same |
+| Sync, import, export, change password; automatic backup while unlocked (`createBackupSession`) | `src/modules/backup/use-cases.ts` | same, `e2e/drive.spec.ts` |
+| What this device remembers of its backups (last one, 3 day count), in `localStorage` | `src/modules/backup/repository.ts`, rules in `domain.ts` | `test/backup-screens.test.ts`, `e2e/drive.spec.ts` |
 | Reading and writing the backup; editable fields (`FIELDS`) | `src/modules/backup/repository.ts` | same |
-| "Respaldo" screen: save and merge the file by hand; choosing between two values (`Conflicts`, to be reused by Drive) | `src/modules/backup/screens/` | `test/backup-screens.test.ts`, `e2e/backup.spec.ts` |
+| "Respaldo" screen: Google Drive, the file saved and merged by hand, and choosing between two values (`Conflicts`) | `src/modules/backup/screens/` | `test/backup-screens.test.ts`, `e2e/backup.spec.ts`, `e2e/drive.spec.ts` |
 | Common components (button, field, password, select, checkbox, dialog, notices) | `src/common/*.tsx` | `disenos/disenos.spec.ts` |
 | Colors, type and spacing, light and dark | `src/common/common.css` | same |
 | Store colors as CSS variables | `src/common/storeColors.ts` | `test/brand.test.ts` |

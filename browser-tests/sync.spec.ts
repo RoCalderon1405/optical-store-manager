@@ -3,7 +3,7 @@
  * Fictional data only.
  */
 import { type BrowserContext, expect, type Page } from "@playwright/test";
-import type { Drive } from "../src/modules/backup/use-cases";
+import type { BackupSession, Drive } from "../src/modules/backup/use-cases";
 import type { Conflict, Choices, State } from "../src/modules/backup/domain";
 import type { Keys } from "../src/core/encryption/encryption";
 import type { Exam, ExamDraft } from "../src/modules/exams/domain";
@@ -21,6 +21,8 @@ declare global {
     drive: Drive;
     callDrive: (op: string, a?: string, b?: string) => Promise<never>;
     halfway: boolean;
+    session: BackupSession;
+    stop: () => void;
   }
 }
 
@@ -1228,4 +1230,115 @@ test("two devices sync through the Google Drive client, against a simulated Goog
     expect(f.parents).toEqual([google.folders()[0]!.id]);
     for (const forbidden of [NAME, PHONE, "SQLite format 3"]) expect(f.bytes.includes(forbidden)).toBe(false);
   }
+});
+
+/** The automatic backup of a device, with a short pause. */
+const startSession = (p: Page) =>
+  p.evaluate(() => {
+    window.session = window.testApi.backup.createBackupSession({ database: window.database, drive: window.drive, keys: window.keys, permitted: () => true, forget: () => {}, pause: 100 });
+    window.stop = window.session.start();
+  });
+const sessionState = (p: Page) =>
+  p.evaluate(() => {
+    const { pending, busy, error, newer, last } = window.session.status();
+    return { pending, busy, failed: !!error, both: newer?.both, saved: !!last };
+  });
+const settled = (p: Page, expected: object) => expect.poll(() => sessionState(p)).toMatchObject({ busy: false, ...expected });
+
+test("each change uploads by itself; one saved while uploading goes in another upload", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const [a, b] = (await team(launch, drive, ["phone", "computer"])).pages as [Page, Page];
+  await startSession(a);
+  const id = await addPatient(a);
+  await settled(a, { pending: false, saved: true });
+  expect(drive.received).toHaveLength(1);
+
+  drive.latency = 400;
+  await addPayment(a, id, 1);
+  await expect.poll(async () => (await sessionState(a)).busy).toBe(true);
+  await addPayment(a, id, 2);
+  await expect.poll(() => drive.received.length, { timeout: 15_000 }).toBeGreaterThan(1);
+  await settled(a, { pending: false });
+  drive.latency = 0;
+  await sync(b);
+  expect(total(await snapshot(b))).toBe(3);
+  drive.checkPrivacy();
+});
+
+test("a failed upload stays pending, does not retry by itself and goes with the next change", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const [a] = (await team(launch, drive, ["phone"])).pages as [Page];
+  await startSession(a);
+  drive.failures.upload = "error";
+  const id = await addPatient(a);
+  await settled(a, { failed: true, pending: true, saved: false });
+  // Trying writes the upload counter: that alone must not start another round.
+  const counter = () => a.evaluate(async () => Number(((await window.database.db.values(window.testApi.sql`SELECT uploaded FROM local`)) as unknown as number[][])[0]![0]));
+  const tries = await counter();
+  await a.waitForTimeout(800);
+  expect(await counter()).toBe(tries);
+  drive.failures = {};
+  await addPayment(a, id, 5);
+  await settled(a, { failed: false, pending: false, saved: true });
+});
+
+test("with something newer in Drive it uploads its own changes without merging them", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const [a, b] = (await team(launch, drive, ["phone", "computer"])).pages as [Page, Page];
+  await addPatient(a);
+  await sync(a);
+  await startSession(b);
+  await addPatient(b, undefined, "Fulana Ficticia");
+  await settled(b, { both: true, pending: false });
+  expect((await snapshot(b)).patients).toHaveLength(1);
+  expect(drive.of(await identity(b))).toHaveLength(1);
+
+  // Asking by hand with nothing of its own to lose changes nothing either, and uploads nothing.
+  const uploads = drive.received.length;
+  const r = await a.evaluate(async () => window.testApi.backup.backUp({ database: window.database, drive: window.drive, keys: window.keys }));
+  expect(r).toMatchObject({ newer: { both: false }, uploaded: false });
+  expect((await snapshot(a)).patients).toHaveLength(1);
+  expect(drive.received).toHaveLength(uploads);
+});
+
+test("after stopping, which is locking, nothing else is uploaded or merged", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const [a, b] = (await team(launch, drive, ["phone", "computer"])).pages as [Page, Page];
+  await addPatient(b);
+  await sync(b);
+  await startSession(a);
+  drive.latency = 300;
+  const merging = a.evaluate(() =>
+    window.session.run((context) => window.testApi.backup.sync(context)).then(() => "done", (e: { code: string }) => e.code));
+  await a.waitForTimeout(100);
+  await a.evaluate(() => window.stop());
+  expect(await merging).toBe("cancelled");
+  await addPatient(a);
+  await a.waitForTimeout(800);
+  expect(drive.received).toHaveLength(1);
+  expect((await snapshot(a)).patients).toHaveLength(1);
+});
+
+test("what this device remembers of its backups stays on it", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const { pages, code } = await team(launch, drive, ["phone", "computer"]);
+  const [a, b] = pages as [Page, Page];
+  await startSession(a);
+  await a.evaluate(() => window.session.connected());
+  await addPatient(a);
+  await settled(a, { pending: false, saved: true });
+  const remembered = (p: Page) => p.evaluate((store) => window.testApi.readDeviceState(store), STORE);
+  expect(await remembered(a)).toMatchObject({ connected: true, last: { time: expect.any(String) } });
+
+  // Neither by merging nor by opening the backup as the whole database.
+  const file = await exportFrom(a);
+  await importInto(b, file);
+  expect(await remembered(b)).toEqual({});
+  await b.evaluate(
+    async ({ file, code }) => window.database.replace((await window.testApi.encryption.openBackup(new Uint8Array(file), { recoveryCode: code })).content),
+    { file, code },
+  );
+  expect(await remembered(b)).toEqual({});
+  await startSession(b);
+  await settled(b, { pending: true, saved: false });
 });
