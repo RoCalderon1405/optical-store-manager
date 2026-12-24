@@ -43,6 +43,13 @@ export function mergeVectors(vectors: Vector[]): Vector {
   return all;
 }
 
+/**
+ * Whether the merge that `copy` was made for is still in `here`. Replacing the database, as undoing does,
+ * changes the device; a merge that failed after its copy brought nothing from the others.
+ */
+export const mergeRemains = (copy: { device: string; vector: Vector }, here: { device: string; vector: Vector }) =>
+  copy.device === here.device && Object.entries(here.vector).some(([d, n]) => d !== here.device && n > (copy.vector[d] ?? 0));
+
 const sorted = <T>(o: Record<string, T>) => Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1));
 export const sameState = (a: State, b: State) => {
   const text = (s: State) => JSON.stringify([sorted(s.vector), sorted(s.fields), sorted(s.payments)]);

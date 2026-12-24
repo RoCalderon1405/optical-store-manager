@@ -415,3 +415,63 @@ test("leaving while it updates: what is on screen is still read again", async ({
   await expect(other.locator(".people b")).toHaveText([OTHER, NAME]);
   await other.context().close();
 });
+
+test("undo the last merge: it backs up first, stops if that fails, and Drive offers it again", async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  const google = simulate();
+  await prepare(page, google);
+  const other = await secondDevice(browser, await fileOf(page), google.connect);
+  await connect(page);
+  await toHome(page);
+  await register(page, OTHER, "4495550104");
+  await uploadedAfter(google.drive, 1);
+  await toBackup(other);
+  await press(other, "Conectar con Google");
+  await press(other, "Actualizar");
+  await expect(other.getByText("Listo: tus datos se actualizaron con los de tu Drive.")).toBeFocused();
+
+  const open = button(other, "Deshacer la última unión");
+  const dialog = other.getByRole("dialog", { name: "¿Deshacer la última unión?" });
+  const names = async () => (await stored(other)).map((r) => r[0]);
+  google.drive.fail = () => "offline";
+  await toHome(other);
+  await register(other, "Carla Ficticia", "4495550105");
+  await toList(other);
+  await toBackup(other);
+  await open.click();
+  await expect(dialog.getByRole("button")).toHaveText(["Respaldar y deshacer", "Cancelar"]);
+  await shot(other, "20-undo-question");
+  await press(other, "Respaldar y deshacer");
+  await expect(dialog.getByRole("alert")).toHaveText("No se deshizo nada, porque no se pudo respaldar antes. No hay conexión con Google. Revisa el internet e inténtalo de nuevo.");
+  await expect(dialog.getByRole("button")).toHaveText(["Guardar archivo", "Respaldar y deshacer", "Deshacer sin respaldar", "Cancelar"]);
+  expect(await names()).toEqual([OTHER, "Carla Ficticia", NAME]);
+  await shot(other, "21-undo-failed");
+  await noSidewaysScroll(other, "drive-size-undo-failed");
+
+  google.drive.fail = () => undefined;
+  const count = backups(google.drive).length;
+  await press(other, "Respaldar y deshacer");
+  await expect(other.getByText("Listo: se deshizo la unión. Si esos datos están en tu Drive, «Buscar cambios» te los ofrecerá otra vez.")).toBeFocused();
+  expect(backups(google.drive).length).toBe(count + 1);
+  expect(await names()).toEqual([NAME]);
+  await expect(other.locator(".last-backup")).toContainText("Último respaldo de este dispositivo:");
+  await shot(other, "22-undone");
+
+  // The automatic backup, after a new change, uploads and does not merge.
+  await toHome(other);
+  await register(other, "Diana Ficticia", "4495550106");
+  await uploadedAfter(google.drive, count + 1);
+  await expect(other.locator(".shell-notice")).toContainText("Hay datos más nuevos en tu Drive.", { timeout: 15_000 });
+  expect(await names()).toEqual(["Diana Ficticia", NAME]);
+
+  await other.reload();
+  await unlock(other);
+  await toBackup(other);
+  await search(other);
+  await expect(other.locator(".ask p")).toHaveText(QUESTION);
+  await press(other, "Actualizar");
+  await expect(other.getByText("Listo: tus datos se actualizaron con los de tu Drive.")).toBeFocused();
+  expect(await names()).toEqual([OTHER, "Carla Ficticia", "Diana Ficticia", NAME]);
+  checkPrivacy(google.drive);
+  await other.context().close();
+});

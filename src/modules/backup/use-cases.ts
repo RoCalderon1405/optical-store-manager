@@ -3,10 +3,10 @@ import { type Database, DatabaseError, type Transaction } from "../../core/datab
 import { changePassword, decrypt, encrypt, EncryptionError, type Keys, type Secret } from "../../core/encryption/encryption";
 import { GoogleError } from "../../core/google/auth";
 import {
-  type Choices, compare, type Comparison, type Conflict, type DeviceState, mergeVectors, observe, overdue, PaymentMismatchError, recordBackup,
+  type Choices, compare, type Comparison, type Conflict, type DeviceState, mergeRemains, mergeVectors, observe, overdue, PaymentMismatchError, recordBackup,
   sameState, type State, surplus, type Vector,
 } from "./domain";
-import { apply, nextUpload, PASSWORD_KEY, readDeviceState, readFile, readLocal, readPassword, readVector, savePassword, writeDeviceState } from "./repository";
+import { apply, nextUpload, PASSWORD_KEY, readDeviceState, readFile, readLocal, readMergeCopy, readPassword, readVector, savePassword, writeDeviceState } from "./repository";
 
 /** What is used of Drive. It only receives encrypted bytes and names without personal data. */
 export type Drive = {
@@ -181,6 +181,32 @@ export async function sync(context: Context & { choices?: Choices; now?: Date })
 export async function importFile({ database, keys, file, choices = {} }: { database: Database; keys: Keys; file: Uint8Array; choices?: Choices }) {
   const r = await apply(database, [await openFile(database, keys, file)], choices);
   return { ...r, keys: currentKeys(keys, (await readLocal(database)).state) };
+}
+
+/** The last merge, while it can be undone. */
+export async function lastMerge(database: Database) {
+  const copy = await readMergeCopy(database);
+  if (!copy) return;
+  const { state, device } = await readLocal(database);
+  if (!mergeRemains(copy, { device, vector: state.vector })) return;
+  return { name: copy.name, time: copy.time, password: copy.password, otherPassword: copy.password !== state.fields[PASSWORD_KEY]?.value };
+}
+export type LastMerge = NonNullable<Awaited<ReturnType<typeof lastMerge>>>;
+
+/**
+ * Goes back to the copy made before the last merge; what was here stays in the "before replacing" copy.
+ * With `first`, it is uploaded before, and without that nothing is undone. If only Drive has something
+ * newer, nothing goes up because everything here is already there.
+ */
+export async function undoMerge({ name, first, ...context }: Context & { name: string; first: boolean; now?: Date }) {
+  const { database, keys } = context;
+  const backup = first ? await backUp(context) : undefined;
+  const merge = await lastMerge(database);
+  if (merge?.name !== name) throw new DatabaseError("failure", "Esa unión ya no se puede deshacer; no se cambió nada.");
+  // The last step: after it nothing can fail and hide that it was undone.
+  await database.replace(await database.exportCopy(name));
+  // `newer` is left out: Drive has what was just undone, and offering it at once would invite to redo it.
+  return { covered: backup?.covered, notices: backup?.notices ?? [], keys: merge.password ? { ...keys, password: fromHex(merge.password) } : keys };
 }
 
 /** The password envelope in force, for whoever has to open the keys. */

@@ -81,6 +81,24 @@ export async function savePassword(db: Database["db"] | Transaction, value: stri
   await db.run(sql`INSERT INTO setting VALUES ('password', ${value}) ON CONFLICT (key) DO UPDATE SET value = excluded.value`);
 }
 
+const MERGE_COPY = /^\/copy-before-merge-(\d{4}-\d\d-\d\dT\d\d)-(\d\d)-(\d\d\.\d{3}Z)\.sqlite3$/;
+
+/** The local copy made before the last merge, with what tells whether that merge is still here. */
+export async function readMergeCopy(database: Database) {
+  const name = (await database.copies()).filter((n) => MERGE_COPY.test(n)).at(-1);
+  if (!name) return;
+  const [version, local, password] = await database.read(await database.exportCopy(name), [
+    QUERIES[0]!, "SELECT device FROM local", "SELECT value FROM setting WHERE key = 'password'",
+  ]);
+  return {
+    name,
+    time: name.replace(MERGE_COPY, "$1:$2:$3"),
+    vector: Object.fromEntries(version as [string, number][]) as Vector,
+    device: local![0]![0] as string,
+    password: password![0]?.[0] as string | undefined,
+  };
+}
+
 const dataOnly = (s: State): State => ({
   vector: {},
   fields: Object.fromEntries(Object.entries(s.fields).map(([k, c]) => [k, { value: c.value, device: "", number: 0 }])),

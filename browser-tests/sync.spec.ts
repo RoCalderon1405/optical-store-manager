@@ -1434,3 +1434,191 @@ test("what this device remembers of its backups stays on it", async ({ launch })
   await startSession(b);
   await settled(b, { pending: true, saved: false });
 });
+
+const lastMerge = (p: Page) => p.evaluate(() => window.testApi.backup.lastMerge(window.database));
+/** Undoes that merge; returns "undone" or the error message. */
+const undoLast = (p: Page, name: string, first = true) =>
+  p.evaluate(async ({ name, first }) => {
+    try {
+      window.keys = (await window.testApi.backup.undoMerge({ database: window.database, drive: window.drive, keys: window.keys, name, first })).keys;
+      return "undone";
+    } catch (e) {
+      return (e as Error).message;
+    }
+  }, { name, first });
+
+test("undoing the last merge backs up first, can be done once and Drive gives everything back", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const [a, b] = (await team(launch, drive, ["phone", "computer"])).pages as [Page, Page];
+  const id = await addPatient(a);
+  await addPayment(a, id, 100);
+  await sync(a);
+  await addPatient(b, undefined, "Fulana Ficticia");
+  const before = await snapshot(b);
+  expect(await lastMerge(b)).toBeUndefined();
+  const start = Date.now();
+  await sync(b);
+  const merge = (await lastMerge(b))!;
+  expect(merge.otherPassword).toBe(false);
+  expect(Date.parse(merge.time)).toBeGreaterThanOrEqual(start);
+  expect(Date.parse(merge.time)).toBeLessThanOrEqual(Date.now());
+  await addPayment(b, id, 23);
+  const full = await snapshot(b);
+
+  // The upload fails, or is left cut: nothing is undone.
+  for (const failure of [{ upload: "error" }, { upload: "truncate" }, { list: "error" }] as const) {
+    drive.failures = failure;
+    expect(await undoLast(b, merge.name)).not.toBe("undone");
+    expect(await snapshot(b)).toEqual(full);
+  }
+  drive.failures = {};
+  const uploads = drive.received.length;
+  expect(await undoLast(b, merge.name)).toBe("undone");
+  expect(drive.received).toHaveLength(uploads + 1);
+  expect(await snapshot(b)).toEqual(before);
+  // What was here stays in the device too.
+  expect((await copies(b)).filter((n) => n.startsWith("/copy-before-replace-"))).toHaveLength(1);
+
+  // What is captured now is safe from undoing the same thing again.
+  expect(await lastMerge(b)).toBeUndefined();
+  const later = await addPatient(b, undefined, "Mengana Ficticia");
+  const kept = await snapshot(b);
+  expect(await undoLast(b, merge.name)).toBe("Esa unión ya no se puede deshacer; no se cambió nada.");
+  expect(await snapshot(b)).toEqual(kept);
+
+  // Looking offers it again without merging; accepting brings everything back.
+  expect(await look(b)).toMatchObject({ newer: { both: false } }); // the refused attempt already backed up what is here
+  expect(await snapshot(b)).toEqual(kept);
+  expect(await sync(b)).toMatchObject({ changed: true, conflicts: [] });
+  const again = await snapshot(b);
+  expect(total(again)).toBe(123);
+  expect(again.patients.map((p) => p[0])).toContain(later);
+  expect(again.patients).toHaveLength(3);
+  expect((await lastMerge(b))!.name).not.toBe(merge.name);
+  drive.checkPrivacy();
+});
+
+test("undoing with only Drive ahead uploads nothing, and what was here is in Drive", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const [a, b] = (await team(launch, drive, ["phone", "computer"])).pages as [Page, Page];
+  const id = await addPatient(a);
+  await sync(a);
+  await sync(b);
+  await addPayment(b, id, 7);
+  await sync(b);
+  await sync(a);
+  await addPayment(a, id, 1);
+  await sync(a);
+  const uploads = drive.received.length;
+  expect(await undoLast(b, (await lastMerge(b))!.name)).toBe("undone");
+  expect(drive.received).toHaveLength(uploads);
+  expect((await snapshot(b)).patients).toEqual([]);
+  await sync(b);
+  expect(total(await snapshot(b))).toBe(8);
+});
+
+test("an undo that fails halfway or is cut by closing changes nothing, and can be tried again", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const breakable: Launch = async (name) => {
+    const context = await launch(name);
+    if (name === "computer") await breakableDisk(context);
+    return context;
+  };
+  const [a, b] = (await team(breakable, drive, ["phone", "computer"])).pages as [Page, Page];
+  // Enough volume for several writes to the file.
+  for (let i = 0; i < 5; i++) await addPatient(b, undefined, "x".repeat(50_000));
+  const before = await snapshot(b);
+  await addPatient(a);
+  await importInto(b, await exportFrom(a));
+  const { name } = (await lastMerge(b))!;
+  await addPatient(b, undefined, "Fulana Ficticia");
+  const full = await snapshot(b);
+  const device = await identity(b);
+
+  // The incoming file, and the database itself after some pages were already written.
+  for (const [file, after] of [["", 0], ["/database.sqlite3", 2]] as const) {
+    await breakDisk(b, file, after);
+    expect(await undoLast(b, name, false)).toContain("no se cambió nada");
+    await breakDisk(b);
+    expect(await snapshot(b)).toEqual(full);
+    expect(await identity(b)).toBe(device);
+    expect((await lastMerge(b))!.name).toBe(name);
+  }
+  await closeDb(b);
+  expect(await openDb(b)).toBe("opened");
+  expect(await snapshot(b)).toEqual(full);
+  expect(await undoLast(b, name, false)).toBe("undone");
+  expect(await snapshot(b)).toEqual(before);
+});
+
+test("only a merge that is here can be undone: not one that failed, a migration or a replacement", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const [a, b] = (await team(launch, drive, ["phone", "computer"])).pages as [Page, Page];
+  await addPatient(a);
+  await addPatient(b, undefined, "Fulana Ficticia");
+  const file = await exportFrom(a);
+  // It fails after its copy was made.
+  await b.evaluate(() => window.database.db.run(window.testApi.sql`CREATE TEMP TRIGGER boom BEFORE INSERT ON patient BEGIN SELECT RAISE(ABORT, 'boom'); END`));
+  expect(await importInto(b, file)).toHaveProperty("error");
+  await b.evaluate(() => window.database.db.run(window.testApi.sql`DROP TRIGGER boom`));
+  expect(await copies(b)).toEqual([expect.stringContaining("/copy-before-merge-")]);
+  expect(await lastMerge(b)).toBeUndefined();
+
+  await a.evaluate(async () => window.database.replace(await window.database.exportBytes()));
+  await closeDb(a);
+  expect(await openDb(a, ["CREATE TABLE extra (id INTEGER) STRICT"])).toBe("opened");
+  expect(await copies(a)).toEqual([expect.stringContaining("/copy-before-migrate-"), expect.stringContaining("/copy-before-replace-")]);
+  expect(await lastMerge(a)).toBeUndefined();
+});
+
+test("undoing a merge that changed the password brings back the previous one", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const [a, b] = (await team(launch, drive, ["phone", "computer"])).pages as [Page, Page];
+  await a.evaluate(() => window.database.db.transaction((tx) => window.testApi.backup.saveBackupPassword(tx, window.keys)));
+  await syncAll([a, b]);
+  await a.evaluate(async (current) => {
+    window.keys = await window.testApi.backup.changeBackupPassword({ database: window.database, keys: window.keys, current: { password: current }, next: "contraseña nueva ficticia" });
+  }, PASSWORD);
+  await sync(a);
+  await sync(b);
+  const opens = (file: number[], password: string) =>
+    b.evaluate(({ file, password }) => window.testApi.encryption.openBackup(new Uint8Array(file), { password }).then(() => true, () => false), { file, password });
+  expect(await opens(await exportFrom(b), PASSWORD)).toBe(false);
+
+  const merge = (await lastMerge(b))!;
+  expect(merge.otherPassword).toBe(true);
+  expect(await undoLast(b, merge.name)).toBe("undone");
+  // The keys in memory and the ones of the next unlock are the same.
+  expect(await b.evaluate(async () => {
+    const stored = (await window.testApi.backup.readBackupPassword(window.database))!;
+    return stored.join() === window.keys.password.join();
+  })).toBe(true);
+  expect(await opens(await exportFrom(b), PASSWORD)).toBe(true);
+  expect(await opens(await exportFrom(b), "contraseña nueva ficticia")).toBe(false);
+});
+
+test("after undoing, the automatic backup uploads what is captured and never merges", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const [a, b] = (await team(launch, drive, ["phone", "computer"])).pages as [Page, Page];
+  await addPatient(a);
+  await sync(a);
+  await addPatient(b, undefined, "Fulana Ficticia");
+  await sync(b);
+  await startSession(b);
+  await addPatient(b, undefined, "Mengana Ficticia");
+  await settled(b, { pending: false, saved: true });
+
+  const { name } = (await lastMerge(b))!;
+  await b.evaluate((name) => window.session.run((context) => window.testApi.backup.undoMerge({ ...context, name, first: true })), name);
+  // Everything here is backed up, and what was undone is not offered by itself.
+  expect(await sessionState(b)).toEqual({ pending: false, busy: false, failed: false, both: undefined, saved: true });
+  const uploads = drive.received.length;
+  await b.waitForTimeout(800);
+  expect(drive.received).toHaveLength(uploads);
+  expect((await snapshot(b)).patients).toHaveLength(1);
+
+  await addPatient(b, undefined, "Perengana Ficticia");
+  await settled(b, { pending: false, both: true });
+  expect(drive.of(await identity(b))).toHaveLength(1);
+  expect((await snapshot(b)).patients.map((p) => p[1]).sort()).toEqual(["Fulana Ficticia", "Perengana Ficticia"]);
+});

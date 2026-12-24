@@ -499,3 +499,79 @@ test("first run from a backup with the recovery code", async ({ page, browser })
   await other.context().close();
 });
 
+test("undo the last merge without Drive: cancel, save the file, confirm, and enter with the previous password", async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  const problems = await watch(page);
+  await page.reload();
+  const code = await createStore(page);
+  await register(page, NAME, "4495550102");
+  await toList(page);
+  const other = await secondDevice(browser, await saveFile(page));
+  await expect(page.getByRole("heading", { name: "Última unión" })).toHaveCount(0);
+  await register(other, "Bruno Ficticio", "4495550104");
+  await toList(other);
+  await press(other, "Bloquear");
+  await press(other, "Olvidé mi contraseña");
+  await field(other, "Código de recuperación").fill(code);
+  await secret(other, "Contraseña nueva").fill("clave ficticia nueva");
+  await secret(other, "Repetir contraseña").fill("clave ficticia nueva");
+  await press(other, "Cambiar contraseña y entrar");
+  await expect(other.locator("header")).toBeVisible();
+  await configure(other, "Óptica del Otro", "Vino");
+  await toHome(other);
+
+  await toHome(page);
+  await merge(page, await saveFile(other));
+  await expect(page).toHaveTitle("Óptica del Otro");
+  await toHome(page);
+  await register(page, "Carla Ficticia", "4495550105");
+  await toList(page);
+  await toBackup(page);
+  const everyone = ["Bruno Ficticio", "Carla Ficticia", NAME];
+
+  const dialog = page.getByRole("dialog", { name: "¿Deshacer la última unión?" });
+  const open = page.getByRole("button", { name: "Deshacer la última unión" });
+  await expect(page.getByText(/^La última vez que se unieron datos en este dispositivo fue el \d{1,2} de/)).toBeVisible();
+  await open.scrollIntoViewIfNeeded();
+  await shot(page, "20-undo-offer");
+  await noSidewaysScroll(page, "backup-size-undo-offer");
+  await open.click();
+  await expect(dialog).toContainText("también todo lo que capturaste aquí después");
+  await expect(dialog).toContainText("volverá la contraseña que tenías antes de la unión");
+  await expect(dialog.getByRole("button")).toHaveText(["Guardar archivo", "Deshacer sin respaldar", "Cancelar"]);
+  await shot(page, "21-undo-question");
+  await noSidewaysScroll(page, "backup-size-undo");
+  await press(page, "Cancelar");
+  await expect(dialog).toHaveCount(0);
+  await expect(open).toBeFocused();
+  await toHome(page);
+  await expect(page.locator(".people b")).toHaveText(everyone);
+
+  await toBackup(page);
+  await open.click();
+  const [download] = await Promise.all([page.waitForEvent("download"), dialog.getByRole("button", { name: "Guardar archivo" }).click()]);
+  const saved = await readFile(await download.path());
+  await expect(dialog.getByText(/no avisa si el archivo quedó guardado/)).toBeFocused();
+  await shot(page, "22-undo-saved");
+  await press(page, "Ya está guardado, deshacer");
+  await expect(page.getByText(/^Listo: se deshizo la unión\..*usa la contraseña que tenías antes de la unión\.$/)).toBeFocused();
+  await expect(open).toHaveCount(0);
+  await shot(page, "23-undone");
+  // The screens at once.
+  await expect(page).toHaveTitle("Gestor óptica");
+  await toHome(page);
+  await expect(page.locator(".people b")).toHaveText([NAME]);
+
+  await page.reload();
+  await secret(page, "Contraseña").fill("clave ficticia nueva");
+  await press(page, "Entrar");
+  await expect(page.getByText("La contraseña no es correcta.")).toBeVisible();
+  await unlock(page);
+  await expect(page.locator(".people b")).toHaveText([NAME]);
+  // The file that was saved brings everything back.
+  await merge(page, saved);
+  await toHome(page);
+  await expect(page.locator(".people b")).toHaveText(everyone);
+  await other.context().close();
+  expect(problems).toEqual([]);
+});

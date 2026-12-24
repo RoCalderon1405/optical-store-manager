@@ -8,6 +8,8 @@
 .backup > .outcome, .backup > .ui-error, .backup > .ui-warning, .ask { margin-top: var(--s3); }
 .ask { padding: var(--s3); border: 1.5px solid var(--primario); border-radius: 10px; background: var(--suave); }
 .ask > .ui-button { width: 100%; margin-top: var(--s3); }
+.undo { display: grid; gap: var(--s3); margin-top: var(--s3); }
+.undo .ui-button:disabled { opacity: 0.5; cursor: default; }
 .outcome { padding: var(--s3); border: 1.5px solid var(--linea); border-radius: 10px; background: var(--fondo); font-weight: 700; }
 .backup .ui-button:disabled, .backup .ui-button[aria-disabled="true"], .conflicts .ui-button:disabled { opacity: 0.5; cursor: default; }
 

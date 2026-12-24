@@ -2,17 +2,18 @@
 import { type ChangeEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "../../../common/Button";
 import { dateTime, today } from "../../../common/dates";
+import { Dialog } from "../../../common/Dialog";
 import type { Database } from "../../../core/database/connection";
 import { DRIVE_SCOPE, GoogleError, hasPermission, isConfigured, signIn } from "../../../core/google/auth";
 import type { Choices, Conflict, Vector } from "../domain";
-import { backUp, type BackupSession, backupVector, exportFile, importFile, sync } from "../use-cases";
+import { backUp, type BackupSession, backupVector, exportFile, importFile, lastMerge, type LastMerge, sync, undoMerge } from "../use-cases";
 import { Conflicts, type Views } from "./Conflicts";
 import { driveWarnings, messageOf } from "./describe";
 import "./backup.css";
 
 /** Without `file`, what is being merged is in Drive. */
 type Pending = { file?: Uint8Array; conflicts: Conflict[]; again: boolean };
-type Where = "drive" | "save" | "merge";
+type Where = "drive" | "save" | "merge" | "undo";
 /** Times in es-MX already end in "a.m." or "p.m.": one period, not two. */
 const sentence = (text: string) => text.replace(/\.?$/, ".");
 
@@ -34,6 +35,10 @@ export function Backup({ database, session, views, onMerged, onDirty }: {
   const [later, setLater] = useState(false);
   /** A file that was just downloaded and nobody has confirmed. */
   const [download, setDownload] = useState<{ covered: Vector; time: Date }>();
+  const [merge, setMerge] = useState<LastMerge>();
+  const [merges, setMerges] = useState(0);
+  /** The question about undoing is open; `failed`: what is here could not be backed up first. */
+  const [undoing, setUndoing] = useState<{ failed: boolean }>();
   const notice = useRef<HTMLParagraphElement>(null);
   const question = useRef<HTMLParagraphElement>(null);
   const waiting = useRef<HTMLParagraphElement>(null);
@@ -42,9 +47,11 @@ export function Backup({ database, session, views, onMerged, onDirty }: {
   const asking = permitted && !later && !working ? status.newer : undefined;
 
   // Leaving in the middle of a merge would lose its result or the choice it asks for.
-  const unfinished = choosing || working === "Uniendo…" || working === "Actualizando…";
+  const unfinished = choosing || working === "Uniendo…" || working === "Actualizando…" || working === "Deshaciendo…";
   useEffect(() => { onDirty(unfinished); }, [unfinished, onDirty]);
   useEffect(() => () => onDirty(false), [onDirty]);
+  // A copy that cannot be read cannot be undone either.
+  useEffect(() => { lastMerge(database).then(setMerge, () => setMerge(undefined)); }, [database, merges]);
   // Leaving or locking closes the Google window.
   useEffect(() => () => signing?.abort(), [signing]);
   // The control that was used is gone or was disabled: the focus goes to what happened.
@@ -53,6 +60,11 @@ export function Backup({ database, session, views, onMerged, onDirty }: {
   useEffect(() => { if (signing) waiting.current?.focus(); }, [signing]);
 
   const say = (where: Where, text: string, error?: boolean) => setResult({ where, text, error });
+
+  const merged = () => {
+    onMerged();
+    setMerges((n) => n + 1);
+  };
 
   /** Looks at Drive and uploads; anything newer there is asked about, never merged here. */
   async function look() {
@@ -92,7 +104,7 @@ export function Backup({ database, session, views, onMerged, onDirty }: {
     setWorking("Actualizando…");
     try {
       const r = await session.run((context) => sync({ ...context, choices }));
-      if (r.changed) onMerged();
+      if (r.changed) merged();
       if (r.conflicts.length) setPending({ conflicts: r.conflicts, again: !!choices });
       else {
         setPending(undefined);
@@ -151,7 +163,7 @@ export function Backup({ database, session, views, onMerged, onDirty }: {
       if (conflicts.length) setPending({ file, conflicts, again: !!choices });
       else {
         setPending(undefined);
-        if (changed) onMerged();
+        if (changed) merged();
         say("merge", changed ? "Listo: se unieron los datos del archivo."
           : choices ? "Listo: se quedó lo de este dispositivo; ningún dato cambió."
           : "Ese archivo no trae nada nuevo. No se cambió nada.");
@@ -159,6 +171,28 @@ export function Backup({ database, session, views, onMerged, onDirty }: {
     } catch (e) {
       // With a choice pending it stays on screen, to retry or cancel.
       say("merge", messageOf(e), true);
+    }
+    setWorking("");
+  }
+
+  async function undo(first: boolean) {
+    setResult(undefined);
+    setWorking("Deshaciendo…");
+    try {
+      const { name, otherPassword } = merge!;
+      // Going on after saving the file confirms that it is saved.
+      if (!first && download) await session.saved(download.covered, download.time);
+      await session.run((context) => undoMerge({ ...context, name, first }));
+      setUndoing(undefined);
+      setDownload(undefined);
+      setMerge(undefined);
+      onMerged();
+      say("undo", ["Listo: se deshizo la unión.",
+        isConfigured() && "Si esos datos están en tu Drive, «Buscar cambios» te los ofrecerá otra vez.",
+        otherPassword && "La próxima vez que entres, usa la contraseña que tenías antes de la unión."].filter(Boolean).join(" "));
+    } catch (e) {
+      setUndoing({ failed: true });
+      say("undo", e instanceof GoogleError ? `No se deshizo nada, porque no se pudo respaldar antes. ${e.message}` : messageOf(e), true);
     }
     setWorking("");
   }
@@ -191,6 +225,8 @@ export function Backup({ database, session, views, onMerged, onDirty }: {
   );
 
   const busy = !!working || !!signing;
+  /** Without the backup in Drive, the file is what protects what is here. */
+  const byFile = !permitted || undoing?.failed;
   return (
     <>
       <p className="last-backup">
@@ -239,8 +275,8 @@ export function Backup({ database, session, views, onMerged, onDirty }: {
         <h2 id="save-title">Guardar tus datos</h2>
         <p>El archivo va cifrado: solo se abre con tu contraseña o tu código de recuperación. Si pierdes los dos, nadie podrá abrirlo.</p>
         <Button variant={isConfigured() ? "outline" : "solid"} onClick={save} disabled={busy}>Guardar archivo</Button>
-        {outcome("save")}
-        {download && (
+        {!undoing && outcome("save")}
+        {download && !undoing && (
           <div className="ask">
             <p>¿Ya viste el archivo en tus descargas?</p>
             <Button onClick={() => void confirmSaved()}>Sí, ya está guardado</Button>
@@ -257,6 +293,36 @@ export function Backup({ database, session, views, onMerged, onDirty }: {
         </label>
         {outcome("merge")}
       </section>
+      {(merge || result?.where === "undo") && (
+        <section className="backup" aria-labelledby="undo-title">
+          <h2 id="undo-title">Última unión</h2>
+          {merge && (
+            <>
+              <p>La última vez que se unieron datos en este dispositivo fue el {sentence(dateTime(merge.time))}</p>
+              <Button onClick={() => { setResult(undefined); setDownload(undefined); setUndoing({ failed: false }); }} disabled={busy}>Deshacer la última unión</Button>
+            </>
+          )}
+          {!undoing && outcome("undo")}
+        </section>
+      )}
+      <Dialog open={!!undoing && !!merge} onClose={() => { if (!working) setUndoing(undefined); }} title="¿Deshacer la última unión?">
+        {merge && (
+          <div className="undo">
+            <p>Los datos de este dispositivo volverán a como estaban justo antes de la unión del {sentence(dateTime(merge.time))}</p>
+            <p><b>Se quitará de este dispositivo lo que trajo esa unión y también todo lo que capturaste aquí después.</b></p>
+            {merge.otherPassword && <p>También volverá la contraseña que tenías antes de la unión: es la que usarás la próxima vez que entres.</p>}
+            {permitted ? <p>Antes se respaldará en tu Drive lo que hay ahora. Ahí se queda: «Buscar cambios» te lo ofrecerá otra vez.</p>
+              : <p>Ahora no hay conexión con Google Drive. Guarda antes un archivo con lo que hay ahora, para poder recuperarlo.</p>}
+            {outcome("undo")}
+            {outcome("save")}
+            {byFile && <Button variant={permitted || download ? "outline" : "solid"} onClick={save} disabled={busy}>Guardar archivo</Button>}
+            {permitted && <Button variant={download ? "outline" : "solid"} onClick={() => void undo(true)} disabled={busy}>Respaldar y deshacer</Button>}
+            {byFile && <Button variant={download ? "solid" : "outline"} onClick={() => void undo(false)} disabled={busy}>{download ? "Ya está guardado, deshacer" : "Deshacer sin respaldar"}</Button>}
+            <Button onClick={() => setUndoing(undefined)} disabled={busy}>Cancelar</Button>
+            <p role="status" className="note">{working}</p>
+          </div>
+        )}
+      </Dialog>
       <p role="status" className="note">{working}</p>
     </>
   );
