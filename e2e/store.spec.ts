@@ -109,6 +109,52 @@ test("configuring the name and logo changes the whole app and survives reloading
   expect(problems).toEqual([]);
 });
 
+test("the store's WhatsApp is optional, survives reloading and can be cleared", async ({ page }) => {
+  await page.goto("/");
+  await createAccess(page);
+  await press(page, "Configuración");
+  const phone = field(page, "WhatsApp de la óptica (opcional)");
+  const hint = "10 dígitos. Aquí te llegan los registros de tus pacientes.";
+  const wrong = "El teléfono debe tener 10 dígitos";
+
+  // Both errors show at once, and the first one gets the focus.
+  await phone.fill("449555");
+  await press(page, "Guardar");
+  await expect(field(page, "Nombre")).toHaveAccessibleDescription("Escribe el nombre de tu óptica");
+  await expect(field(page, "Nombre")).toBeFocused();
+  await expect(phone).toHaveAccessibleDescription(`${hint} ${wrong}`);
+  // Correcting one field leaves the other error in place.
+  await field(page, "Nombre").fill(NAME);
+  await expect(phone).toHaveAccessibleDescription(`${hint} ${wrong}`);
+  await press(page, "Guardar");
+  await expect(phone).toBeFocused();
+  await shot(page, "7-phone-error");
+
+  await phone.fill("449 555 0101");
+  await save(page);
+  await expect(phone).toHaveValue("4495550101");
+  await noSidewaysScroll(page, "phone");
+  await page.reload();
+  await unlock(page);
+  await press(page, "Configuración");
+  await expect(phone).toHaveValue("4495550101");
+
+  // The same number typed another way is not a change to lose.
+  await phone.fill("449-555-0101");
+  await page.goBack();
+  await expect(dialog(page)).toBeHidden();
+  await press(page, "Configuración");
+  await phone.fill("");
+  await page.goBack();
+  await expect(dialog(page)).toBeVisible();
+  await press(page, "Seguir editando");
+  await save(page);
+  await page.reload();
+  await unlock(page);
+  await press(page, "Configuración");
+  await expect(phone).toHaveValue("");
+});
+
 test("unsaved changes are asked about before leaving, also with the back button", async ({ page }) => {
   await page.goto("/");
   await createAccess(page);

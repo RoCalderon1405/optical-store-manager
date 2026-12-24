@@ -53,7 +53,7 @@ export function Settings({ database, store, onSaved, onDirty }: {
 
   const changes = changesOf(store, draft);
   // A store without a name always has a pending name; an empty one is not something to lose.
-  const dirty = !!changes.brand || draft.name.trim() !== draftOf(store).name;
+  const dirty = !!changes.brand || changes.phone !== undefined || draft.name.trim() !== draftOf(store).name;
   useEffect(() => { onDirty(dirty); }, [dirty, onDirty]);
   useEffect(() => () => onDirty(false), [onDirty]);
 
@@ -80,13 +80,21 @@ export function Settings({ database, store, onSaved, onDirty }: {
     setColorNote(isReadable(color) ? "" : "Oscurecimos ese color para que se lea bien.");
   }
 
+  function type(key: "name" | "phone", value: string) {
+    setDraft((d) => ({ ...d, [key]: value }));
+    // The other field keeps its error.
+    setErrors(({ [key]: _, ...others }) => others);
+    setFailed("");
+  }
+
   async function save() {
     setFailed("");
     const checked = storeChanges.safeParse(changes);
     if (!checked.success) {
-      const issue = checked.error.issues[0]!;
-      if (issue.path[0] === "name") setErrors({ name: issue.message });
-      else setFailed(issue.message);
+      const messageOf = (key: string) => checked.error.issues.find((i) => i.path[0] === key)?.message;
+      const name = messageOf("name"), phone = messageOf("phone"), brand = messageOf("brand");
+      setErrors({ ...(name && { name }), ...(phone && { phone }) });
+      if (brand) setFailed(brand);
       return;
     }
     setBusy(true);
@@ -101,13 +109,15 @@ export function Settings({ database, store, onSaved, onDirty }: {
     setBusy(false);
   }
 
-  const preview: Store = { name: draft.name.trim() || null, brand: draft.brand };
+  const preview: Store = { name: draft.name.trim() || null, brand: draft.brand, phone: null };
   return (
     <Form errors={errors} onFormSubmit={save}>
       <section aria-labelledby="your-store">
         <h2 id="your-store">Tu óptica</h2>
         <Field name="name" label="Nombre" value={draft.name} maxLength={MAX_NAME} autoComplete="organization" autoCapitalize="words"
-          onChange={(e) => { setDraft({ ...draft, name: e.target.value }); setErrors({}); setFailed(""); }} />
+          onChange={(e) => type("name", e.target.value)} />
+        <Field name="phone" label="WhatsApp de la óptica (opcional)" hint="10 dígitos. Aquí te llegan los registros de tus pacientes."
+          type="tel" autoComplete="tel" value={draft.phone} onChange={(e) => type("phone", e.target.value)} />
       </section>
 
       <section aria-labelledby="look">

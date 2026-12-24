@@ -934,8 +934,8 @@ test("the name and brand are saved together, only when they change, and survive 
   let context = await launch();
   let p = await withDatabase(context);
   await openDb(p);
-  expect(await loadStore(p)).toEqual({ name: null, brand: null });
-  const store = { name: "Óptica Ficticia", brand: brandOf("#7A3419", "dark") };
+  expect(await loadStore(p)).toEqual({ name: null, brand: null, phone: null });
+  const store = { name: "Óptica Ficticia", brand: brandOf("#7A3419", "dark"), phone: "4495550101" };
   expect(await saveStore(p, store)).toEqual(store);
   const before = await writes(p);
   await saveStore(p, store);
@@ -956,15 +956,15 @@ test("the name and brand are saved together, only when they change, and survive 
   // A damaged value, as one from another version could be, reads as no brand.
   await p.evaluate(() => window.database.db.run(window.testApi.sql`DROP TRIGGER boom`));
   await p.evaluate(() => window.database.db.run(window.testApi.sql`UPDATE setting SET value = '{"primary":' WHERE key = 'brand'`));
-  expect(await loadStore(p)).toEqual({ name: store.name, brand: null });
+  expect(await loadStore(p)).toEqual({ name: store.name, brand: null, phone: store.phone });
 });
 
 test("the brand reaches the other device, and two changes to it are one conflict, not a mix", async ({ launch }) => {
   const drive = new FakeDrive();
   const [a, b] = (await team(launch, drive, ["phone", "computer"])).pages as [Page, Page];
-  await saveStore(a, { name: "Óptica Ficticia", brand: brandOf("#7A3419", "dark") });
+  await saveStore(a, { name: "Óptica Ficticia", brand: brandOf("#7A3419", "dark"), phone: "449 555 0101" });
   await syncAll([a, b]);
-  expect(await loadStore(b)).toEqual({ name: "Óptica Ficticia", brand: brandOf("#7A3419", "dark") });
+  expect(await loadStore(b)).toEqual({ name: "Óptica Ficticia", brand: brandOf("#7A3419", "dark"), phone: "4495550101" });
 
   await saveStore(a, { brand: brandOf("#1E4D3B", "light") });
   await saveStore(b, { brand: brandOf("#5B1A2E", "dark") });
@@ -974,7 +974,7 @@ test("the brand reaches the other device, and two changes to it are one conflict
   const theirs = conflicts[0]!.options.find((o) => !o.here)!.value;
   await sync(b, choose(conflicts, theirs));
   await syncAll([a, b]);
-  for (const p of [a, b]) expect(await loadStore(p)).toEqual({ name: "Óptica Ficticia", brand: brandOf("#1E4D3B", "light") });
+  for (const p of [a, b]) expect(await loadStore(p)).toEqual({ name: "Óptica Ficticia", brand: brandOf("#1E4D3B", "light"), phone: "4495550101" });
 });
 
 /** The business data as a version 3 device leaves it: no new columns. */

@@ -3,8 +3,8 @@ import { sql } from "drizzle-orm";
 import type { Database } from "../../core/database/connection";
 
 export async function readSettings(database: Database) {
-  const rows = (await database.db.values(sql`SELECT key, value FROM setting WHERE key IN ('store-name', 'brand')`)) as [string, string][];
-  return Object.fromEntries(rows) as { "store-name"?: string; brand?: string };
+  const rows = (await database.db.values(sql`SELECT key, value FROM setting WHERE key IN ('store-name', 'brand', 'store-phone')`)) as [string, string][];
+  return Object.fromEntries(rows) as { "store-name"?: string; brand?: string; "store-phone"?: string };
 }
 
 /** All of them or none. A value equal to the stored one is not a new write (the triggers compare). */

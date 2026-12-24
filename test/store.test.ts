@@ -22,21 +22,36 @@ describe("name and brand of the store", () => {
     expect(rejected({ accent: "red" })).toBe(true);
   });
   it("reads back what was written", () => {
-    expect(parseStore("Óptica Ficticia", JSON.stringify(brand))).toEqual({ name: "Óptica Ficticia", brand });
+    expect(parseStore("Óptica Ficticia", JSON.stringify(brand))).toEqual({ name: "Óptica Ficticia", brand, phone: null });
   });
   it.each(["", "{", "null", "[]", '"texto"', "{}", JSON.stringify({ ...brand, primary: "#FFFFFF" }), JSON.stringify({ ...brand, logo: { png: "no", tone: "any" } }), JSON.stringify({ primary: "#7A3419" })])(
     "falls back to the default with the damaged brand %j, keeping the name", (value) => {
-      expect(parseStore("Óptica Ficticia", value)).toEqual({ name: "Óptica Ficticia", brand: null });
+      expect(parseStore("Óptica Ficticia", value)).toEqual({ name: "Óptica Ficticia", brand: null, phone: null });
     });
   it("falls back to no name when the stored one is not valid", () => {
-    for (const value of [undefined, "", "  ", "x".repeat(200)]) expect(parseStore(value, JSON.stringify(brand))).toEqual({ name: null, brand });
+    for (const value of [undefined, "", "  ", "x".repeat(200)]) expect(parseStore(value, JSON.stringify(brand))).toEqual({ name: null, brand, phone: null });
+  });
+  it("takes an optional 10 digit phone", () => {
+    expect(storeChanges.parse({ phone: "+52 449-555-0101" })).toEqual({ phone: "4495550101" });
+    for (const phone of ["", "   "]) expect(storeChanges.parse({ phone })).toEqual({ phone: "" });
+    for (const phone of ["449555", "no tengo", "44955501010"])
+      expect(storeChanges.safeParse({ phone }).error?.issues[0]?.message).toBe("El teléfono debe tener 10 dígitos");
+    expect(parseStore(undefined, undefined, "4495550101").phone).toBe("4495550101");
+    for (const stored of [undefined, "", "449555", "x"]) expect(parseStore(undefined, undefined, stored).phone).toBeNull();
+  });
+  it("sends the phone only when it really changes", () => {
+    const store = { ...EMPTY_STORE, name: "Óptica Ficticia", phone: "4495550101" };
+    expect(changesOf(store, { ...draftOf(store), phone: " 449 555 0101 " })).toEqual({});
+    expect(changesOf(store, { ...draftOf(store), phone: "4495550102" })).toEqual({ phone: "4495550102" });
+    expect(changesOf(store, { ...draftOf(store), phone: " " })).toEqual({ phone: " " });
+    expect(changesOf({ ...store, phone: null }, { ...draftOf(store), phone: "  " })).toEqual({});
   });
   it("sends only what changed", () => {
-    const store = { name: "Óptica Ficticia", brand };
+    const store = { name: "Óptica Ficticia", brand, phone: null };
     expect(changesOf(store, draftOf(store))).toEqual({});
     expect(changesOf(store, { ...draftOf(store), name: " Óptica Ficticia " })).toEqual({});
     expect(changesOf(store, { ...draftOf(store), name: "Otra" })).toEqual({ name: "Otra" });
-    expect(changesOf(store, { name: store.name, brand: { ...brand, logo: null } })).toEqual({ brand: { ...brand, logo: null } });
+    expect(changesOf(store, { ...draftOf(store), brand: { ...brand, logo: null } })).toEqual({ brand: { ...brand, logo: null } });
     // Without a brand yet, giving only the name does not write the default colours.
     expect(changesOf(EMPTY_STORE, { ...draftOf(EMPTY_STORE), name: "Nueva" })).toEqual({ name: "Nueva" });
     expect(changesOf(EMPTY_STORE, draftOf(EMPTY_STORE))).toEqual({ name: "" });

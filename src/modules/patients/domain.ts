@@ -1,6 +1,6 @@
 /** Patients: what is valid to store, who is a minor and how they are searched. No database, network or clock. */
 import { z } from "zod";
-import { age, birthDate, collapse, fullName, optionalEmail, phone } from "../../shared/validation";
+import { age, birthDate, cleanPhone, collapse, fullName, optionalEmail, phone } from "../../shared/validation";
 
 export { age };
 
@@ -16,9 +16,6 @@ export type PatientDraft = {
 export type Patient = PatientDraft & { id: string };
 
 export const isMinor = (birthDate: string, today: string) => birthDate !== "" && age(birthDate, today) < 18;
-
-/** The 10 digits if it is a phone; otherwise what was typed. */
-const cleanPhone = (text: string) => phone.safeParse(text).data ?? text.trim();
 
 /** How each field is compared, so that typing the same thing differently is not a change. */
 const CLEAN: Record<keyof PatientDraft, (text: string) => string> = {
