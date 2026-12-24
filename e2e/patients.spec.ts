@@ -1,6 +1,6 @@
 /** Patient screens under the production headers. Fictional people only. */
 import { expect, test, type Page } from "@playwright/test";
-import { createAccess, field, heading, PASSWORD, press, secret, watch } from "./helpers";
+import { captureDatabase, createAccess, field, heading, noSidewaysScroll as fits, press, register, screenshots, toList, unlock, watch, wide, write } from "./helpers";
 
 const LONG = "Maximiliano Alejandro Ficticio de la Santísima Trinidad Villaseñor Echeverríaaaaaaaaaaaaaaaaaaaaaa";
 
@@ -8,72 +8,14 @@ const search = (page: Page) => page.getByRole("searchbox", { name: "Buscar por n
 const person = (page: Page, name: string) => page.locator(".people a", { hasText: name });
 const dialog = (page: Page) => page.getByRole("dialog", { name: "¿Salir sin guardar?" });
 const notices = (page: Page) => page.getByRole("status", { name: "Avisos" });
+const shot = (page: Page, step: string) => screenshots(page, `patients-${step}`);
+const noSidewaysScroll = (page: Page, step: string) => fits(page, `patients-size-${step}`);
 const birth = (page: Page) => page.getByLabel("Fecha de nacimiento (opcional)");
-const wide = (page: Page) => page.viewportSize()!.width >= 980;
-/** Back to the list: on desktop it is always there. */
-const toList = async (page: Page) => { if (!wide(page)) await press(page, "‹ Volver"); };
-
-async function register(page: Page, name: string, phone: string) {
-  await press(page, "Nuevo paciente");
-  await expect(heading(page, "Nuevo paciente")).toBeFocused();
-  await field(page, "Nombre completo").fill(name);
-  await field(page, "Teléfono").fill(phone);
-  await press(page, "Guardar paciente");
-  await expect(heading(page, name)).toBeVisible();
-}
-
-async function unlock(page: Page) {
-  await secret(page, "Contraseña").fill(PASSWORD);
-  await press(page, "Entrar");
-  await expect(page.locator("header")).toBeVisible();
-}
-
-/** Both themes; the app follows the device while the choice is "Automático". */
-async function shot(page: Page, step: string) {
-  await expect(notices(page)).not.toContainText("guardad", { timeout: 6000 });
-  for (const theme of ["dark", "light"] as const) {
-    await page.emulateMedia({ colorScheme: theme });
-    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-    await page.screenshot({ path: `test-results/capturas/patients-${step}-${theme}-${test.info().project.name}.png` });
-  }
-}
-
-async function noSidewaysScroll(page: Page, step: string) {
-  const original = page.viewportSize()!;
-  for (const [width, height] of [[1280, 800], [980, 700], [390, 844], [320, 568]] as const) {
-    await page.setViewportSize({ width, height });
-    const overflow = await page.evaluate(() => [document.documentElement, ...document.querySelectorAll(".results, .detail")].map((e) => e.clientWidth ? e.scrollWidth - e.clientWidth : 0));
-    expect(Math.max(...overflow), `${step} at ${width}`).toBe(0);
-    await page.screenshot({ path: `test-results/capturas/patients-size-${step}-${width}-${test.info().project.name}.png` });
-  }
-  await page.setViewportSize(original);
-}
-
-/** Writes straight to the database of the open app: what a merge from another device would leave. */
-async function write(page: Page, sql: string) {
-  await page.evaluate((statement) => {
-    const worker = (window as unknown as { database: Worker }).database;
-    return new Promise<void>((done, fail) => {
-      worker.addEventListener("message", function reply(e) {
-        if (e.data.id !== -1) return;
-        worker.removeEventListener("message", reply);
-        if (e.data.error) fail(new Error(e.data.error.message)); else done();
-      });
-      worker.postMessage({ id: -1, op: "query", args: [statement, [], "run"] });
-    });
-  }, sql);
-}
 const ID = "11111111-1111-4111-8111-111111111111";
 
 test.beforeEach(async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" });
-  await page.addInitScript(() => {
-    const send = Worker.prototype.postMessage;
-    Worker.prototype.postMessage = function (this: Worker, message: unknown) {
-      (window as unknown as { database: Worker }).database = this;
-      return (send as (m: unknown) => void).call(this, message);
-    } as typeof send;
-  });
+  await captureDatabase(page);
   await page.goto("/");
   await createAccess(page);
 });

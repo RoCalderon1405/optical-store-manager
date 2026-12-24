@@ -1,6 +1,7 @@
 /** The only place in the exams that queries the database. */
 import { eq } from "drizzle-orm";
 import type { Database, Transaction } from "../../core/database/connection";
+import { quietWrite } from "../../core/database/errors";
 import { exam, patient } from "../../core/database/schema";
 import type { Exam } from "./domain";
 
@@ -20,14 +21,7 @@ export async function readBirthDate(tx: Transaction, patientId: string) {
   return row?.birthDate;
 }
 
-/** Drizzle puts the parameters, here the exam itself, in its error message: it must not get out. */
-async function save(write: PromiseLike<unknown>) {
-  try {
-    await write;
-  } catch (e) {
-    throw new Error("No se pudo guardar el examen; no se cambió nada.", { cause: (e as Error).cause });
-  }
-}
+const save = (write: PromiseLike<unknown>) => quietWrite(write, "No se pudo guardar el examen; no se cambió nada.");
 
 export const insertExam = (tx: Transaction, row: typeof exam.$inferInsert) => save(tx.insert(exam).values(row));
 

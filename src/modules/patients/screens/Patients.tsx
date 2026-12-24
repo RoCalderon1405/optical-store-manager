@@ -28,10 +28,14 @@ const useWide = () => useSyncExternalStore(onWideChange, () => wideQuery.matches
 /** Rows drawn at a time: all 5,000 took over a second on a slowed processor. */
 const PAGE = 100;
 
-export function Patients({ database, page, id, notice, nav, onDirty }: {
+export function Patients({ database, page, id, examId, exams, notice, nav, onDirty }: {
   database: Database;
-  page: "home" | "new" | "record" | "edit";
+  page: "home" | "new" | "record" | "edit" | "exam";
   id?: string;
+  /** Absent for a new exam. */
+  examId?: string;
+  /** The exams of the patient on screen: inside the record, or their form on the "exam" page. */
+  exams: (patient: Patient) => ReactNode;
   notice: ReactNode;
   nav: Nav;
   onDirty: (dirty: boolean) => void;
@@ -79,7 +83,7 @@ export function Patients({ database, page, id, notice, nav, onDirty }: {
   ), [found, id, shown]);
 
   const ready = !!list;
-  const form = page === "new" ? `new-${seed.n}` : page === "edit" ? `edit-${id}` : "";
+  const form = page === "new" ? `new-${seed.n}` : page === "edit" ? `edit-${id}` : page === "exam" ? `exam-${examId}` : "";
   // Each page change moves the focus to its heading, without taking it from the search or the list.
   useLayoutEffect(() => {
     if (!ready) return;
@@ -143,7 +147,8 @@ export function Patients({ database, page, id, notice, nav, onDirty }: {
         <Button className="mt-4" onClick={nav.home}>Ver pacientes</Button>
       </div>
     );
-    if (page === "record") return <PatientRecord patient={patient!} wide={wide} onBack={nav.home} onEdit={() => nav.go(`#paciente/${id}/editar`)} />;
+    if (page === "record") return <PatientRecord patient={patient!} wide={wide} onBack={nav.home} onEdit={() => nav.go(`#paciente/${id}/editar`)}>{exams(patient!)}</PatientRecord>;
+    if (page === "exam") return exams(patient!);
     return (
       <PatientForm key={form} database={database} patient={page === "edit" ? patient : undefined} seed={seed} list={list} onDirty={onDirty} onSaved={saved}
         onCancel={() => nav.guard(() => nav.leave(id ? `#paciente/${id}` : ""))}

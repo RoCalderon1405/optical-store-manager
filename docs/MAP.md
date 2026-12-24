@@ -11,7 +11,10 @@ Which file corresponds to each thing. Updated when each stage closes.
 | Store name, logo and colors; Configuración | `src/modules/store/` | `test/store.test.ts`, `browser-tests/sync.spec.ts`, `e2e/store.spec.ts` |
 | Patients: validation, age, search, creating and editing | `src/modules/patients/` | `test/patients.test.ts`, `browser-tests/patients.spec.ts`, `browser-tests/sync.spec.ts` |
 | Patient screens: list and search (home), record, register and edit; their addresses and history | `src/modules/patients/screens/`, `src/app/Shell.tsx`, `src/app/history.ts` | `e2e/patients.spec.ts` |
-| Eye exams: rules, recording and correcting (no screens yet); each exam merges whole | `src/modules/exams/` | `test/exams.test.ts`, `browser-tests/exams.spec.ts`, `browser-tests/sync.spec.ts` |
+| Eye exams: rules, recording and correcting; each exam merges whole | `src/modules/exams/` | `test/exams.test.ts`, `browser-tests/exams.spec.ts`, `browser-tests/sync.spec.ts` |
+| Exam screens: section of the patient record and form; `Shell` hands them to the patient screens | `src/modules/exams/screens/`, `src/app/Shell.tsx` | `e2e/exams.spec.ts` |
+| Today in the store's time zone and long dates for screens | `src/common/dates.ts` | `e2e/` |
+| Failed writes without the typed data in the error (`quietWrite`) | `src/core/database/errors.ts` | `browser-tests/patients.spec.ts`, `browser-tests/exams.spec.ts` |
 | Shared field rules (name, phone, email, birth date, age) | `src/shared/validation.ts` | `test/patients.test.ts` |
 | zod without `eval`; must be imported first | `src/app/zod.ts` | `e2e/` (CSP check) |
 | Theme before the first paint (`window.theme`) | `public/theme.js`, `src/common/theme.ts` | same |

@@ -76,3 +76,21 @@ test("an update that fails leaves nothing changed, also when repeated", async ({
   expect(await fingerprint(page)).toBe(bytes);
   expect((await list(page))[0]).toMatchObject({ name: "Adulto Ficticio", email: "" });
 });
+
+test("the error of a failed write does not carry the patient", async ({ launch }) => {
+  const page = await withDatabase(await launch());
+  await openDb(page);
+  const { id } = await create(page, { name: "Adulto Ficticio", phone: "4495550101" });
+  await page.evaluate(async () => {
+    for (const when of ["INSERT", "UPDATE"])
+      await window.database.db.run(window.testApi.sql.raw(`CREATE TEMP TRIGGER fails_${when} AFTER ${when} ON patient BEGIN SELECT RAISE(ABORT, 'fails'); END`));
+  });
+  const bytes = await fingerprint(page);
+  const failed = "No se pudo guardar al paciente; no se cambió nada.";
+  const inserted = await create(page, { name: "Secreto Ficticio", phone: "4495550102" }).then(() => "saved", (e: Error) => e.message);
+  expect(inserted).toContain(failed);
+  expect(inserted).not.toMatch(/Secreto|4495550102/);
+  const message = await update(page, id, { name: "Secreto Ficticio" });
+  expect(message).toBe(failed);
+  expect(await fingerprint(page)).toBe(bytes);
+});

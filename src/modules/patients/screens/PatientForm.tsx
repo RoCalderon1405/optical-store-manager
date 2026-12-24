@@ -4,11 +4,11 @@ import { type ChangeEvent, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { Button } from "../../../common/Button";
 import { Field } from "../../../common/Field";
+import { today } from "../../../common/dates";
 import { notify } from "../../../common/Toast";
 import type { Database } from "../../../core/database/connection";
 import { changesOf, isMinor, type Patient, type PatientDraft, samePhone } from "../domain";
 import { createPatient, updatePatient } from "../use-cases";
-import { today } from "./today";
 
 const EMPTY: Patient = { id: "", name: "", phone: "", email: "", birthDate: "", guardianName: "", guardianPhone: "" };
 

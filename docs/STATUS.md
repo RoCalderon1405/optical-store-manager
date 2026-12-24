@@ -15,9 +15,10 @@ Read at the start of every session and updated at the end.
    - Done: patient data layer, `src/modules/patients/`: migration 4 with email, birth date and guardian, validation, search and merging (branch `patients`).
    - Done: patient screens: list with search, record, register and edit, with a general unsaved changes warning (branch `patients`).
    - Done: exam data layer, `src/modules/exams/`: migration 5, validation and merging of whole exams (branch `exams`).
-   - Next: exam screens inside the patient record; then registration by WhatsApp and the Drive backup.
+   - Done: exam screens inside the patient record: newest and earlier exams, recording and correcting (branch `exams`).
+   - Next: registration by WhatsApp; then the Drive backup.
    - Mockup for reference: `npm run disenos`, then http://localhost:5196/
-2. **Pull requests:** the repository is private since 2026-12-23 and every branch is pushed. The owner opened and merged #1 (`ci` into `main`); its CI result is not verified. The GitHub connector gets 404 since the repository is private, and it got 403 opening pull requests before; the owner has to give it access, and does not want GitHub CLI installed. Order: `ci`, `prueba-tecnica`, `disenos`, `focus`, `english`, `final-design`, `common-components`, `access`, `brand`, `patients` and `exams`, in that order, each based on the previous one; merge only with green CI.
+2. **Pull requests:** every branch is pushed. #1 (`ci` into `main`) is merged and its CI was green. The owner made the repository public temporarily on 2026-12-23 and will make it private again at the end of the session. The GitHub connector can read it but gets 403 opening pull requests: the Claude GitHub app needs write access; GitHub CLI is not installed, by the owner's choice. Pending order: `prueba-tecnica`, `disenos`, `focus`, `english`, `final-design`, `common-components`, `access`, `brand`, `patients` and `exams`, each based on the previous one; merge only with green CI.
 3. Manual CI job with WebKit on macOS. If it does not support the storage, record it as "not verified".
 
 ## Later ideas
@@ -36,7 +37,7 @@ Ideas that come up along the way are written here, not built.
 
 **Closing review (2026-12-23):** no serious failures. Three findings fixed: lack of space mistaken for a damaged file, a truncated backup displacing the good one of the day, and `.gitignore`.
 
-**CI:** written and tested locally; it has never run on GitHub.
+**CI:** green on GitHub for #1 (2026-12-23). The later branches have not run there.
 
 **Phase 1**, cloud version, tag `version-nube`: code-based access, several stores, brand from the logo, patients, staff and registration by link. 47 API tests and the full flow were green on 2026-12-22.
 

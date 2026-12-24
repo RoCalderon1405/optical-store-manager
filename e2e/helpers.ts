@@ -1,5 +1,5 @@
 /** Fictional data only. */
-import { expect, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 export const EMAIL = "persona@example.com";
 export const PASSWORD = "clave ficticia 1";
@@ -38,4 +38,69 @@ export async function createAccess(page: Page) {
   await press(page, "Guardar y entrar");
   await expect(page.getByRole("heading", { name: "Configura tu óptica" })).toBeVisible();
   await expect(page.getByRole("searchbox", { name: "Buscar por nombre o teléfono" })).toBeVisible();
+}
+
+export const wide = (page: Page) => page.viewportSize()!.width >= 980;
+/** Back to the list: on desktop it is always there. */
+export const toList = async (page: Page) => { if (!wide(page)) await press(page, "‹ Volver"); };
+
+export async function register(page: Page, name: string, phone: string) {
+  await press(page, "Nuevo paciente");
+  await expect(heading(page, "Nuevo paciente")).toBeFocused();
+  await field(page, "Nombre completo").fill(name);
+  await field(page, "Teléfono").fill(phone);
+  await press(page, "Guardar paciente");
+  await expect(heading(page, name)).toBeVisible();
+}
+
+export async function unlock(page: Page) {
+  await secret(page, "Contraseña").fill(PASSWORD);
+  await press(page, "Entrar");
+  await expect(page.locator("header")).toBeVisible();
+}
+
+/** Both themes; the app follows the device while the choice is "Automático". */
+export async function screenshots(page: Page, name: string) {
+  await expect(page.getByRole("status", { name: "Avisos" })).not.toContainText("guardad", { timeout: 6000 });
+  for (const theme of ["dark", "light"] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    await page.screenshot({ path: `test-results/capturas/${name}-${theme}-${test.info().project.name}.png` });
+  }
+}
+
+export async function noSidewaysScroll(page: Page, name: string) {
+  const original = page.viewportSize()!;
+  for (const [width, height] of [[1280, 800], [980, 700], [390, 844], [320, 568]] as const) {
+    await page.setViewportSize({ width, height });
+    const overflow = await page.evaluate(() => [document.documentElement, ...document.querySelectorAll(".results, .detail")].map((e) => e.clientWidth ? e.scrollWidth - e.clientWidth : 0));
+    expect(Math.max(...overflow), `${name} at ${width}`).toBe(0);
+    await page.screenshot({ path: `test-results/capturas/${name}-${width}-${test.info().project.name}.png` });
+  }
+  await page.setViewportSize(original);
+}
+
+/** Call before loading the page, to be able to `write` in its database. */
+export const captureDatabase = (page: Page) =>
+  page.addInitScript(() => {
+    const send = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (this: Worker, message: unknown) {
+      (window as unknown as { database: Worker }).database = this;
+      return (send as (m: unknown) => void).call(this, message);
+    } as typeof send;
+  });
+
+/** Writes straight to the database of the open app: what a merge from another device would leave. */
+export async function write(page: Page, sql: string) {
+  await page.evaluate((statement) => {
+    const worker = (window as unknown as { database: Worker }).database;
+    return new Promise<void>((done, fail) => {
+      worker.addEventListener("message", function reply(e) {
+        if (e.data.id !== -1) return;
+        worker.removeEventListener("message", reply);
+        if (e.data.error) fail(new Error(e.data.error.message)); else done();
+      });
+      worker.postMessage({ id: -1, op: "query", args: [statement, [], "run"] });
+    });
+  }, sql);
 }

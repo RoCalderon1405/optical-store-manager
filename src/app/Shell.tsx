@@ -3,6 +3,8 @@ import { type MouseEvent, useCallback, useEffect, useRef, useState } from "react
 import { Button } from "../common/Button";
 import { Dialog } from "../common/Dialog";
 import type { Database } from "../core/database/connection";
+import { ExamForm } from "../modules/exams/screens/ExamForm";
+import { ExamSection } from "../modules/exams/screens/ExamSection";
 import { type Nav, Patients } from "../modules/patients/screens/Patients";
 import type { Store } from "../modules/store/domain";
 import { BrandMark } from "../modules/store/screens/BrandMark";
@@ -10,16 +12,19 @@ import { Settings } from "../modules/store/screens/Settings";
 import { backOr, go, leave, replace } from "./history";
 
 const SETTINGS = "#configuracion";
-const PATIENT = /^#paciente\/([0-9a-f-]{36})(\/editar)?$/;
+const PATIENT = /^#paciente\/([0-9a-f-]{36})(?:\/(editar|examen-nuevo|examen\/([0-9a-f-]{36})))?$/;
 
-type Route = { page: "home" | "new" | "settings"; id?: undefined } | { page: "record" | "edit"; id: string };
+type Route = { page: "home" | "new" | "settings"; id?: undefined; examId?: undefined } | { page: "record" | "edit" | "exam"; id: string; examId?: string };
 
 function readRoute(): Route {
   const { hash } = location;
   if (hash === SETTINGS) return { page: "settings" };
   if (hash === "#paciente-nuevo") return { page: "new" };
   const patient = PATIENT.exec(hash);
-  if (patient) return { page: patient[2] ? "edit" : "record", id: patient[1]! };
+  if (patient) {
+    const [, id, rest, examId] = patient;
+    return { page: !rest ? "record" : rest === "editar" ? "edit" : "exam", id: id!, examId };
+  }
   if (hash) history.replaceState(history.state, "", location.pathname);
   return { page: "home" };
 }
@@ -89,7 +94,15 @@ export function Shell({ database, store, onStore, lock }: { database: Database; 
           <Settings database={database} store={store} onSaved={onStore} onDirty={onDirty} />
         </main>
       ) : (
-        <Patients database={database} page={route.page} id={route.id} nav={nav} onDirty={onDirty} notice={store.name === null && (
+        <Patients database={database} page={route.page} id={route.id} examId={route.examId} nav={nav} onDirty={onDirty} exams={(patient) => {
+          const record = `#paciente/${patient.id}`;
+          return route.page === "exam" ? (
+            <ExamForm key={`${patient.id}-${route.examId}`} database={database} patient={patient} examId={route.examId} onDirty={onDirty} guard={guard}
+              onSaved={() => nav.saved(record)} onCancel={() => guard(() => leave(record))} onBack={() => nav.saved(record)} />
+          ) : (
+            <ExamSection key={patient.id} database={database} patientId={patient.id} onNew={() => go(`${record}/examen-nuevo`)} onEdit={(examId) => go(`${record}/examen/${examId}`)} />
+          );
+        }} notice={store.name === null && (
           <div className="setup-notice">
             <h2>Configura tu óptica</h2>
             <p>Pon el nombre, el logo y los colores.</p>
