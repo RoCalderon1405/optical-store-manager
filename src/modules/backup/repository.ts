@@ -13,6 +13,7 @@ const QUERIES = [
   `SELECT c.key, c.value, coalesce(m.device, ''), coalesce(m.number, 0) FROM (
      ${FIELDS.map((c) => `SELECT 'patient/' || id || '/${c}' AS key, ${c} AS value FROM patient`).join(" UNION ALL ")}
      UNION ALL SELECT 'setting/' || key, value FROM setting
+     UNION ALL SELECT 'exam/' || patient_id || '/' || id, data FROM exam
    ) c LEFT JOIN mark m ON m.key = c.key`,
   "SELECT id, patient_id, cents, date FROM payment",
 ];
@@ -84,6 +85,16 @@ export function apply(database: Database, remotes: State[], choices: Choices): P
     for (const [key, c] of changedFields) {
       if (key.startsWith("setting/"))
         await tx.run(sql`INSERT INTO setting VALUES (${key.slice(8)}, ${c.value}) ON CONFLICT (key) DO UPDATE SET value = excluded.value`);
+      if (key.startsWith("exam/")) {
+        // The patients are already written above. The whole exam is replaced, never a part of it.
+        const [, patientId, id] = key.split("/");
+        await tx
+          .run(sql`INSERT INTO exam (id, patient_id, data) VALUES (${id}, ${patientId}, ${c.value}) ON CONFLICT (id) DO UPDATE SET data = excluded.data`)
+          .catch((e: Error) => {
+            // The error of a query carries its parameters: the exam must not get out in it.
+            throw new Error("No se pudieron unir los exámenes; no se cambió nada.", { cause: e.cause });
+          });
+      }
       await tx.run(sql`INSERT INTO mark VALUES (${key}, ${c.device}, ${c.number})
         ON CONFLICT (key) DO UPDATE SET device = excluded.device, number = excluded.number`);
     }

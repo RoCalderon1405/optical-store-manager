@@ -25,3 +25,10 @@ export const access = sqliteTable("access", {
   store: text().notNull(),
   codeEnvelope: text("code_envelope").notNull(),
 });
+
+export const exam = sqliteTable("exam", {
+  id: text().primaryKey(),
+  patientId: text("patient_id").notNull(),
+  // JSON; merged whole.
+  data: text().notNull(),
+});

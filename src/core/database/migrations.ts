@@ -44,6 +44,7 @@ export const MIGRATIONS: readonly string[] = [
      code_envelope TEXT NOT NULL
    ) STRICT;`,
   patientDetails(),
+  exams(),
 ];
 
 /**
@@ -94,4 +95,26 @@ function patientDetails() {
    DROP TRIGGER patient_new;
    ${trigger("patient_new", "INSERT ON patient", advance + ["name", "phone", ...added].map(field).join(""))}
    ${added.map((f) => trigger(`patient_${f}`, `UPDATE OF ${f} ON patient`, advance + field(f), ` AND NEW.${f} IS NOT OLD.${f}`)).join("\n   ")}`;
+}
+
+/**
+ * Version 5: eye exams. Each one is a single mergeable value, `data`: field by field could mix the
+ * sphere of one device with the axis of another, a prescription nobody measured.
+ */
+function exams() {
+  const write = advance + mark("'exam/' || NEW.patient_id || '/' || NEW.id");
+  return `
+   CREATE TABLE exam (
+     id TEXT PRIMARY KEY NOT NULL,
+     patient_id TEXT NOT NULL REFERENCES patient (id),
+     data TEXT NOT NULL CHECK (json_valid(data))
+   ) STRICT;
+   CREATE INDEX exam_patient ON exam (patient_id);
+   ${trigger("exam_new", "INSERT ON exam", write)}
+   ${trigger("exam_data", "UPDATE OF data ON exam", write, " AND NEW.data IS NOT OLD.data")}
+   CREATE TRIGGER exam_same_id BEFORE UPDATE OF id, patient_id ON exam WHEN NEW.id IS NOT OLD.id OR NEW.patient_id IS NOT OLD.patient_id
+     BEGIN SELECT RAISE(ABORT, 'El examen no cambia de identificador ni de paciente'); END;
+   -- They would reappear when merging.
+   CREATE TRIGGER exam_no_delete BEFORE DELETE ON exam
+     BEGIN SELECT RAISE(ABORT, 'Los exámenes no se borran'); END;`;
 }

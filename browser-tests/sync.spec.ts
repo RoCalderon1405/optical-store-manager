@@ -6,6 +6,7 @@ import { type BrowserContext, expect, type Page } from "@playwright/test";
 import type { Drive } from "../src/modules/backup/use-cases";
 import type { Conflict, Choices, State } from "../src/modules/backup/domain";
 import type { Keys } from "../src/core/encryption/encryption";
+import type { Exam, ExamDraft } from "../src/modules/exams/domain";
 import { openDb, closeDb, withDatabase, breakableDisk, fingerprint, breakDisk, test } from "./helpers";
 
 const STORE = "11111111-2222-4333-8444-555555555555";
@@ -981,10 +982,10 @@ const writeV3 = (p: Page, statements: string[]) =>
   p.evaluate(async (statements) => {
     for (const q of statements) await window.database.db.run(window.testApi.sql.raw(q));
   }, statements);
-const openV3 = (p: Page) =>
-  p.evaluate(async () => {
-    window.database = await window.testApi.openDatabase(window.testApi.MIGRATIONS.slice(0, 3));
-  });
+const openAt = (p: Page, version: number) =>
+  p.evaluate(async (version) => {
+    window.database = await window.testApi.openDatabase(window.testApi.MIGRATIONS.slice(0, version));
+  }, version);
 const bytesOf = (p: Page) => p.evaluate(async () => Array.from(await window.database.exportBytes()));
 const history = (p: Page) =>
   p.evaluate(async () => {
@@ -1000,18 +1001,18 @@ const details = async (p: Page, id: string) => (await snapshot(p)).patients.find
 const change = (p: Page, id: string, changes: Record<string, string>) =>
   p.evaluate(({ id, changes }) => window.testApi.patients.updatePatient(window.database, id, changes, "2026-12-23"), { id, changes });
 
-/** Two version 3 devices with the same patient and payment, and keys of the same store. */
-async function pairV3(launch: Launch) {
+/** Two devices of an older version with the same patient and payment, and keys of the same store. */
+async function pairAt(launch: Launch, version = 3) {
   const pages: Page[] = [];
   for (const name of ["phone", "computer"]) {
     const p = await withDatabase(await launch(name));
-    await openV3(p);
+    await openAt(p, version);
     pages.push(p);
   }
   const [a, b] = pages as [Page, Page];
   await writeV3(a, [
-    "INSERT INTO patient VALUES ('uno', 'Uno Ficticio', '4495550101')",
-    "INSERT INTO patient VALUES ('dos', 'Dos Ficticio', '4495550102')",
+    "INSERT INTO patient (id, name, phone) VALUES ('uno', 'Uno Ficticio', '4495550101')",
+    "INSERT INTO patient (id, name, phone) VALUES ('dos', 'Dos Ficticio', '4495550102')",
     "INSERT INTO payment VALUES ('abono', 'uno', 500, '2026-12-23')",
   ]);
   await b.evaluate((bytes) => window.database.replace(new Uint8Array(bytes)), await bytesOf(a));
@@ -1029,7 +1030,7 @@ const upgrade = async (p: Page) => {
 };
 
 test("updating from version 3 keeps everything, writes nothing and two devices do not get conflicts", async ({ launch }) => {
-  const [a, b] = await pairV3(launch);
+  const [a, b] = await pairAt(launch);
   await writeV3(a, ["UPDATE patient SET name = 'Uno Corregido Ficticio' WHERE id = 'uno'"]);
   await writeV3(b, ["UPDATE patient SET phone = '4495550199' WHERE id = 'uno'"]);
   for (const p of [a, b]) {
@@ -1046,7 +1047,7 @@ test("updating from version 3 keeps everything, writes nothing and two devices d
 });
 
 test("a version 3 backup merges without erasing the new fields that this device already has", async ({ launch }) => {
-  const [a, b] = await pairV3(launch);
+  const [a, b] = await pairAt(launch);
   await upgrade(a);
   await change(a, "uno", { email: "uno@ejemplo.com", birthDate: "2015-05-01", guardianName: "Tutora Ficticia", guardianPhone: "4495550103" });
   // b stays at version 3: it corrects a phone and registers someone.
@@ -1090,5 +1091,112 @@ test("new fields from two devices both survive, and the same one asks once", asy
   await syncAll([a, b]);
   expect(await snapshot(a)).toEqual(await snapshot(b));
   expect((await details(a, id))[2]).toBe("a@ejemplo.com");
+  drive.checkPrivacy();
+});
+
+const eye = { sphere: "", cylinder: "", axis: "", addition: "", acuity: "" };
+const examDraft = (changes: Partial<ExamDraft> = {}): ExamDraft => ({ date: "2026-12-23", right: eye, left: eye, pupillaryDistance: "62", notes: "", ...changes });
+const addExam = (p: Page, patientId: string, draft: ExamDraft) =>
+  p.evaluate(({ patientId, draft }) => window.testApi.exams.createExam(window.database, patientId, draft, "2026-12-23"), { patientId, draft });
+const changeExam = (p: Page, opened: Exam, draft: ExamDraft) =>
+  p.evaluate(({ opened, draft }) => window.testApi.exams.updateExam(window.database, opened.id, opened, draft, "2026-12-23"), { opened, draft });
+const examsOf = (p: Page, patientId: string) => p.evaluate((id) => window.testApi.exams.listExams(window.database, id), patientId);
+const examRows = (p: Page) =>
+  p.evaluate(async () => (await window.database.db.values(window.testApi.sql`SELECT id, patient_id, data FROM exam ORDER BY id`)) as unknown as string[][]);
+
+test("updating from version 4 keeps the rows, writes nothing and two devices do not get conflicts", async ({ launch }) => {
+  const [a, b] = await pairAt(launch, 4);
+  await writeV3(a, ["UPDATE patient SET name = 'Uno Corregido Ficticio' WHERE id = 'uno'"]);
+  await writeV3(b, ["UPDATE patient SET email = 'uno@ejemplo.com' WHERE id = 'uno'"]);
+  for (const p of [a, b]) {
+    const before = await history(p);
+    await upgrade(p);
+    expect(await history(p)).toEqual(before);
+    expect(await examRows(p)).toEqual([]);
+  }
+  expect(await importInto(a, await exportFrom(b))).toEqual({ changed: true, conflicts: [] });
+  expect(await importInto(b, await exportFrom(a))).toEqual({ changed: true, conflicts: [] });
+  expect(await snapshot(a)).toEqual(await snapshot(b));
+  expect((await details(a, "uno")).slice(0, 3)).toEqual(["Uno Corregido Ficticio", "4495550101", "uno@ejemplo.com"]);
+  expect(total(await snapshot(a))).toBe(500);
+});
+
+test("a version 4 backup still merges with a device that already has exams", async ({ launch }) => {
+  const [a, b] = await pairAt(launch, 4);
+  await upgrade(a);
+  const exam = await addExam(a, "uno", examDraft());
+  await writeV3(b, [
+    "UPDATE patient SET phone = '4495550199' WHERE id = 'uno'",
+    "INSERT INTO patient (id, name, phone) VALUES ('tres', 'Tres Ficticio', '4495550104')",
+  ]);
+  const old = await b.evaluate(async () => Array.from(await window.testApi.encryption.encrypt(window.keys, await window.database.exportBytes())));
+  expect(await importInto(a, old)).toEqual({ changed: true, conflicts: [] });
+  expect(await importInto(a, old)).toEqual({ changed: false, conflicts: [] });
+  expect(await examsOf(a, "uno")).toEqual([exam]);
+  expect((await snapshot(a)).patients).toHaveLength(3);
+
+  await upgrade(b);
+  expect(await importInto(b, await exportFrom(a))).toEqual({ changed: true, conflicts: [] });
+  expect(await examsOf(b, "uno")).toEqual([exam]);
+  expect(await snapshot(b)).toEqual(await snapshot(a));
+});
+
+test("exams of two devices merge, with a new patient too, and a failure applies nothing", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const [a, b] = (await team(launch, drive, ["phone", "computer"])).pages as [Page, Page];
+  const id = await addPatient(a);
+  await syncAll([a, b]);
+
+  await addExam(a, id, examDraft({ notes: "secreto de a" }));
+  await addExam(b, id, examDraft({ date: "2026-01-05", notes: "secreto de b" }));
+  const newcomer = await addPatient(a);
+  const exam = await addExam(a, newcomer, examDraft());
+
+  const file = await exportFrom(a);
+  const before = await snapshot(b);
+  const rows = await examRows(b);
+  // Writing the exams fails after the patients were already written.
+  await b.evaluate((id) => window.database.db.run(window.testApi.sql.raw(`CREATE TEMP TRIGGER boom BEFORE INSERT ON exam WHEN NEW.patient_id <> '${id}' BEGIN SELECT RAISE(ABORT, 'boom'); END`)), id);
+  const message = await b.evaluate(
+    (file) => window.testApi.backup.importFile({ database: window.database, keys: window.keys, file: new Uint8Array(file) }).then(() => "ok", (e: Error) => e.message),
+    file,
+  );
+  expect(message).toBe("No se pudieron unir los exámenes; no se cambió nada.");
+  expect(await snapshot(b)).toEqual(before);
+  expect(await examRows(b)).toEqual(rows);
+  await b.evaluate(() => window.database.db.run(window.testApi.sql`DROP TRIGGER boom`));
+
+  await syncAll([a, b]);
+  expect(await examRows(b)).toEqual(await examRows(a));
+  expect(await examRows(a)).toHaveLength(3);
+  expect(await examsOf(b, id)).toHaveLength(2);
+  expect(await examsOf(b, newcomer)).toEqual([exam]);
+  expect(await snapshot(a)).toEqual(await snapshot(b));
+  drive.checkPrivacy();
+});
+
+test("the same exam changed on two devices is one conflict with whole prescriptions, never a mix", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const [a, b] = (await team(launch, drive, ["phone", "computer"])).pages as [Page, Page];
+  const id = await addPatient(a);
+  const opened = await addExam(a, id, examDraft());
+  await syncAll([a, b]);
+
+  // Different fields on each side: a field by field merge would join them.
+  const fromA = await changeExam(a, opened, examDraft({ right: { ...eye, sphere: "-2.25" } }));
+  const fromB = await changeExam(b, opened, examDraft({ left: { ...eye, cylinder: "-1.00", axis: "90" } }));
+  await sync(a);
+  const { conflicts } = await sync(b);
+  expect(conflicts.map((c) => c.key)).toEqual([`exam/${id}/${opened.id}`]);
+  const whole = (e: Exam) => ({ date: e.date, right: e.right, left: e.left, pupillaryDistance: e.pupillaryDistance, notes: e.notes });
+  const options = conflicts[0]!.options;
+  expect(options.map((o) => JSON.parse(o.value))).toEqual(expect.arrayContaining([whole(fromA), whole(fromB)]));
+  expect(options).toHaveLength(2);
+  expect(await examsOf(b, id)).toEqual([fromB]);
+
+  await sync(b, choose(conflicts, options.find((o) => !o.here)!.value));
+  await syncAll([a, b]);
+  for (const p of [a, b]) expect(await examsOf(p, id)).toEqual([fromA]);
+  expect(await examRows(a)).toEqual(await examRows(b));
   drive.checkPrivacy();
 });

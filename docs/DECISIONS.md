@@ -49,6 +49,8 @@ One row per decision in force. If something changes, add a new row and mark the 
 | 2026-12-23 | Registering and editing a patient is a page with its own address, not a dialog as in the mockup | Escape and Android back no longer discard what was typed; it reuses the unsaved changes warning | Dialog with its own guards |
 | 2026-12-23 | The patient list draws 100 rows at a time, with "Mostrar más"; search covers everyone | Drawing 5,000 took over a second on a slowed processor | Drawing all; a virtual list library |
 | 2026-12-23 | Addresses carry only a random id, and each history entry is numbered by the app | Nobody's name or phone stays in the browser history, and the unsaved changes warning can undo any jump | A router library |
+| 2026-12-23 | Each exam is stored and merged whole, as one JSON value | Field by field could join the sphere of one device with the axis of another: a prescription nobody measured | Field by field, as patients |
+| 2026-12-23 | Sphere and cylinder require a typed sign; an axis without cylinder is refused | Guessing the sign can give the opposite lens | Assuming plus or minus |
 
 ## To be decided
 - Whether the price includes updates, or they are charged separately.

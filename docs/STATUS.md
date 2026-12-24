@@ -14,16 +14,18 @@ Read at the start of every session and updated at the end.
    - Done: store brand, app header and Configuración with the theme selector, `src/modules/store/` (branch `brand`).
    - Done: patient data layer, `src/modules/patients/`: migration 4 with email, birth date and guardian, validation, search and merging (branch `patients`).
    - Done: patient screens: list with search, record, register and edit, with a general unsaved changes warning (branch `patients`).
-   - Next: exams, following `PLAN.md`; then registration by WhatsApp and the Drive backup.
+   - Done: exam data layer, `src/modules/exams/`: migration 5, validation and merging of whole exams (branch `exams`).
+   - Next: exam screens inside the patient record; then registration by WhatsApp and the Drive backup.
    - Mockup for reference: `npm run disenos`, then http://localhost:5196/
-2. **Pull requests:** the owner made `optical-store-manager` public on 2026-12-23 (recommended: private again). The GitHub connector now reads it but gets 403 when opening pull requests, and the owner does not want GitHub CLI installed. Once there is a way to open them: `ci`, `prueba-tecnica`, `disenos`, `focus`, `english`, `final-design`, `common-components`, `access`, `brand` and `patients`, in that order, each based on the previous one; merge only with green CI.
+2. **Pull requests:** the owner made `optical-store-manager` public on 2026-12-23 (recommended: private again). The GitHub connector now reads it but gets 403 when opening pull requests, and the owner does not want GitHub CLI installed. Once there is a way to open them: `ci`, `prueba-tecnica`, `disenos`, `focus`, `english`, `final-design`, `common-components`, `access`, `brand`, `patients` and `exams`, in that order, each based on the previous one; merge only with green CI.
 3. Manual CI job with WebKit on macOS. If it does not support the storage, record it as "not verified".
 
 ## Later ideas
 Ideas that come up along the way are written here, not built.
+- Void an exam recorded by mistake or on the wrong patient (exams cannot be deleted because they would reappear when merging). Solve before using real patients.
 
 ## Done
-**Git:** pushed to GitHub on 2026-12-23. Chained branches: `main`, `ci`, `prueba-tecnica`, `disenos`, `focus`, `english`, `final-design`, `common-components`, `access`, `brand`, `patients` (the last three only on this computer).
+**Git:** pushed to GitHub on 2026-12-23. Chained branches: `main`, `ci`, `prueba-tecnica`, `disenos`, `focus`, `english`, `final-design`, `common-components`, `access`, `brand`, `patients`, `exams` (the last four only on this computer).
 
 **Technical proof passed on 2026-12-23**, in Edge, desktop and phone sizes: 80 tests (`npm run test:browser`, about 5 min).
 - `src/core/database/`: persistent SQLite, offline, migrations with a prior copy.
@@ -68,6 +70,8 @@ Its code was removed from the branch `access`. To adapt from the tag when each s
 - **Checkbox** in `src/common/` has not been rendered yet; test it with its first use.
 - **Size:** exporting and merging load the whole database in memory; measure on a real phone.
 - **Patients after a merge:** the list is read on opening; the sync screens must reload it. Merging is field by field, so two devices can leave a minor without guardian (one changes the birth date, the other clears the name); the next edit of that patient asks for it. A conflict can offer an empty value. Edit with the patient the form was opened with (`changesOf`).
+
+- **Exam conflicts:** the option is the JSON of the whole exam; the conflict screen must show both exams formatted, side by side.
 
 ## To verify
 - iPhone, Safari and a real Android. Nothing from the technical proof has run there.

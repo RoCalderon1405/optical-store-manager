@@ -7,7 +7,7 @@ export type Field = { value: string; device: string; number: number };
 export type Payment = { id: string; patientId: string; cents: number; date: string };
 export type State = {
   vector: Vector;
-  /** `patient/<id>/<field>` and `setting/<key>`. */
+  /** `patient/<id>/<field>`, `setting/<key>` and `exam/<patientId>/<examId>` (a whole exam). */
   fields: Record<string, Field>;
   payments: Record<string, Payment>;
 };
