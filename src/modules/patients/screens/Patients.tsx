@@ -6,6 +6,7 @@ import { type Patient, searchPatients } from "../domain";
 import { listPatients } from "../use-cases";
 import { PatientForm } from "./PatientForm";
 import { PatientRecord } from "./PatientRecord";
+import type { Invite } from "./RegistrationTools";
 import "./patients.css";
 
 /** How to move between addresses; the app owns the history. */
@@ -28,7 +29,7 @@ const useWide = () => useSyncExternalStore(onWideChange, () => wideQuery.matches
 /** Rows drawn at a time: all 5,000 took over a second on a slowed processor. */
 const PAGE = 100;
 
-export function Patients({ database, page, id, examId, exams, notice, nav, onDirty }: {
+export function Patients({ database, page, id, examId, exams, notice, invite, onSetup, nav, onDirty }: {
   database: Database;
   page: "home" | "new" | "record" | "edit" | "exam";
   id?: string;
@@ -37,6 +38,9 @@ export function Patients({ database, page, id, examId, exams, notice, nav, onDir
   /** The exams of the patient on screen: inside the record, or their form on the "exam" page. */
   exams: (patient: Patient) => ReactNode;
   notice: ReactNode;
+  /** The registration link of the store, offered when registering. */
+  invite: Invite;
+  onSetup: () => void;
   nav: Nav;
   onDirty: (dirty: boolean) => void;
 }) {
@@ -150,7 +154,7 @@ export function Patients({ database, page, id, examId, exams, notice, nav, onDir
     if (page === "record") return <PatientRecord patient={patient!} wide={wide} onBack={nav.home} onEdit={() => nav.go(`#paciente/${id}/editar`)}>{exams(patient!)}</PatientRecord>;
     if (page === "exam") return exams(patient!);
     return (
-      <PatientForm key={form} database={database} patient={page === "edit" ? patient : undefined} seed={seed} list={list} onDirty={onDirty} onSaved={saved}
+      <PatientForm key={form} database={database} patient={page === "edit" ? patient : undefined} seed={seed} invite={invite} onSetup={onSetup} list={list} onDirty={onDirty} onSaved={saved}
         onCancel={() => nav.guard(() => nav.leave(id ? `#paciente/${id}` : ""))}
         onOpen={(other) => nav.guard(() => nav.replace(`#paciente/${other}`))} />
     );

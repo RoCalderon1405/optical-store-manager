@@ -61,7 +61,7 @@ export async function unlock(page: Page) {
 
 /** Both themes; the app follows the device while the choice is "Automático". */
 export async function screenshots(page: Page, name: string) {
-  await expect(page.getByRole("status", { name: "Avisos" })).not.toContainText("guardad", { timeout: 6000 });
+  await expect(page.getByRole("status", { name: "Avisos" }).filter({ hasText: "guardad" })).toHaveCount(0, { timeout: 6000 }); // the public page has none
   for (const theme of ["dark", "light"] as const) {
     await page.emulateMedia({ colorScheme: theme });
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);

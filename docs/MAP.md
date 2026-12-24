@@ -8,9 +8,12 @@ Which file corresponds to each thing. Updated when each stage closes.
 | App entry: opens the database, loading and error states | `src/app/main.tsx`, `src/app/app.css` | `e2e/app.spec.ts` |
 | Access: create, unlock, recover (`AccessGate` holds the open keys) | `src/modules/access/` | `test/access.test.ts`, `browser-tests/access.spec.ts`, `e2e/access.spec.ts` |
 | Header, home and moving between screens (unsaved changes warning) | `src/app/Shell.tsx` | `e2e/store.spec.ts` |
-| Store name, logo and colors; Configuración | `src/modules/store/` | `test/store.test.ts`, `browser-tests/sync.spec.ts`, `e2e/store.spec.ts` |
+| Store name, WhatsApp, logo and colors; Configuración | `src/modules/store/` | `test/store.test.ts`, `browser-tests/sync.spec.ts`, `e2e/store.spec.ts` |
 | Patients: validation, age, search, creating and editing | `src/modules/patients/` | `test/patients.test.ts`, `browser-tests/patients.spec.ts`, `browser-tests/sync.spec.ts` |
 | Patient screens: list and search (home), record, register and edit; their addresses and history | `src/modules/patients/screens/`, `src/app/Shell.tsx`, `src/app/history.ts` | `e2e/patients.spec.ts` |
+| Registration without a server: link, message and reading it back | `src/modules/patients/registration.ts` | `test/registration.test.ts` |
+| Public registration page (`/registro`, second Vite entry; never loads the database) | `registro.html`, `src/app/registration.tsx`, `src/modules/patients/screens/Registration.tsx` | `e2e/registration.spec.ts` |
+| Sending the link and pasting the reply in "Nuevo paciente"; fields shared by both forms | `src/modules/patients/screens/RegistrationTools.tsx`, `PatientFields.tsx` | same |
 | Eye exams: rules, recording and correcting; each exam merges whole | `src/modules/exams/` | `test/exams.test.ts`, `browser-tests/exams.spec.ts`, `browser-tests/sync.spec.ts` |
 | Exam screens: section of the patient record and form; `Shell` hands them to the patient screens | `src/modules/exams/screens/`, `src/app/Shell.tsx` | `e2e/exams.spec.ts` |
 | Today in the store's time zone and long dates for screens | `src/common/dates.ts` | `e2e/` |

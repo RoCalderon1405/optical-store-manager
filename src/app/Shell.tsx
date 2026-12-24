@@ -5,6 +5,7 @@ import { Dialog } from "../common/Dialog";
 import type { Database } from "../core/database/connection";
 import { ExamForm } from "../modules/exams/screens/ExamForm";
 import { ExamSection } from "../modules/exams/screens/ExamSection";
+import { registrationLink } from "../modules/patients/registration";
 import { type Nav, Patients } from "../modules/patients/screens/Patients";
 import type { Store } from "../modules/store/domain";
 import { BrandMark } from "../modules/store/screens/BrandMark";
@@ -74,6 +75,11 @@ export function Shell({ database, store, onStore, lock }: { database: Database; 
   // The browser bar follows the header, which only exists here.
   useEffect(() => { window.theme.apply(); return () => { queueMicrotask(window.theme.apply); }; }, [store]);
 
+  const invite = store.name && store.phone ? {
+    storeName: store.name,
+    url: registrationLink(location.origin, { name: store.name, phone: store.phone, ...(store.brand && { primary: store.brand.primary, accent: store.brand.accent }) }),
+  } : undefined;
+
   const brandHome = (e: MouseEvent) => { e.preventDefault(); if (route.page !== "home") guard(home); };
   const openSettings = () => { if (!settings) guard(() => go(SETTINGS)); };
 
@@ -94,7 +100,7 @@ export function Shell({ database, store, onStore, lock }: { database: Database; 
           <Settings database={database} store={store} onSaved={onStore} onDirty={onDirty} />
         </main>
       ) : (
-        <Patients database={database} page={route.page} id={route.id} examId={route.examId} nav={nav} onDirty={onDirty} exams={(patient) => {
+        <Patients database={database} page={route.page} id={route.id} examId={route.examId} nav={nav} onDirty={onDirty} invite={invite} onSetup={openSettings} exams={(patient) => {
           const record = `#paciente/${patient.id}`;
           return route.page === "exam" ? (
             <ExamForm key={`${patient.id}-${route.examId}`} database={database} patient={patient} examId={route.examId} onDirty={onDirty} guard={guard}

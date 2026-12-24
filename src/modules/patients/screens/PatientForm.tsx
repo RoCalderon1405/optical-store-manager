@@ -3,20 +3,24 @@ import { Form } from "@base-ui/react/form";
 import { type ChangeEvent, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { Button } from "../../../common/Button";
-import { Field } from "../../../common/Field";
 import { today } from "../../../common/dates";
 import { notify } from "../../../common/Toast";
 import type { Database } from "../../../core/database/connection";
 import { changesOf, isMinor, type Patient, type PatientDraft, samePhone } from "../domain";
+import { BLANK } from "../registration";
 import { createPatient, updatePatient } from "../use-cases";
+import { PatientFields, useFocusFirstError } from "./PatientFields";
+import { type Invite, RegistrationTools } from "./RegistrationTools";
 
-const EMPTY: Patient = { id: "", name: "", phone: "", email: "", birthDate: "", guardianName: "", guardianPhone: "" };
+const EMPTY: Patient = { id: "", ...BLANK };
 
-export function PatientForm({ database, patient, seed, list, onDirty, onSaved, onCancel, onOpen }: {
+export function PatientForm({ database, patient, seed, invite, onSetup, list, onDirty, onSaved, onCancel, onOpen }: {
   database: Database;
   /** Absent when registering. */
   patient?: Patient;
   seed: { name: string; phone: string };
+  invite: Invite;
+  onSetup: () => void;
   list: Patient[];
   onDirty: (dirty: boolean) => void;
   onSaved: (patient: Patient, stillOpen: boolean) => void;
@@ -34,11 +38,12 @@ export function PatientForm({ database, patient, seed, list, onDirty, onSaved, o
   const [saving, setSaving] = useState(false);
   /** Once it had guardian data the fields stay, so they do not vanish while being erased. */
   const [hadGuardian, setHadGuardian] = useState(!!(opened.guardianName || opened.guardianPhone));
+  /** Each paste draws the fields anew, so nothing half typed stays in them. */
+  const [pasted, setPasted] = useState(0);
   const busy = useRef(false);
   const alive = useRef(true);
   const form = useRef<HTMLFormElement>(null);
-  // Base UI only focuses errors that are there when submitting; these arrive later. First in page order.
-  useEffect(() => { [...(form.current?.querySelectorAll("input") ?? [])].find((input) => errors[input.name])?.focus(); }, [errors]);
+  useFocusFirstError(form, errors);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
   const dirty = Object.keys(changesOf(opened, draft)).length > 0;
@@ -61,6 +66,14 @@ export function PatientForm({ database, patient, seed, list, onDirty, onSaved, o
       setFailed(false);
     },
   });
+
+  function paste(found: PatientDraft) {
+    setDraft(found);
+    setHadGuardian(!!(found.guardianName || found.guardianPhone));
+    setErrors({});
+    setFailed(false);
+    setPasted((n) => n + 1);
+  }
 
   async function save() {
     if (busy.current) return;
@@ -86,23 +99,20 @@ export function PatientForm({ database, patient, seed, list, onDirty, onSaved, o
   return (
     <Form ref={form} className="patient-form" errors={errors} onFormSubmit={save}>
       <h1 tabIndex={-1}>{editing ? "Editar paciente" : "Nuevo paciente"}</h1>
-      <Field {...bind("name")} label="Nombre completo" autoCapitalize="words" />
-      <Field {...bind("phone")} label="Teléfono" hint="10 dígitos" type="tel" />
-      <div role="status">
-        {twins.map((t) => (
-          <p key={t.id} className="twin">
-            Ya está registrado con este teléfono: <a href={`#paciente/${t.id}`} onClick={(e) => { e.preventDefault(); onOpen(t.id); }}>{t.name}</a>
-          </p>
-        ))}
-      </div>
-      <Field {...bind("email")} label="Correo (opcional)" inputMode="email" autoCapitalize="none" spellCheck={false} />
-      <Field {...bind("birthDate")} label="Fecha de nacimiento (opcional)" type="date" />
-      {guardian && (
-        <>
-          <Field {...bind("guardianName")} label="Nombre de su mamá, papá o tutor" autoCapitalize="words" />
-          <Field {...bind("guardianPhone")} label="Teléfono del tutor (opcional)" type="tel" />
-        </>
+      {!editing && (
+        <RegistrationTools invite={invite} phone={draft.phone} typed={Object.values(draft).some((v) => v.trim())} onSetup={onSetup} onUse={paste} />
       )}
+      <div key={pasted}>
+        <PatientFields bind={bind} guardian={guardian} afterPhone={(
+          <div role="status">
+            {twins.map((t) => (
+              <p key={t.id} className="twin">
+                Ya está registrado con este teléfono: <a href={`#paciente/${t.id}`} onClick={(e) => { e.preventDefault(); onOpen(t.id); }}>{t.name}</a>
+              </p>
+            ))}
+          </div>
+        )} />
+      </div>
       {failed && <p role="alert" className="ui-error mt-4">No se pudo guardar y no se cambió nada. Vuelve a intentar.</p>}
       <div className="form-actions">
         <Button onClick={onCancel}>Cancelar</Button>

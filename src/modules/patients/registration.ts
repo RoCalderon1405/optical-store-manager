@@ -3,7 +3,7 @@
  * and how it is read. No DOM, clock or database.
  */
 import { isReadable } from "../../shared/palette";
-import { collapse, phone } from "../../shared/validation";
+import { birthDate, collapse, phone } from "../../shared/validation";
 import type { PatientDraft } from "./domain";
 
 export type RegistrationLink = { name: string; phone: string; primary?: string; accent?: string };
@@ -79,6 +79,19 @@ export function readRegistrationMessage(text: string): Partial<PatientDraft> | "
   if (new Set(fields.map(([key]) => key)).size !== fields.length) return undefined;
   const draft: Partial<PatientDraft> = Object.fromEntries(fields.filter(([, value]) => value));
   return draft.name && draft.phone ? draft : undefined;
+}
+
+export const BLANK: PatientDraft = { name: "", phone: "", email: "", birthDate: "", guardianName: "", guardianPhone: "" };
+
+/**
+ * A whole form from a pasted registration: what did not come is blank, so two people never mix. A date the
+ * date field could not show is returned apart, so that it does not vanish unnoticed.
+ */
+export function fromRegistration(found: Partial<PatientDraft>) {
+  const draft = { ...BLANK, ...found };
+  const unreadDate = draft.birthDate && !birthDate.safeParse(draft.birthDate).success ? draft.birthDate : "";
+  if (unreadDate) draft.birthDate = "";
+  return { draft, unreadDate };
 }
 
 /** Without a phone, WhatsApp asks which chat to send it to. */

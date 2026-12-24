@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PatientDraft } from "../src/modules/patients/domain";
 import {
-  readRegistrationLink, readRegistrationMessage, registrationLink, registrationMessage, whatsappLink,
+  fromRegistration, readRegistrationLink, readRegistrationMessage, registrationLink, registrationMessage, whatsappLink,
 } from "../src/modules/patients/registration";
 
 const draft = (data: Partial<PatientDraft> = {}): PatientDraft =>
@@ -88,5 +88,16 @@ describe("WhatsApp link", () => {
     const url = new URL(whatsappLink("4495550101", text));
     expect([url.origin, url.pathname, url.searchParams.get("text")]).toEqual(["https://wa.me", "/524495550101", text]);
     for (const phone of [undefined, "", "abc"]) expect(whatsappLink(phone, "a b")).toBe("https://wa.me/?text=a%20b");
+  });
+});
+
+describe("filling the form from a registration", () => {
+  it("leaves blank what did not come", () => {
+    expect(fromRegistration(basic)).toEqual({ draft: draft(), unreadDate: "" });
+  });
+  it("returns apart a birth date the date field could not show", () => {
+    for (const birthDate of ["09/03/2015", "2015-02-30", "0000-01-01"])
+      expect(fromRegistration({ ...basic, birthDate })).toEqual({ draft: draft(), unreadDate: birthDate });
+    expect(fromRegistration({ ...basic, birthDate: "2015-03-09" })).toEqual({ draft: draft({ birthDate: "2015-03-09" }), unreadDate: "" });
   });
 });

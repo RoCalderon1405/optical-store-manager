@@ -51,6 +51,8 @@ One row per decision in force. If something changes, add a new row and mark the 
 | 2026-12-23 | Addresses carry only a random id, and each history entry is numbered by the app | Nobody's name or phone stays in the browser history, and the unsaved changes warning can undo any jump | A router library |
 | 2026-12-23 | Each exam is stored and merged whole, as one JSON value | Field by field could join the sphere of one device with the axis of another: a prescription nobody measured | Field by field, as patients |
 | 2026-12-23 | Sphere and cylinder require a typed sign; an axis without cylinder is refused | Guessing the sign can give the opposite lens | Assuming plus or minus |
+| 2026-12-23 | The registration link carries the store's name, WhatsApp and colours in the fragment; the page is a separate entry that keeps nothing | The fragment never reaches a server, and a patient's phone never loads the store's app | Query parameters; a route inside the app |
+| 2026-12-23 | A pasted registration replaces the whole form and is reviewed before saving; two in one text are refused | Two people never mix, and pasted text is not trusted | Filling only the empty fields; saving directly |
 
 ## To be decided
 - Whether the price includes updates, or they are charged separately.

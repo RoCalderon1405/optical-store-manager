@@ -16,9 +16,10 @@ Read at the start of every session and updated at the end.
    - Done: patient screens: list with search, record, register and edit, with a general unsaved changes warning (branch `patients`).
    - Done: exam data layer, `src/modules/exams/`: migration 5, validation and merging of whole exams (branch `exams`).
    - Done: exam screens inside the patient record: newest and earlier exams, recording and correcting (branch `exams`).
-   - Next: registration by WhatsApp; then the Drive backup.
+   - Done: registration by WhatsApp: the store's number in Configuración, the public page `/registro`, and sending the link and pasting the reply in "Nuevo paciente" (branch `registration`). Pending: the owner's trial, and real phones and WhatsApp.
+   - Next: the Drive backup.
    - Mockup for reference: `npm run disenos`, then http://localhost:5196/
-2. **Pull requests:** every branch is pushed. #1 (`ci` into `main`) is merged and its CI was green. The owner made the repository public temporarily on 2026-12-23 and will make it private again at the end of the session. The GitHub connector can read it but gets 403 opening pull requests: the Claude GitHub app needs write access; GitHub CLI is not installed, by the owner's choice. Pending order: `prueba-tecnica`, `disenos`, `focus`, `english`, `final-design`, `common-components`, `access`, `brand`, `patients` and `exams`, each based on the previous one; merge only with green CI.
+2. **Pull requests:** every branch is pushed. #1 (`ci` into `main`) is merged and its CI was green. The owner made the repository public temporarily on 2026-12-23 and will make it private again at the end of the session. The GitHub connector can read it but gets 403 opening pull requests: the Claude GitHub app needs write access; GitHub CLI is not installed, by the owner's choice. Pending order: `prueba-tecnica`, `disenos`, `focus`, `english`, `final-design`, `common-components`, `access`, `brand`, `patients`, `exams` and `registration`, each based on the previous one; merge only with green CI.
 3. Manual CI job with WebKit on macOS. If it does not support the storage, record it as "not verified".
 
 ## Later ideas
@@ -26,7 +27,7 @@ Ideas that come up along the way are written here, not built.
 - Void an exam recorded by mistake or on the wrong patient (exams cannot be deleted because they would reappear when merging). Solve before using real patients.
 
 ## Done
-**Git:** pushed to GitHub on 2026-12-23. Chained branches: `main`, `ci`, `prueba-tecnica`, `disenos`, `focus`, `english`, `final-design`, `common-components`, `access`, `brand`, `patients`, `exams`.
+**Git:** pushed to GitHub on 2026-12-23. Chained branches: `main`, `ci`, `prueba-tecnica`, `disenos`, `focus`, `english`, `final-design`, `common-components`, `access`, `brand`, `patients`, `exams`, `registration`.
 
 **Technical proof passed on 2026-12-23**, in Edge, desktop and phone sizes: 80 tests (`npm run test:browser`, about 5 min).
 - `src/core/database/`: persistent SQLite, offline, migrations with a prior copy.
@@ -79,7 +80,8 @@ Its code was removed from the branch `access`. To adapt from the tag when each s
 - The browser did not promise to keep the data if space runs low (`persist()` answered no). See whether it changes with the installed app.
 - If the system restores the browser profile from a copy, the device identity would be repeated and a change could be ignored. No protection.
 - Patient screens: Android's back button, screen reader, resizing across 980px with a form open, and midnight passing with the app open.
-- `npm run test:browser` in full, phone size included, was last run by `developer` on 2026-12-23; repeat it before closing the stage.
+- Registration with real WhatsApp on Android and iPhone: the new tab, copying, and the text WhatsApp gives when a message is copied (only simulated). Patients can open the link only once the site is published.
+- `npm run test:browser` in full passed on 2026-12-23 at the end of `exams` (124 tests); repeat it before closing the stage.
 - A real full disk (only simulated on write) and a power cut in the middle of an operation.
 - Dark theme: flash on load and browser bar color on real devices.
 - Designs: screen reader, 200% zoom, and fonts on Android and iPhone.

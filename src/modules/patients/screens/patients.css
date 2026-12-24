@@ -37,6 +37,11 @@
 .actions > * { min-width: 120px; }
 
 .patient-form { max-width: 560px; }
+.registration-tools { margin-top: var(--s2); padding: var(--s3); border: 1px solid var(--linea); border-radius: 10px; background: var(--suave); }
+.registration-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.registration-actions > * { flex: 1 1 auto; }
+.registration-tools > p:not(:empty), .registration-tools > input { margin-top: var(--s2); }
+.registration-tools > [data-variant="text"] { margin-left: calc(-1 * var(--s4)); }
 .twin { margin-top: var(--s2); padding-left: var(--s3); border-left: 3px solid var(--acento); }
 .twin a { display: inline-flex; align-items: center; min-height: 44px; color: var(--acento); font-weight: 700; text-decoration: underline; }
 .form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s2); margin-top: var(--s5); }
