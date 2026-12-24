@@ -154,7 +154,11 @@ const sync = (p: Page, choices: Choices = {}, now?: string) =>
   );
 /** Returns "ok" or the error message. */
 const trySync = (p: Page) => sync(p).then(() => "ok", (e: Error) => e.message);
-const comparisonOf = (p: Page) => p.evaluate(async () => (await window.testApi.backup.check({ database: window.database, drive: window.drive, keys: window.keys })).comparison);
+/** The manual "Buscar cambios". */
+const look = (p: Page) => p.evaluate(async () => {
+  const r = await window.testApi.backup.backUp({ database: window.database, drive: window.drive, keys: window.keys });
+  return { comparison: r.comparison, time: r.time, newer: r.newer, uploaded: r.uploaded };
+});
 const syncAll = async (pages: Page[]) => {
   for (const p of [...pages, ...pages]) expect((await sync(p)).conflicts).toEqual([]);
 };
@@ -226,13 +230,12 @@ test("the plan's table: update, upload and merge", async ({ launch }) => {
   const drive = new FakeDrive();
   const [a, b] = (await team(launch, drive, ["phone", "computer"])).pages as [Page, Page];
   const id = await addPatient(a);
-  expect(await comparisonOf(a)).toBe("here");
   expect(await sync(a)).toMatchObject({ comparison: "here", uploaded: true, changed: false });
   expect(await sync(a)).toMatchObject({ comparison: "same", uploaded: false, changed: false });
 
   // Drive newer and no changes here: it is offered, and looking changes nothing.
   const before = await fingerprint(b);
-  const offer = await b.evaluate(() => window.testApi.backup.check({ database: window.database, drive: window.drive, keys: window.keys }));
+  const offer = await look(b);
   expect(offer).toMatchObject({ comparison: "drive", time: expect.stringMatching(/Z$/) });
   expect(await fingerprint(b)).toBe(before);
   expect(await sync(b)).toMatchObject({ comparison: "drive", changed: true });
@@ -430,7 +433,7 @@ test("unable to write the incoming file, everything stops, without taking it as 
     const uploads = drive.received.length;
     await breakDisk(b, broken);
     expect(await trySync(b)).toContain("espacio");
-    await expect(comparisonOf(b)).rejects.toThrow("espacio");
+    await expect(look(b)).rejects.toThrow("espacio");
     expect(await importInto(b, file)).toEqual({ error: "failure" });
     expect(await replaceDb()).toBe("failure");
     expect(await snapshot(b)).toEqual(before);
@@ -465,6 +468,41 @@ test("a backup left truncated is deleted and does not displace the good one of t
   expect(drive.files.size).toBe(2);
   expect(await importInto(b, [...drive.files.get(good!)!.bytes])).toEqual({ changed: true, conflicts: [] });
   expect(total(await snapshot(b))).toBe(1);
+});
+
+test("a truncated or newer-version file left in Drive does not take the place of the good one of its day", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const [a] = (await team(launch, drive, ["phone"])).pages as [Page];
+  const id = await addPatient(a);
+  const upload = async (time: string) => {
+    await addPayment(a, id, 1);
+    expect(await sync(a, {}, time)).toMatchObject({ uploaded: true });
+  };
+  const keys = () => new Set(drive.files.keys());
+  /** A cut upload that stays, as when the tab is closed before it is checked. */
+  const leftover = async (time: string) => {
+    const before = keys();
+    await addPayment(a, id, 1);
+    drive.failures = { upload: "truncate", delete: "error" };
+    await expect(sync(a, {}, time)).rejects.toThrow("no quedó completo");
+    drive.failures = {};
+    return [...keys()].find((k) => !before.has(k))!;
+  };
+  await upload("2026-03-01T10:00:00Z");
+  const [good] = keys();
+  const cut = await leftover("2026-03-01T18:00:00Z");
+  // Then what a newer version of the app would have left that same day.
+  const bytes = await a.evaluate(async () => {
+    const content = new Uint8Array(await window.database.exportBytes());
+    content[63] = 99; // user_version
+    return Array.from(await window.testApi.encryption.encrypt(window.keys, content));
+  });
+  const newer = await drive.call("upload", `gestor_${await identity(a)}_00000099_2026-03-01T19-00-00Z.gop`, Buffer.from(bytes).toString("base64")) as string;
+
+  for (const time of ["2026-03-02T10:00:00Z", "2026-03-02T18:00:00Z", "2026-03-03T10:00:00Z", "2026-03-03T18:00:00Z"]) {
+    await upload(time);
+    for (const k of [good!, cut, newer]) expect(drive.files.has(k)).toBe(true);
+  }
 });
 
 test("a failure or a close in the middle of applying leaves nothing half done", async ({ launch }) => {
@@ -927,7 +965,11 @@ test("random history among three devices: they converge and no confirmed payment
 
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 const brandOf = (primary: string, tone: "dark" | "light") => ({ primary, accent: primary, logo: { png: PNG, tone } });
-const saveStore = (p: Page, changes: object) => p.evaluate((changes) => window.testApi.store.saveStore(window.database, changes), changes);
+/** `opened` is the store the form was filled with; without it, what is stored right now. */
+const saveStore = (p: Page, changes: object, opened?: object) => p.evaluate(async ({ changes, opened }) => {
+  const { store } = window.testApi;
+  return store.saveStore(window.database, changes, (opened as Awaited<ReturnType<typeof store.loadStore>>) ?? await store.loadStore(window.database));
+}, { changes, opened });
 const loadStore = (p: Page) => p.evaluate(() => window.testApi.store.loadStore(window.database));
 /** How many writes of this device the history has seen. */
 const writes = (p: Page) =>
@@ -960,6 +1002,25 @@ test("the name and brand are saved together, only when they change, and survive 
   await p.evaluate(() => window.database.db.run(window.testApi.sql`DROP TRIGGER boom`));
   await p.evaluate(() => window.database.db.run(window.testApi.sql`UPDATE setting SET value = '{"primary":' WHERE key = 'brand'`));
   expect(await loadStore(p)).toEqual({ name: store.name, brand: null, phone: store.phone });
+});
+
+test("Configuración does not overwrite what changed since it was filled", async ({ launch }) => {
+  const p = await withDatabase(await launch());
+  await openDb(p);
+  const filled = await saveStore(p, { name: "Óptica Ficticia", brand: brandOf("#7A3419", "dark"), phone: "4495550101" });
+  // As if it had arrived from another device while the form was open.
+  const arrived = { name: "Óptica Fusionada", brand: brandOf("#1E4D3B", "light"), phone: "4495550199" };
+  await saveStore(p, arrived);
+  const before = await writes(p);
+  for (const changes of [{ name: "Otra" }, { phone: "" }, { phone: "4495550111" }, { brand: brandOf("#5B1A2E", "dark") }])
+    for (let i = 0; i < 2; i++) await expect(saveStore(p, changes, filled)).rejects.toThrow("cambiaron desde que abriste Configuración");
+  expect(await loadStore(p)).toEqual(arrived);
+  expect(await writes(p)).toBe(before);
+
+  // What was not touched stays, and typing what arrived is not a conflict.
+  expect(await saveStore(p, { name: "Óptica Fusionada" }, filled)).toEqual(arrived);
+  await saveStore(p, { phone: "4495550111" }, arrived);
+  expect(await saveStore(p, { name: "Otra" }, filled.name === arrived.name ? filled : arrived)).toEqual({ ...arrived, name: "Otra", phone: "4495550111" });
 });
 
 test("the brand reaches the other device, and two changes to it are one conflict, not a mix", async ({ launch }) => {
@@ -1002,7 +1063,10 @@ const history = (p: Page) =>
   });
 const details = async (p: Page, id: string) => (await snapshot(p)).patients.find((f) => f[0] === id)!.slice(1);
 const change = (p: Page, id: string, changes: Record<string, string>) =>
-  p.evaluate(({ id, changes }) => window.testApi.patients.updatePatient(window.database, id, changes, "2026-12-23"), { id, changes });
+  p.evaluate(async ({ id, changes }) => {
+    const opened = (await window.testApi.patients.listPatients(window.database)).find((x) => x.id === id)!;
+    return window.testApi.patients.updatePatient(window.database, id, opened, changes, "2026-12-23");
+  }, { id, changes });
 
 /** Two devices of an older version with the same patient and payment, and keys of the same store. */
 async function pairAt(launch: Launch, version = 3) {
@@ -1103,7 +1167,7 @@ const addExam = (p: Page, patientId: string, draft: ExamDraft) =>
   p.evaluate(({ patientId, draft }) => window.testApi.exams.createExam(window.database, patientId, draft, "2026-12-23"), { patientId, draft });
 const changeExam = (p: Page, opened: Exam, draft: ExamDraft) =>
   p.evaluate(({ opened, draft }) => window.testApi.exams.updateExam(window.database, opened.id, opened, draft, "2026-12-23"), { opened, draft });
-const examsOf = (p: Page, patientId: string) => p.evaluate((id) => window.testApi.exams.listExams(window.database, id), patientId);
+const examsOf = (p: Page, patientId: string) => p.evaluate(async (id) => (await window.testApi.exams.listExams(window.database, id)).exams, patientId);
 const examRows = (p: Page) =>
   p.evaluate(async () => (await window.database.db.values(window.testApi.sql`SELECT id, patient_id, data FROM exam ORDER BY id`)) as unknown as string[][]);
 
@@ -1299,6 +1363,34 @@ test("with something newer in Drive it uploads its own changes without merging t
   expect(r).toMatchObject({ newer: { both: false }, uploaded: false });
   expect((await snapshot(a)).patients).toHaveLength(1);
   expect(drive.received).toHaveLength(uploads);
+});
+
+test("looking by hand also uploads its own changes when both sides changed, without merging", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const [a, b] = (await team(launch, drive, ["phone", "computer"])).pages as [Page, Page];
+  await addPatient(a);
+  await sync(a);
+  await addPatient(b, undefined, "Fulana Ficticia");
+  expect(await look(b)).toMatchObject({ comparison: "both", newer: { both: true }, uploaded: true });
+  expect(drive.of(await identity(b))).toHaveLength(1);
+  expect((await snapshot(b)).patients).toHaveLength(1);
+  // Again with nothing new: nothing else goes up.
+  expect(await look(b)).toMatchObject({ uploaded: false });
+});
+
+test("without being able to store since when, changes without backup warn at once", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const [a] = (await team(launch, drive, ["phone"])).pages as [Page];
+  drive.failures.upload = "error";
+  await a.evaluate(() => { Storage.prototype.setItem = () => { throw new DOMException("full", "QuotaExceededError"); }; });
+  await startSession(a);
+  const warned = () => a.evaluate(() => { const { overdue, unstored } = window.session.status(); return { overdue, unstored }; });
+  await expect.poll(warned).toEqual({ overdue: false, unstored: true });
+  await addPatient(a);
+  await expect.poll(warned).toEqual({ overdue: true, unstored: true });
+  drive.failures = {};
+  await addPatient(a);
+  await expect.poll(warned).toEqual({ overdue: false, unstored: true });
 });
 
 test("after stopping, which is locking, nothing else is uploaded or merged", async ({ launch }) => {

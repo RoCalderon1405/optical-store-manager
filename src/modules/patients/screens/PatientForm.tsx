@@ -3,11 +3,11 @@ import { Form } from "@base-ui/react/form";
 import { type ChangeEvent, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { Button } from "../../../common/Button";
-import { today } from "../../../common/dates";
+import { longDate, today } from "../../../common/dates";
 import { notify } from "../../../common/Toast";
 import type { Database } from "../../../core/database/connection";
-import { birthDate } from "../../../shared/validation";
-import { changesOf, isMinor, type Patient, type PatientDraft, samePhone } from "../domain";
+import { birthDate, showPhone } from "../../../shared/validation";
+import { changesOf, isMinor, type Patient, type PatientDraft, samePhone, StalePatientError } from "../domain";
 import { BLANK } from "../registration";
 import { createPatient, updatePatient } from "../use-cases";
 import { PatientFields, useFocusFirstError } from "./PatientFields";
@@ -15,7 +15,17 @@ import { type Invite, RegistrationTools } from "./RegistrationTools";
 
 const EMPTY: Patient = { id: "", ...BLANK };
 
-export function PatientForm({ database, patient, seed, invite, onSetup, list, onDirty, onSaved, onCancel, onOpen }: {
+const LABELS: Record<keyof PatientDraft, string> = {
+  name: "Nombre", phone: "Teléfono", email: "Correo", birthDate: "Fecha de nacimiento",
+  guardianName: "Tutor", guardianPhone: "Teléfono del tutor",
+};
+function shown(key: keyof PatientDraft, value: string) {
+  if (!value) return "Sin dato";
+  if (key === "phone" || key === "guardianPhone") return showPhone(value);
+  return key === "birthDate" && z.iso.date().safeParse(value).success ? longDate(value) : value;
+}
+
+export function PatientForm({ database, patient, seed, invite, onSetup, list, onDirty, onSaved, onRead, onCancel, onOpen }: {
   database: Database;
   /** Absent when registering. */
   patient?: Patient;
@@ -25,11 +35,15 @@ export function PatientForm({ database, patient, seed, invite, onSetup, list, on
   list: Patient[];
   onDirty: (dirty: boolean) => void;
   onSaved: (patient: Patient, stillOpen: boolean) => void;
+  /** The stored data turned out to be other than the list's. */
+  onRead: (patient: Patient) => void;
   onCancel: () => void;
   onOpen: (id: string) => void;
 }) {
   // As it was when the form opened: only what differs from this is sent.
-  const [opened] = useState(() => patient ?? { ...EMPTY, name: seed.name, phone: seed.phone });
+  const [opened, setOpened] = useState(() => patient ?? { ...EMPTY, name: seed.name, phone: seed.phone });
+  /** What a save was refused for. */
+  const [stale, setStale] = useState<StalePatientError>();
   const [draft, setDraft] = useState<PatientDraft>(() => {
     const { id: _, ...fields } = opened;
     return fields;
@@ -85,17 +99,23 @@ export function PatientForm({ database, patient, seed, invite, onSetup, list, on
     busy.current = true;
     setSaving(true);
     setFailed(false);
+    setStale(undefined);
     setErrors({});
     try {
       const saved = editing
-        ? await updatePatient(database, opened.id, changesOf(opened, draft), today())
+        ? await updatePatient(database, opened.id, opened, changesOf(opened, draft), today())
         : await createPatient(database, draft, today());
       notify(editing ? "Cambios guardados" : "Paciente guardado");
       onSaved(saved, alive.current);
     } catch (e) {
       // Reversed so that the first message of each field is the one that stays.
       if (e instanceof z.ZodError) setErrors(Object.fromEntries(e.issues.map((i) => [String(i.path[0]), i.message]).reverse()));
-      else setFailed(true);
+      else if (e instanceof StalePatientError) {
+        setStale(e);
+        // Seen now: saving again writes over it knowingly. What was typed stays.
+        setOpened((o) => ({ ...o, ...Object.fromEntries(e.fields.map((k) => [k, e.stored[k]])) }));
+        onRead(e.stored);
+      } else setFailed(true);
       busy.current = false;
       setSaving(false);
     }
@@ -120,6 +140,14 @@ export function PatientForm({ database, patient, seed, invite, onSetup, list, on
         )} />
       </div>
       {failed && <p role="alert" className="ui-error mt-4">No se pudo guardar y no se cambió nada. Vuelve a intentar.</p>}
+      {stale && (
+        <div role="alert" className="mt-4">
+          <p className="ui-error">{stale.message}</p>
+          <p>Ahora dice:</p>
+          <ul>{stale.fields.map((k) => <li key={k}>{LABELS[k]}: <b>{shown(k, stale.stored[k])}</b></li>)}</ul>
+          <p>Lo que escribiste sigue aquí. Si guardas otra vez, se quedará lo del formulario.</p>
+        </div>
+      )}
       <div className="form-actions">
         <Button onClick={onCancel}>Cancelar</Button>
         <Button type="submit" variant="solid" disabled={saving}>{saving ? "Guardando…" : editing ? "Guardar cambios" : "Guardar paciente"}</Button>

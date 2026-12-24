@@ -4,7 +4,7 @@ import { Button } from "../common/Button";
 import { Dialog } from "../common/Dialog";
 import type { Database } from "../core/database/connection";
 import type { Keys } from "../core/encryption/encryption";
-import { DRIVE_SCOPE, forgetToken, hasPermission } from "../core/google/auth";
+import { DRIVE_SCOPE, forgetToken, hasPermission, isConfigured } from "../core/google/auth";
 import { createDrive } from "../core/google/drive";
 import { Backup } from "../modules/backup/screens/Backup";
 import { createBackupSession } from "../modules/backup/use-cases";
@@ -48,7 +48,7 @@ export function Shell({ database, keys, onKeys, store, onStore, lock }: {
   lock: () => void;
 }) {
   const [session] = useState(() => createBackupSession({ database, keys, onKeys, drive: createDrive(), permitted: () => hasPermission(DRIVE_SCOPE), forget: forgetToken }));
-  const { newer, overdue } = useSyncExternalStore(session.subscribe, session.status);
+  const { newer, overdue, unstored, connected } = useSyncExternalStore(session.subscribe, session.status);
   /** Grows when a backup brought data: what is on screen is read again. */
   const [version, setVersion] = useState(0);
   const [route, setRoute] = useState(readRoute);
@@ -119,7 +119,7 @@ export function Shell({ database, keys, onKeys, store, onStore, lock }: {
       </header>
       {overdue && (
         <div className="shell-warning" role="alert">
-          <p><b>Llevas 3 días o más sin respaldar tus cambios.</b> Si este dispositivo se pierde o se daña, se pierden.</p>
+          <p><b>{unstored ? "Tienes cambios sin respaldar." : "Llevas 3 días o más sin respaldar tus cambios."}</b> Si este dispositivo se pierde o se daña, se pierden.</p>
           {!backup && <Button variant="solid" onClick={() => guard(() => go(BACKUP))}>Respaldar ahora</Button>}
         </div>
       )}
@@ -127,6 +127,13 @@ export function Shell({ database, keys, onKeys, store, onStore, lock }: {
         <div className="shell-notice" role="status">
           <p>Hay datos más nuevos en tu Drive.</p>
           <Button onClick={() => guard(() => go(BACKUP))}>Ir a Respaldo</Button>
+        </div>
+      )}
+      {/* Only the most important notice. Asking Google needs a tap, which is in Respaldo. */}
+      {!backup && !overdue && !newer && connected && isConfigured() && !hasPermission(DRIVE_SCOPE) && (
+        <div className="shell-notice" role="status">
+          <p>El permiso de Google terminó: tus cambios ya no se respaldan solos.</p>
+          <Button onClick={() => guard(() => go(BACKUP))}>Buscar cambios</Button>
         </div>
       )}
       {route.page === "settings" ? (

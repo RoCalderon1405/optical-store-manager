@@ -46,7 +46,7 @@ export function ExamForm({ examId, guard, onBack, ...props }: Props & { examId?:
     let current = true;
     // Only this patient's exams: one of somebody else is not found.
     listExams(database, patient.id).then(
-      (list) => { if (current) setState(list.find((e) => e.id === examId) ?? "missing"); },
+      ({ exams }) => { if (current) setState(exams.find((e) => e.id === examId) ?? "missing"); },
       () => { if (current) setState("failed"); },
     );
     return () => { current = false; };

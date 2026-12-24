@@ -37,7 +37,7 @@ const attempt = (p: Page, action: { patientId?: string; opened?: Exam; data: Exa
       ),
     { ...action, today: TODAY },
   );
-const list = (p: Page, patientId: string) => p.evaluate((id) => window.testApi.exams.listExams(window.database, id), patientId);
+const list = (p: Page, patientId: string) => p.evaluate(async (id) => (await window.testApi.exams.listExams(window.database, id)).exams, patientId);
 const writes = (p: Page) =>
   p.evaluate(async () => {
     const rows = async (c: string) => (await window.database.db.values(window.testApi.sql.raw(c))) as unknown as (string | number)[][];
@@ -114,6 +114,22 @@ test("what fails changes nothing and its error does not carry the exam", async (
   }
   expect(await fingerprint(page)).toBe(bytes);
   expect(await list(page, patientId)).toEqual([opened]);
+});
+
+test("a row that is valid JSON but not an exam is left out and counted, and stays stored", async ({ launch }) => {
+  const page = await withDatabase(await launch());
+  await openDb(page);
+  const patientId = await addPatient(page);
+  const good = await create(page, patientId);
+  await page.evaluate(async (patientId) => {
+    for (const [i, data] of ["{}", "null", "[]", '{"date":"2026-01-01","right":null}'].entries())
+      await window.database.db.run(window.testApi.sql`INSERT INTO exam VALUES (${"damaged" + i}, ${patientId}, ${data})`);
+  }, patientId);
+  const bytes = await fingerprint(page);
+  expect(await page.evaluate((id) => window.testApi.exams.listExams(window.database, id), patientId)).toEqual({ exams: [good], unreadable: 4 });
+  // Nor is it overwritten by a form that was opened before it was damaged.
+  expect(await attempt(page, { opened: { ...good, id: "damaged0" }, data: draft })).toMatchObject({ code: "stale-exam" });
+  expect(await fingerprint(page)).toBe(bytes);
 });
 
 test("an exam keeps its identifier and patient, is not deleted and holds valid JSON", async ({ launch }) => {

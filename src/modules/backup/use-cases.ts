@@ -49,22 +49,24 @@ async function readDrive({ database, drive, keys }: Context) {
     // In the name the time has no colons.
     return m ? [{ id, name, device: m[1]!, upload: Number(m[2]), time: m[3]!.replace(/-(\d\d)-(\d\dZ)$/, ":$1:$2"), day: m[4]! }] : [];
   });
-  const remotes: { device: string; time: string; latest: boolean; state: State }[] = [];
+  const remotes: { id: string; device: string; time: string; latest: boolean; state: State }[] = [];
   const notices: Notice[] = [];
+  const unreadable = new Set<string>();
   for (const device of new Set(files.map((a) => a.device))) {
     const series = files.filter((a) => a.device === device).sort((a, b) => b.upload - a.upload);
     for (const [i, a] of series.entries()) {
       try {
         const state = await openFile(database, keys, await drive.download(a.id));
-        remotes.push({ device, time: a.time, latest: i === 0, state });
+        remotes.push({ id: a.id, device, time: a.time, latest: i === 0, state });
         break;
       } catch (e) {
         if (!discardable(e)) throw e;
+        unreadable.add(a.id);
         notices.push({ file: a.name, code: e.code, message: e.message });
       }
     }
   }
-  return { files, remotes, notices };
+  return { files, remotes, notices, unreadable };
 }
 
 function comparisonOf(local: State, remotes: { time: string; state: State }[]) {
@@ -74,14 +76,44 @@ function comparisonOf(local: State, remotes: { time: string; state: State }[]) {
   return { comparison, time };
 }
 
-/** For asking "¿Actualizar?" without changing anything. */
-export async function check(context: Context) {
-  const { remotes, notices } = await readDrive(context);
-  return { ...comparisonOf((await readLocal(context.database)).state, remotes), notices };
+type Found = Awaited<ReturnType<typeof readDrive>>;
+
+/**
+ * Deletes the surplus backups of this device. One that cannot be opened does not count as kept and is
+ * left in Drive: it may come from a newer version. Before deleting one of a day, what stays of that day
+ * has to open: a cut upload can be left there without anyone having tried it since.
+ */
+async function retain({ database, drive, keys }: Context, own: { id: string; name: string; upload: number; day: string }[], opened: Set<string>, { unreadable, notices }: Found) {
+  for (;;) {
+    const usable = own.filter((a) => !unreadable.has(a.id));
+    const doomed = surplus(usable);
+    const unchecked = usable.find((a) => !opened.has(a.id) && !doomed.includes(a) && doomed.some((d) => d.day === a.day));
+    if (!unchecked) {
+      for (const old of doomed) {
+        try {
+          await drive.delete(old.id);
+        } catch (e) {
+          notices.push({ file: old.name, code: "not-deleted", message: (e as Error).message });
+        }
+      }
+      return;
+    }
+    try {
+      await openFile(database, keys, await drive.download(unchecked.id));
+      opened.add(unchecked.id);
+    } catch (e) {
+      // Without knowing whether it opens, nothing is deleted this time.
+      if (!discardable(e)) return;
+      unreadable.add(unchecked.id);
+      notices.push({ file: unchecked.name, code: e.code, message: e.message });
+    }
+  }
 }
 
 /** Uploads what is here, unless the newest backup of this device already has it. It never merges. */
-async function uploadOwn({ database, drive, keys }: Context, { files, remotes, notices }: Awaited<ReturnType<typeof readDrive>>, now: Date) {
+async function uploadOwn(context: Context, found: Found, now: Date) {
+  const { database, drive, keys } = context;
+  const { files, remotes } = found;
   const { state, device } = await readLocal(database);
   const mine = remotes.find((r) => r.device === device && r.latest);
   const hasData = Object.keys(state.vector).length > 0;
@@ -99,13 +131,7 @@ async function uploadOwn({ database, drive, keys }: Context, { files, remotes, n
     }
 
     const own = [...files.filter((a) => a.device === device), { id, name, device, upload, day: now.toISOString().slice(0, 10) }];
-    for (const old of surplus(own)) {
-      try {
-        await drive.delete(old.id);
-      } catch (e) {
-        notices.push({ file: old.name, code: "not-deleted", message: (e as Error).message });
-      }
-    }
+    await retain(context, own, new Set([id, ...remotes.map((r) => r.id)]), found);
   }
   // What was read before exporting: the file has at least this.
   return { state, uploaded, covered: hasData ? state.vector : undefined };
@@ -118,13 +144,14 @@ const newerIn = ({ comparison, time }: ReturnType<typeof comparisonOf>): Newer |
 
 /**
  * Looks and uploads without touching the data here: with something newer in Drive it only says so.
- * `evenIfBoth` also backs up this device's own changes then, which the automatic backup does.
+ * If both sides changed, it also backs up this device's own changes.
  */
-export async function backUp(context: Context & { now?: Date; evenIfBoth?: boolean }) {
+export async function backUp(context: Context & { now?: Date }) {
   const found = await readDrive(context);
   const compared = comparisonOf((await readLocal(context.database)).state, found.remotes);
   const newer = newerIn(compared);
-  const own = !newer || (context.evenIfBoth && newer.both) ? await uploadOwn(context, found, context.now ?? new Date()) : undefined;
+  // With only Drive ahead there is nothing of its own to upload.
+  const own = compared.comparison === "drive" ? undefined : await uploadOwn(context, found, context.now ?? new Date());
   return { ...compared, newer, uploaded: own?.uploaded ?? false, covered: own?.covered, notices: found.notices };
 }
 
@@ -176,6 +203,8 @@ export const backupVector = readVector;
 export type BackupStatus = DeviceState & {
   pending: boolean;
   overdue: boolean;
+  /** This browser cannot remember since when there are changes without a backup. */
+  unstored: boolean;
   busy: boolean;
   /** Why the last Drive operation failed. */
   error?: unknown;
@@ -204,13 +233,14 @@ export function createBackupSession({ database, drive, keys, onKeys = () => {}, 
   let queue: Promise<unknown> = Promise.resolve();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let operation: { busy: boolean; error?: unknown; newer?: Newer; notices: Notice[] } = { busy: false, notices: [] };
-  let status: BackupStatus = { ...device, ...operation, pending: !!device.since, overdue: overdue(device.since, now()) };
+  let status: BackupStatus = { ...device, ...operation, pending: !!device.since, overdue: overdue(device.since, now()), unstored: false };
   const listeners = new Set<() => void>();
 
   function publish() {
     if (vector) device = observe(device, vector, now());
-    writeDeviceState(keys.store, device);
-    status = { ...device, ...operation, pending: !!device.since, overdue: overdue(device.since, now()) };
+    const unstored = !writeDeviceState(keys.store, device);
+    // Without memory the count would start again on every load and never warn: it warns at once.
+    status = { ...device, ...operation, pending: !!device.since, overdue: overdue(device.since, now()) || (unstored && !!device.since), unstored };
     listeners.forEach((l) => l());
   }
   const reread = async () => {
@@ -270,7 +300,7 @@ export function createBackupSession({ database, drive, keys, onKeys = () => {}, 
     // A failure stays in the status; the next change or the button tries again.
     run(async (context) => {
       await reread();
-      return observe(device, vector!, now()).since || operation.newer ? backUp({ ...context, evenIfBoth: true }) : undefined;
+      return observe(device, vector!, now()).since || operation.newer ? backUp(context) : undefined;
     }).catch(() => {});
   };
 

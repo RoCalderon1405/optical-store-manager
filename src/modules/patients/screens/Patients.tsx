@@ -128,8 +128,9 @@ export function Patients({ database, version, page, id, examId, exams, notice, i
     e.preventDefault();
     if (found[0] && found[0].id !== id) nav.go(`#paciente/${found[0].id}`);
   };
+  const keep = (patient: Patient) => setList((all = []) => [...all.filter((p) => p.id !== patient.id), patient]);
   const saved = (patient: Patient, stillOpen: boolean) => {
-    setList((all = []) => [...all.filter((p) => p.id !== patient.id), patient]);
+    keep(patient);
     // If the form is already gone, the unsaved flag belongs to whatever is open now.
     if (!stillOpen) return;
     onDirty(false);
@@ -157,7 +158,7 @@ export function Patients({ database, version, page, id, examId, exams, notice, i
     if (page === "record") return <PatientRecord patient={patient!} wide={wide} onBack={nav.home} onEdit={() => nav.go(`#paciente/${id}/editar`)}>{exams(patient!)}</PatientRecord>;
     if (page === "exam") return exams(patient!);
     return (
-      <PatientForm key={form} database={database} patient={page === "edit" ? patient : undefined} seed={seed} invite={invite} onSetup={onSetup} list={list} onDirty={onDirty} onSaved={saved}
+      <PatientForm key={form} database={database} patient={page === "edit" ? patient : undefined} seed={seed} invite={invite} onSetup={onSetup} list={list} onDirty={onDirty} onSaved={saved} onRead={keep}
         onCancel={() => nav.guard(() => nav.leave(id ? `#paciente/${id}` : ""))}
         onOpen={(other) => nav.guard(() => nav.replace(`#paciente/${other}`))} />
     );

@@ -1,9 +1,12 @@
 /** Listing, recording and correcting exams. They are not deleted. */
 import type { Database } from "../../core/database/connection";
-import { type Exam, examData, type ExamDraft, examSchema, sortExams, StaleExamError } from "./domain";
+import { type Exam, examData, type ExamDraft, examSchema, parseExam, sortExams, StaleExamError } from "./domain";
 import { insertExam, readBirthDate, readExam, readExams, writeExam } from "./repository";
 
-export const listExams = async (database: Database, patientId: string): Promise<Exam[]> => sortExams(await readExams(database, patientId));
+export async function listExams(database: Database, patientId: string): Promise<{ exams: Exam[]; unreadable: number }> {
+  const { exams, unreadable } = await readExams(database, patientId);
+  return { exams: sortExams(exams), unreadable };
+}
 
 export function createExam(database: Database, patientId: string, draft: ExamDraft, today: string): Promise<Exam> {
   return database.db.transaction(async (tx) => {
@@ -24,7 +27,8 @@ export function updateExam(database: Database, id: string, opened: ExamDraft, dr
   return database.db.transaction(async (tx) => {
     const stored = await readExam(tx, id);
     if (!stored) throw new Error("No se encontró ese examen; no se cambió nada.");
-    const current = examData(JSON.parse(stored.data));
+    const found = parseExam(stored.data);
+    const current = found && examData(found);
     if (current !== examData(opened)) throw new StaleExamError();
     const { patientId } = stored;
     const result = examSchema(today, (await readBirthDate(tx, patientId)) ?? "").parse(draft);

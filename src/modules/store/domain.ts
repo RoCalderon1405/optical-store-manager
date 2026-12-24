@@ -40,6 +40,19 @@ export function parseStore(storedName: string | undefined, storedBrand: string |
   return { name: name.safeParse(storedName).data ?? null, brand: brand.safeParse(json).data ?? null, phone: phone.safeParse(storedPhone).data ?? null };
 }
 
+/** What was about to be written had changed in storage since the form was filled. */
+export class StaleStoreError extends Error {
+  readonly code = "stale-store";
+  readonly stored: Store;
+  readonly fields: (keyof Store)[];
+  constructor(stored: Store, fields: (keyof Store)[]) {
+    super("Estos datos cambiaron desde que abriste Configuración; no se guardó nada.");
+    this.name = "StaleStoreError";
+    this.stored = stored;
+    this.fields = fields;
+  }
+}
+
 export type StoreDraft = { name: string; brand: Brand; phone: string };
 
 export const draftOf = (store: Store): StoreDraft => ({

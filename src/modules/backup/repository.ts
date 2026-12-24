@@ -57,11 +57,13 @@ export function readDeviceState(store: string): DeviceState {
   }
 }
 
+/** False if it could not be kept: then it is remembered only while the app is open. */
 export function writeDeviceState(store: string, state: DeviceState) {
   try {
     localStorage.setItem(deviceKey(store), JSON.stringify(state));
+    return true;
   } catch {
-    // Without room it is remembered only while the app is open.
+    return false;
   }
 }
 

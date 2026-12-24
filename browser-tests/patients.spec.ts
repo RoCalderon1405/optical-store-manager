@@ -7,10 +7,14 @@ const TODAY = "2026-12-23";
 const create = (p: Page, data: Partial<PatientDraft>) =>
   p.evaluate(({ data, today }) => window.testApi.patients.createPatient(window.database, data, today), { data, today: TODAY });
 /** The patient as it ends up, or the message of the error. */
-const update = (p: Page, id: string, changes: Partial<PatientDraft>) =>
+/** `opened` is what the form was opened with; without it, what is stored right now. */
+const update = (p: Page, id: string, changes: Partial<PatientDraft>, opened?: PatientDraft) =>
   p.evaluate(
-    ({ id, changes, today }) => window.testApi.patients.updatePatient(window.database, id, changes, today).catch((e: Error) => e.message),
-    { id, changes, today: TODAY },
+    async ({ id, changes, opened, today }) => {
+      const stored = (await window.testApi.patients.listPatients(window.database)).find((x) => x.id === id);
+      return window.testApi.patients.updatePatient(window.database, id, opened ?? stored!, changes, today).catch((e: Error) => e.message);
+    },
+    { id, changes, opened, today: TODAY },
   );
 const list = (p: Page) => p.evaluate(() => window.testApi.patients.listPatients(window.database));
 const writes = (p: Page) =>
@@ -49,10 +53,21 @@ test("registers, edits and keeps after reopening", async ({ launch }) => {
 test("an edit does not overwrite what changed since the form was opened", async ({ launch }) => {
   const page = await withDatabase(await launch());
   await openDb(page);
-  const { id } = await create(page, { name: "Adulto Ficticio", phone: "4495550101" });
+  const opened = await create(page, { name: "Adulto Ficticio", phone: "4495550101" });
+  const { id } = opened;
   // As if it had arrived from another device while the form was open.
   await page.evaluate((id) => window.database.db.run(window.testApi.sql`UPDATE patient SET phone = '4495550199' WHERE id = ${id}`), id);
-  expect(await update(page, id, { email: "adulto@ejemplo.com" })).toMatchObject({ phone: "4495550199", email: "adulto@ejemplo.com" });
+
+  // Writing the field that arrived is refused whole, also when repeated.
+  const bytes = await fingerprint(page);
+  for (let i = 0; i < 2; i++)
+    expect(await update(page, id, { phone: "4495550111", email: "adulto@ejemplo.com" }, opened)).toBe(
+      "Estos datos cambiaron desde que abriste el formulario; no se guardó nada.");
+  expect(await fingerprint(page)).toBe(bytes);
+
+  // Typing what arrived is not a conflict, and what was not touched stays.
+  expect(await update(page, id, { phone: "4495550199", email: "adulto@ejemplo.com" }, opened)).toMatchObject({ phone: "4495550199", email: "adulto@ejemplo.com" });
+  expect(await update(page, id, { name: "Adulto Corregido Ficticio" }, opened)).toMatchObject({ name: "Adulto Corregido Ficticio", phone: "4495550199" });
 });
 
 test("an update that fails leaves nothing changed, also when repeated", async ({ launch }) => {

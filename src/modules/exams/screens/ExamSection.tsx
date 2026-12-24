@@ -56,31 +56,39 @@ export function ExamValue({ value }: { value: string }) {
 
 export function ExamSection({ database, version, patientId, onNew, onEdit }: { database: Database; version: number; patientId: string; onNew: () => void; onEdit: (examId: string) => void }) {
   // Remounted for each patient, so one person's exams are never drawn under another's name.
-  const [exams, setExams] = useState<Exam[] | "failed">();
+  const [found, setFound] = useState<{ exams: Exam[]; unreadable: number } | "failed">();
   const [attempt, setAttempt] = useState(0);
   const [open] = useState(() => justSaved.id);
 
   useEffect(() => { justSaved.id = ""; }, []);
   useEffect(() => {
-    listExams(database, patientId).then(setExams, () => setExams("failed"));
+    listExams(database, patientId).then(setFound, () => setFound("failed"));
   }, [database, patientId, attempt, version]);
 
   const edit = (exam: Exam) => <Button className="exam-edit" onClick={() => onEdit(exam.id)}>Editar examen</Button>;
-  const [newest, ...earlier] = Array.isArray(exams) ? exams : [];
+  const read = found === "failed" ? undefined : found;
+  const [newest, ...earlier] = read?.exams ?? [];
+  const unreadable = read?.unreadable ?? 0;
 
   return (
     <>
       <section className="exams" aria-labelledby="exams-title">
         <div className="exams-head">
           <h2 id="exams-title">Graduación</h2>
-          {Array.isArray(exams) && <Button onClick={onNew}>Nuevo examen</Button>}
+          {read && <Button onClick={onNew}>Nuevo examen</Button>}
         </div>
-        {exams === "failed" ? (
+        {unreadable > 0 && (
+          <p role="alert" className="ui-warning">
+            {unreadable === 1 ? "No se pudo leer un examen de este paciente. No se borró: sigue guardado."
+              : `No se pudieron leer ${unreadable} exámenes de este paciente. No se borraron: siguen guardados.`}
+          </p>
+        )}
+        {found === "failed" ? (
           <>
             <p role="alert">No se pudieron leer los exámenes.</p>
-            <Button onClick={() => { setExams(undefined); setAttempt((n) => n + 1); }}>Reintentar</Button>
+            <Button onClick={() => { setFound(undefined); setAttempt((n) => n + 1); }}>Reintentar</Button>
           </>
-        ) : !exams ? <p role="status">Cargando…</p> : !newest ? <p>Sin examen. Captúralo en esta visita.</p> : (
+        ) : !read ? <p role="status">Cargando…</p> : !newest ? !unreadable && <p>Sin examen. Captúralo en esta visita.</p> : (
           <>
             <p>Examen del {longDate(newest.date)}</p>
             <Measures exam={newest} />

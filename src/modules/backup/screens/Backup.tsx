@@ -41,7 +41,9 @@ export function Backup({ database, session, views, onMerged, onDirty }: {
   const permitted = hasPermission(DRIVE_SCOPE);
   const asking = permitted && !later && !working ? status.newer : undefined;
 
-  useEffect(() => { onDirty(choosing); }, [choosing, onDirty]);
+  // Leaving in the middle of a merge would lose its result or the choice it asks for.
+  const unfinished = choosing || working === "Uniendo…" || working === "Actualizando…";
+  useEffect(() => { onDirty(unfinished); }, [unfinished, onDirty]);
   useEffect(() => () => onDirty(false), [onDirty]);
   // Leaving or locking closes the Google window.
   useEffect(() => () => signing?.abort(), [signing]);
@@ -167,7 +169,8 @@ export function Backup({ database, session, views, onMerged, onDirty }: {
     if (file) void join(async () => new Uint8Array(await file.arrayBuffer()));
   }
 
-  const outcome = (where: Where) => result?.where === where && (
+  // An earlier good news about Drive is no longer true once something failed.
+  const outcome = (where: Where) => result?.where === where && !(where === "drive" && !result.error && status.error) && (
     <p ref={notice} tabIndex={-1} role={result.error ? "alert" : "status"} className={result.error ? "ui-error" : "outcome"}>{result.text}</p>
   );
   const warnings = driveWarnings(status.notices).map((text) => <p key={text} className="ui-warning">{text}</p>);
@@ -221,8 +224,12 @@ export function Backup({ database, session, views, onMerged, onDirty }: {
               <Button variant="solid" onClick={connect} disabled={busy}>{status.connected ? "Buscar cambios" : "Conectar con Google"}</Button>
             )}
             {outcome("drive")}
-            {!result && !working && !!status.error && (
-              <p role="status" className="ui-error">No se pudo respaldar. {messageOf(status.error)} Se volverá a intentar con el próximo cambio o con «Buscar cambios».</p>
+            {/* Not twice when it is already what the last button said. */}
+            {!working && !!status.error && !(result?.error && result.text === messageOf(status.error)) && (
+              <p role="status" className="ui-error">
+                No se pudo respaldar. {messageOf(status.error)}{" "}
+                {permitted ? "Se volverá a intentar con el próximo cambio o con «Buscar cambios»." : "Toca «Buscar cambios» para intentarlo de nuevo."}
+              </p>
             )}
             {status.busy && !working && <p role="status" className="note">Subiendo el respaldo…</p>}
           </>

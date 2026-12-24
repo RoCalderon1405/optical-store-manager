@@ -1,6 +1,6 @@
 /** Name, brand and Configuración under the production headers. Fictional store and logos. */
 import { expect, test, type Page } from "@playwright/test";
-import { createAccess, field, heading, PASSWORD, press, secret, watch } from "./helpers";
+import { captureDatabase, createAccess, field, heading, PASSWORD, press, secret, watch, write } from "./helpers";
 
 const NAME = "Óptica Horizonte";
 const COLOR_LOGO = "disenos/public/logos/horizonte-color.svg";
@@ -200,6 +200,26 @@ test("unsaved changes are asked about before leaving, also with the back button"
   await page.goBack();
   await expect(page.getByRole("searchbox", { name: "Buscar por nombre o teléfono" })).toBeVisible();
   await expect(dialog(page)).toBeHidden();
+});
+
+test("Configuración open while the same data arrives: nothing is overwritten and what was typed stays", async ({ page }) => {
+  await captureDatabase(page);
+  await page.goto("/");
+  await createAccess(page);
+  await press(page, "Configuración");
+  await field(page, "Nombre").fill(NAME);
+  await field(page, "WhatsApp de la óptica (opcional)").fill("4495550101");
+  await save(page);
+  await field(page, "Nombre").fill("Escrita Aquí");
+  await write(page, "UPDATE setting SET value = 'Llegada de Fuera' WHERE key = 'store-name'");
+  await press(page, "Guardar");
+  const alert = page.getByRole("alert");
+  await expect(alert).toContainText("Estos datos cambiaron desde que abriste Configuración; no se guardó nada.");
+  await expect(alert).toContainText("Nombre: Llegada de Fuera");
+  await expect(field(page, "Nombre")).toHaveValue("Escrita Aquí");
+  expect(await write(page, "SELECT value FROM setting WHERE key = 'store-name'", "values")).toEqual([["Llegada de Fuera"]]);
+  await save(page);
+  await expect(page).toHaveTitle("Escrita Aquí");
 });
 
 test("ready palettes, own colours and the theme of this device", async ({ page }) => {

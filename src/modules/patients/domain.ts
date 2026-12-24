@@ -15,6 +15,20 @@ export type PatientDraft = {
 };
 export type Patient = PatientDraft & { id: string };
 
+/** What was about to be written had changed in storage since the form was opened. */
+export class StalePatientError extends Error {
+  readonly code = "stale-patient";
+  /** Not in the message: errors must not carry the data of anyone. */
+  readonly stored: Patient;
+  readonly fields: (keyof PatientDraft)[];
+  constructor(stored: Patient, fields: (keyof PatientDraft)[]) {
+    super("Estos datos cambiaron desde que abriste el formulario; no se guardó nada.");
+    this.name = "StalePatientError";
+    this.stored = stored;
+    this.fields = fields;
+  }
+}
+
 export const isMinor = (birthDate: string, today: string) => birthDate !== "" && age(birthDate, today) < 18;
 
 /** How each field is compared, so that typing the same thing differently is not a change. */

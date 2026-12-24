@@ -322,6 +322,71 @@ test("three days without a backup warn loudly until a confirmed one", async ({ p
   await expect(warning).toBeVisible();
 });
 
+test("without the permission the home says so, and only the most important notice", async ({ page }) => {
+  test.setTimeout(90_000);
+  const google = simulate();
+  await prepare(page, google);
+  const notice = page.locator(".shell-notice");
+  await connect(page);
+  await expect(notice).toHaveCount(0);
+  // The token lives only in memory: a reload loses it.
+  await page.reload();
+  await unlock(page);
+  await expect(page.locator(".shell-notice, .shell-warning")).toHaveCount(0); // on Respaldo
+  await toHome(page);
+  await expect(notice).toContainText("El permiso de Google terminó: tus cambios ya no se respaldan solos.");
+  await shot(page, "17-no-permission");
+  await noSidewaysScroll(page, "drive-size-no-permission");
+  await notice.getByRole("button", { name: "Buscar cambios" }).click();
+  await expect(heading(page, "Respaldo")).toBeFocused();
+  await expect(notice).toHaveCount(0);
+  await press(page, "Buscar cambios"); // signs in again
+  await expect(page.getByText("Todo está al día.")).toBeFocused();
+  await toHome(page);
+  await expect(notice).toHaveCount(0);
+
+  // It ends with the app open.
+  google.drive.token = "another";
+  await register(page, OTHER, "4495550104");
+  await expect(notice).toContainText("El permiso de Google terminó", { timeout: 15_000 });
+
+  // With three days pending, only the warning.
+  await page.clock.setFixedTime(Date.now() + 4 * 24 * 3600_000);
+  await page.reload();
+  await unlock(page);
+  await expect(page.locator(".shell-warning")).toBeVisible();
+  await expect(notice).toHaveCount(0);
+});
+
+test("an automatic failure is seen with an older message on screen, and says what works", async ({ page }) => {
+  const google = simulate();
+  await prepare(page, google);
+  await connect(page);
+  await toHome(page);
+
+  // The change is followed by the upload a few seconds later: by then a success message is on screen.
+  const failingAfter = async (name: string, phone: string) => {
+    await register(page, name, phone);
+    await toList(page);
+    await toBackup(page);
+    await press(page, "Guardar archivo");
+    await expect(page.getByText(/Se inició la descarga/)).toBeVisible();
+  };
+  google.drive.fail = () => "offline";
+  await failingAfter(OTHER, "4495550104");
+  await expect(page.getByText(/No se pudo respaldar\. No hay conexión con Google.*Se volverá a intentar con el próximo cambio/)).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(/Se inició la descarga/)).toBeVisible();
+
+  google.drive.fail = () => undefined;
+  google.drive.token = "another";
+  await toHome(page);
+  await failingAfter("Carla Ficticia", "4495550105");
+  const failure = page.getByText(/No se pudo respaldar\. El permiso de Google venció/);
+  await expect(failure).toContainText("Toca «Buscar cambios» para intentarlo de nuevo.", { timeout: 15_000 });
+  await expect(failure).not.toContainText("próximo cambio");
+  await shot(page, "18-failed-expired");
+});
+
 test("leaving while it updates: what is on screen is still read again", async ({ page, browser }) => {
   const google = simulate();
   await prepare(page, google);
@@ -341,7 +406,10 @@ test("leaving while it updates: what is on screen is still read again", async ({
     await route.fallback();
   });
   await press(other, "Actualizar");
-  await toHome(other);
+  // Leaving now would lose the result or the choice it asks for.
+  await other.getByRole("link", { name: /, inicio$/ }).click();
+  await expect(other.getByRole("dialog", { name: "¿Salir sin guardar?" })).toBeVisible();
+  await press(other, "Salir sin guardar");
   await expect(other.locator(".people b")).toHaveText([NAME]);
   release();
   await expect(other.locator(".people b")).toHaveText([OTHER, NAME]);

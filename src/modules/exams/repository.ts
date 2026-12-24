@@ -3,11 +3,16 @@ import { eq } from "drizzle-orm";
 import type { Database, Transaction } from "../../core/database/connection";
 import { quietWrite } from "../../core/database/errors";
 import { exam, patient } from "../../core/database/schema";
-import type { Exam } from "./domain";
+import { type Exam, parseExam } from "./domain";
 
-export async function readExams(database: Database, patientId: string): Promise<Exam[]> {
+/** A row that is not an exam is left out and counted; it stays stored. */
+export async function readExams(database: Database, patientId: string) {
   const rows = await database.db.select().from(exam).where(eq(exam.patientId, patientId));
-  return rows.map((r) => ({ ...JSON.parse(r.data), id: r.id, patientId: r.patientId }));
+  const exams: Exam[] = rows.flatMap((r) => {
+    const read = parseExam(r.data);
+    return read ? [{ ...read, id: r.id, patientId: r.patientId }] : [];
+  });
+  return { exams, unreadable: rows.length - exams.length };
 }
 
 export async function readExam(tx: Transaction, id: string) {

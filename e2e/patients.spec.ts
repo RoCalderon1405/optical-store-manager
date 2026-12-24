@@ -293,6 +293,31 @@ test("what another device left: a minor without guardian, and a change made whil
   await expect(page.getByText("Tutor: Papá Ficticio")).toBeVisible();
 });
 
+test("a form open while the same data arrives: nothing is overwritten and what was typed stays", async ({ page }) => {
+  await write(page, `INSERT INTO patient (id, name, phone) VALUES ('${ID}', 'Paciente Ficticio', '4495550107')`);
+  await page.reload();
+  await unlock(page);
+  await person(page, "Paciente").click();
+  await press(page, "Editar");
+  await field(page, "Teléfono").fill("4495550222");
+  await field(page, "Correo (opcional)").fill("paciente@example.com");
+  await write(page, `UPDATE patient SET phone = '4495550999', name = 'Paciente Fusionado Ficticio' WHERE id = '${ID}'`);
+  await press(page, "Guardar cambios");
+  const alert = page.getByRole("alert");
+  await expect(alert).toContainText("Estos datos cambiaron desde que abriste el formulario; no se guardó nada.");
+  await expect(alert).toContainText("Teléfono: 449 555 0999");
+  await expect(field(page, "Teléfono")).toHaveValue("4495550222");
+  await expect(field(page, "Correo (opcional)")).toHaveValue("paciente@example.com");
+  expect(await write(page, "SELECT phone, email FROM patient", "values")).toEqual([["4495550999", ""]]);
+  await alert.scrollIntoViewIfNeeded();
+  await screenshots(page, "patients-stale");
+
+  // Having seen it, saving again is on purpose. The name that arrived, untouched, stays.
+  await press(page, "Guardar cambios");
+  await expect(heading(page, "Paciente Fusionado Ficticio")).toBeVisible();
+  expect(await write(page, "SELECT name, phone, email FROM patient", "values")).toEqual([["Paciente Fusionado Ficticio", "4495550222", "paciente@example.com"]]);
+});
+
 test("a long list: a hundred at a time, and going back keeps the search and the place", async ({ page }) => {
   await write(page, `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 150)
     INSERT INTO patient (id, name, phone) SELECT printf('%08d-0000-4000-8000-000000000000', i), printf('Persona Ficticia %03d', i), '4495550100' FROM n`);

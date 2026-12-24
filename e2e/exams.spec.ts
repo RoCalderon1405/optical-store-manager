@@ -304,6 +304,26 @@ test("a stale exam, unknown and foreign exams, and exams that cannot be read", a
   await expect(notes).toHaveValue("Ya revisado");
 });
 
+test("an exam that cannot be read is left out and said so, without deleting it", async ({ page }) => {
+  await addPatient(page, ANA, "Ana Ficticia");
+  await addExam(page, EXAM_A, ANA, { notes: "Legible ficticio" });
+  await write(page, `INSERT INTO exam (id, patient_id, data) VALUES ('${EXAM_B}', '${ANA}', '{"date":"2026-01-10"}')`);
+  await reopen(page);
+  await goTo(page, `#paciente/${ANA}`);
+  await expect(page.getByRole("alert")).toHaveText("No se pudo leer un examen de este paciente. No se borró: sigue guardado.");
+  await expect(page.getByText("Legible ficticio")).toBeVisible();
+  await page.getByRole("alert").scrollIntoViewIfNeeded();
+  await screenshots(page, "exams-unreadable");
+
+  // With none readable it does not say that there is no exam.
+  await write(page, `UPDATE exam SET data = '[]' WHERE id = '${EXAM_A}'`);
+  await reopen(page);
+  await goTo(page, `#paciente/${ANA}`);
+  await expect(page.getByRole("alert")).toContainText("No se pudieron leer 2 exámenes");
+  await expect(page.getByText("Sin examen.")).toHaveCount(0);
+  expect(await write(page, "SELECT count(*) FROM exam", "values")).toEqual([[2]]);
+});
+
 test("switching patients quickly never shows one patient's exam under another's name", async ({ page }) => {
   await addPatient(page, ANA, "Ana Ficticia");
   await addPatient(page, BETO, "Beto Ficticio");

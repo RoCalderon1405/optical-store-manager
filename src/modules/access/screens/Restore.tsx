@@ -35,6 +35,7 @@ export function Restore({ database, onDone, onBack }: { database: Database; onDo
   return (
     <Screen key="restore" title="Abre tu respaldo">
       <p>En el otro dispositivo entra a Configuración, Respaldo y toca “Guardar archivo”. Pasa ese archivo a este dispositivo y elígelo aquí.</p>
+      <p className="mt-2">¿Perdiste ese dispositivo? En tu Google Drive abre la carpeta «Gestor óptica» y descarga el archivo <b>más reciente</b>, ordenando por fecha aunque haya de varios dispositivos (si no abre, el anterior); ya dentro, toca «Conectar con Google» en Respaldo para juntar lo de los demás.</p>
       <AccessForm action="Abrir y entrar" working="Abriendo…" save={open}>
         <Base.Root name="file" className="ui-field">
           {/* Without `accept`: some phones grey out an extension they do not know. */}

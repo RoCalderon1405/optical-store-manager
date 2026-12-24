@@ -111,6 +111,19 @@ test("save the file, merge it again and refuse what cannot be used", async ({ pa
   expect(problems).toEqual([]);
 });
 
+test("leaving while a file is being merged asks first", async ({ page }) => {
+  await createAccess(page);
+  await toBackup(page);
+  // The file never finishes being read.
+  await page.evaluate(() => { Blob.prototype.arrayBuffer = () => new Promise(() => {}); });
+  await pick(page, Buffer.from("ficticio"));
+  await expect(page.getByText("Uniendo…")).toBeVisible();
+  await page.getByRole("link", { name: /, inicio$/ }).click();
+  await expect(page.getByRole("dialog", { name: "¿Salir sin guardar?" })).toBeVisible();
+  await press(page, "Seguir editando");
+  await expect(heading(page, "Respaldo")).toBeVisible();
+});
+
 test("a new patient from another device appears without reloading and stays", async ({ page, browser }) => {
   const problems = await watch(page);
   await page.reload();
@@ -394,6 +407,8 @@ test("first run from a backup: errors at their field, the way back, and a round 
   await expect(heading(other, "Crea tu acceso")).toBeFocused();
   await press(other, "Ya uso la app en otro dispositivo");
   await expect(heading(other, "Abre tu respaldo")).toBeFocused();
+  // Without the other device: which file of the Drive to take.
+  await expect(other.getByText(/¿Perdiste ese dispositivo\?.*«Gestor óptica».*más reciente/)).toBeVisible();
   await expect(picker(other)).not.toHaveAttribute("accept");
   await other.keyboard.press("Tab");
   await expect(picker(other)).toBeFocused();

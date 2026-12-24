@@ -8,9 +8,11 @@ import { type Theme, THEMES } from "../../../common/theme";
 import { notify } from "../../../common/Toast";
 import type { Database } from "../../../core/database/connection";
 import { isReadable, makeReadable, type Palette, READY_PALETTES } from "../../../shared/palette";
-import { type Brand, changesOf, draftOf, MAX_NAME, type Store, storeChanges } from "../domain";
+import { showPhone } from "../../../shared/validation";
+import { type Brand, changesOf, draftOf, MAX_NAME, StaleStoreError, type Store, storeChanges } from "../domain";
 import { saveStore } from "../use-cases";
 import { BrandMark } from "./BrandMark";
+import { BrandValue } from "./BrandValue";
 import { readLogo } from "./image";
 import "./settings.css";
 
@@ -50,6 +52,8 @@ export function Settings({ database, store, onSaved, onDirty, onBackup }: {
   const [colorNote, setColorNote] = useState("");
   const [failed, setFailed] = useState("");
   const [busy, setBusy] = useState(false);
+  /** What a save was refused for. */
+  const [stale, setStale] = useState<StaleStoreError>();
   const [theme, setTheme] = useState(() => window.theme.get());
 
   /** The store the form was filled with: only what differs from it is a change of the person. */
@@ -97,6 +101,7 @@ export function Settings({ database, store, onSaved, onDirty, onBackup }: {
 
   async function save() {
     setFailed("");
+    setStale(undefined);
     const checked = storeChanges.safeParse(changes);
     if (!checked.success) {
       const messageOf = (key: string) => checked.error.issues.find((i) => i.path[0] === key)?.message;
@@ -107,13 +112,18 @@ export function Settings({ database, store, onSaved, onDirty, onBackup }: {
     }
     setBusy(true);
     try {
-      const saved = await saveStore(database, changes);
+      const saved = await saveStore(database, changes, base);
       setBase(saved);
       setDraft(draftOf(saved));
       onSaved(saved);
       notify("Cambios guardados");
-    } catch {
-      setFailed("No se pudo guardar y no se cambió nada. Vuelve a intentar.");
+    } catch (e) {
+      if (e instanceof StaleStoreError) {
+        setStale(e);
+        // Seen now: saving again writes over it knowingly. What was typed stays.
+        setBase((b) => ({ ...b, ...Object.fromEntries(e.fields.map((k) => [k, e.stored[k]])) }));
+        onSaved(e.stored);
+      } else setFailed("No se pudo guardar y no se cambió nada. Vuelve a intentar.");
     }
     setBusy(false);
   }
@@ -167,6 +177,16 @@ export function Settings({ database, store, onSaved, onDirty, onBackup }: {
       </section>
 
       {failed && <p role="alert" className="ui-error mt-4">{failed}</p>}
+      {stale && (
+        <div role="alert" className="mt-4">
+          <p className="ui-error">{stale.message}</p>
+          <p>Ahora dice:</p>
+          {stale.fields.includes("name") && <p>Nombre: <b>{stale.stored.name ?? "Sin dato"}</b></p>}
+          {stale.fields.includes("phone") && <p>WhatsApp: <b>{showPhone(stale.stored.phone ?? "") || "Sin dato"}</b></p>}
+          {stale.fields.includes("brand") && <><p>Logo y colores:</p><BrandValue value={JSON.stringify(stale.stored.brand)} /></>}
+          <p>Lo que escribiste sigue aquí. Si guardas otra vez, se quedará lo del formulario.</p>
+        </div>
+      )}
       <Button type="submit" variant="solid" disabled={busy} className="mt-6 w-full">{busy ? "Guardando…" : "Guardar"}</Button>
 
       <section aria-labelledby="backup">
