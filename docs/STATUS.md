@@ -18,8 +18,8 @@ Read at the start of every session and updated at the end.
    - Done: exam screens inside the patient record: newest and earlier exams, recording and correcting (branch `exams`).
    - Done: registration by WhatsApp: the store's number in Configuración, the public page `/registro`, and sending the link and pasting the reply in "Nuevo paciente", with readable phones and the unread date warned at its field (branch `registration`). Approved by the owner on 2026-12-23. Pending: real phones and WhatsApp.
    - Next: the backup, on branch `backup`, in this order:
-     1. In progress: "Respaldo" screen with the manual file: save it, merge one, and choose when both devices changed the same thing.
-     2. First run: open an existing backup on a second device.
+     1. Done: "Respaldo" screen with the manual file: save it, merge one, and choose when both devices changed the same thing. Pending: the owner's trial, together with step 2, and saving and picking the file on real phones.
+     2. In progress: first run: open an existing backup on a second device.
      3. Google Drive: connection, "Buscar cambios", automatic upload and the 3 day warning, tested against a simulated Google.
      4. The owner's Google Cloud project, with guidance, and a trial with the real Drive.
    - Mockup for reference: `npm run disenos`, then http://localhost:5196/
@@ -78,7 +78,8 @@ Its code was removed from the branch `access`. To adapt from the tag when each s
 - **Size:** exporting and merging load the whole database in memory; measure on a real phone.
 - **Patients after a merge:** the list is read on opening; the sync screens must reload it. Merging is field by field, so two devices can leave a minor without guardian (one changes the birth date, the other clears the name); the next edit of that patient asks for it. A conflict can offer an empty value. Edit with the patient the form was opened with (`changesOf`).
 
-- **Exam conflicts:** the option is the JSON of the whole exam; the conflict screen must show both exams formatted, side by side.
+- **Technical messages:** a damaged file that still decrypts can show an English SQLite detail after the Spanish sentence (`invalid-file` and `migration` in `worker.ts`), and the opening screen in `main.tsx` shows any `DatabaseError` message, also `unexpected`.
+- **Leaving while a merge runs:** the patient list can be read just before it is applied and look old until it is read again. Data is safe.
 
 ## To verify
 - iPhone, Safari and a real Android. Nothing from the technical proof has run there.

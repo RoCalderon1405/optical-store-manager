@@ -29,6 +29,7 @@ Which file corresponds to each thing. Updated when each stage closes.
 | Rules for merging devices | `src/modules/backup/domain.ts` | `browser-tests/sync.spec.ts` |
 | Sync, check, import, export, change password | `src/modules/backup/use-cases.ts` | same |
 | Reading and writing the backup; editable fields (`FIELDS`) | `src/modules/backup/repository.ts` | same |
+| "Respaldo" screen: save and merge the file by hand; choosing between two values (`Conflicts`, to be reused by Drive) | `src/modules/backup/screens/` | `test/backup-screens.test.ts`, `e2e/backup.spec.ts` |
 | Common components (button, field, password, select, checkbox, dialog, notices) | `src/common/*.tsx` | `disenos/disenos.spec.ts` |
 | Colors, type and spacing, light and dark | `src/common/common.css` | same |
 | Store colors as CSS variables | `src/common/storeColors.ts` | `test/brand.test.ts` |

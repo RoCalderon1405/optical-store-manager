@@ -231,7 +231,7 @@ self.onmessage = async ({ data: { id, op, args } }: MessageEvent<WorkerRequest>)
   } catch (e) {
     // If it did not open, everything is released before reporting so that "Reintentar" works.
     if (op === "open") await close().catch(() => {});
-    const code = e instanceof DatabaseError ? e.code : "failure";
+    const code = e instanceof DatabaseError ? e.code : "unexpected";
     self.postMessage({ id, error: { code, message: (e as Error).message } } satisfies WorkerResponse);
   }
 };

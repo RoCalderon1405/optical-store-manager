@@ -82,6 +82,13 @@ function distanceOf(typed: string, fail: Fail) {
 
 const eyeText = z.object({ sphere: z.string(), cylinder: z.string(), axis: z.string(), addition: z.string(), acuity: z.string() });
 
+const stored = z.object({ date: z.iso.date(), right: eyeText, left: eyeText, pupillaryDistance: z.string(), notes: z.string() });
+
+/** For showing a stored text that may be damaged: nothing if it cannot be read as an exam. */
+export function parseExam(data: string): ExamDraft | undefined {
+  try { return stored.safeParse(JSON.parse(data)).data; } catch { return undefined; }
+}
+
 /**
  * `birthDate` is '' if unknown. All the rules live in one transform over plain text: a `superRefine`
  * on the object would not run once a field had failed, and the errors would arrive in several rounds.

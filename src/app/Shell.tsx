@@ -1,25 +1,31 @@
-/** What is seen once unlocked: the header, the patients and Configuración, each with its address. */
+/** What is seen once unlocked: the header, the patients, Configuración and Respaldo, each with its address. */
 import { type MouseEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "../common/Button";
 import { Dialog } from "../common/Dialog";
 import type { Database } from "../core/database/connection";
+import type { Keys } from "../core/encryption/encryption";
+import { Backup } from "../modules/backup/screens/Backup";
 import { ExamForm } from "../modules/exams/screens/ExamForm";
-import { ExamSection } from "../modules/exams/screens/ExamSection";
+import { ExamSection, ExamValue } from "../modules/exams/screens/ExamSection";
 import { registrationLink } from "../modules/patients/registration";
 import { type Nav, Patients } from "../modules/patients/screens/Patients";
 import type { Store } from "../modules/store/domain";
 import { BrandMark } from "../modules/store/screens/BrandMark";
+import { BrandValue } from "../modules/store/screens/BrandValue";
 import { Settings } from "../modules/store/screens/Settings";
+import { loadStore } from "../modules/store/use-cases";
 import { backOr, go, leave, replace } from "./history";
 
 const SETTINGS = "#configuracion";
+const BACKUP = "#respaldo";
 const PATIENT = /^#paciente\/([0-9a-f-]{36})(?:\/(editar|examen-nuevo|examen\/([0-9a-f-]{36})))?$/;
 
-type Route = { page: "home" | "new" | "settings"; id?: undefined; examId?: undefined } | { page: "record" | "edit" | "exam"; id: string; examId?: string };
+type Route = { page: "home" | "new" | "settings" | "backup"; id?: undefined; examId?: undefined } | { page: "record" | "edit" | "exam"; id: string; examId?: string };
 
 function readRoute(): Route {
   const { hash } = location;
   if (hash === SETTINGS) return { page: "settings" };
+  if (hash === BACKUP) return { page: "backup" };
   if (hash === "#paciente-nuevo") return { page: "new" };
   const patient = PATIENT.exec(hash);
   if (patient) {
@@ -30,7 +36,7 @@ function readRoute(): Route {
   return { page: "home" };
 }
 
-export function Shell({ database, store, onStore, lock }: { database: Database; store: Store; onStore: (store: Store) => void; lock: () => void }) {
+export function Shell({ database, keys, store, onStore, lock }: { database: Database; keys: Keys; store: Store; onStore: (store: Store) => void; lock: () => void }) {
   const [route, setRoute] = useState(readRoute);
   /** What to do if the person accepts losing what was not saved. */
   const [leaving, setLeaving] = useState<() => void>();
@@ -41,6 +47,7 @@ export function Shell({ database, store, onStore, lock }: { database: Database; 
   const returning = useRef(0);
   const heading = useRef<HTMLHeadingElement>(null);
   const settings = route.page === "settings";
+  const backup = route.page === "backup";
 
   const onDirty = useCallback((value: boolean) => { dirty.current = value; }, []);
   /** Runs `action` now, or after asking if there are unsaved changes. */
@@ -71,7 +78,7 @@ export function Shell({ database, store, onStore, lock }: { database: Database; 
     return () => { removeEventListener("popstate", moved); removeEventListener("beforeunload", unload); };
   }, []);
 
-  useEffect(() => { if (settings) { heading.current?.focus(); window.scrollTo(0, 0); } }, [settings]);
+  useEffect(() => { if (settings || backup) { heading.current?.focus(); window.scrollTo(0, 0); } }, [settings, backup]);
   // The browser bar follows the header, which only exists here.
   useEffect(() => { window.theme.apply(); return () => { queueMicrotask(window.theme.apply); }; }, [store]);
 
@@ -88,8 +95,8 @@ export function Shell({ database, store, onStore, lock }: { database: Database; 
       <header>
         <a href="." className="shell-brand" onClick={brandHome} aria-label={`${store.name ?? "Gestor óptica"}, inicio`}><BrandMark store={store} /></a>
         <nav aria-label="Secciones">
-          <button type="button" className="nav-patients" onClick={() => { if (route.page !== "home") guard(home); }} aria-current={settings ? undefined : "page"}>Pacientes</button>
-          <button type="button" onClick={openSettings} aria-current={settings ? "page" : undefined}>Configuración</button>
+          <button type="button" className="nav-patients" onClick={() => { if (route.page !== "home") guard(home); }} aria-current={settings || backup ? undefined : "page"}>Pacientes</button>
+          <button type="button" onClick={openSettings} aria-current={settings ? "page" : backup ? "true" : undefined}>Configuración</button>
           <button type="button" onClick={() => guard(lock)}>Bloquear</button>
         </nav>
       </header>
@@ -97,7 +104,16 @@ export function Shell({ database, store, onStore, lock }: { database: Database; 
         <main className="page">
           <Button variant="text" className="back" onClick={() => guard(home)}>‹ Volver</Button>
           <h1 ref={heading} tabIndex={-1}>Configuración</h1>
-          <Settings database={database} store={store} onSaved={onStore} onDirty={onDirty} />
+          <Settings database={database} store={store} onSaved={onStore} onDirty={onDirty} onBackup={() => guard(() => go(BACKUP))} />
+        </main>
+      ) : route.page === "backup" ? (
+        <main className="page">
+          <Button variant="text" className="back" onClick={() => guard(() => leave(""))}>‹ Volver</Button>
+          <h1 ref={heading} tabIndex={-1}>Respaldo</h1>
+          <Backup database={database} keys={keys} onDirty={onDirty}
+            views={{ exam: (value) => <ExamValue value={value} />, brand: (value) => <BrandValue value={value} /> }}
+            // Only the looks: if they cannot be read now, the next start shows them.
+            onMerged={() => { loadStore(database).then(onStore, () => {}); }} />
         </main>
       ) : (
         <Patients database={database} page={route.page} id={route.id} examId={route.examId} nav={nav} onDirty={onDirty} invite={invite} onSetup={openSettings} exams={(patient) => {

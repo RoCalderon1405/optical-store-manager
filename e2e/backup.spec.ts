@@ -1,0 +1,409 @@
+/** Respaldo with the manual file, between separate browsers. Fictional store and people only. */
+import { readFile } from "node:fs/promises";
+import { type Browser, expect, test, type Page } from "@playwright/test";
+import { openBackup } from "../src/core/encryption/encryption";
+import { captureDatabase, createAccess, EMAIL, field, fillSetup, heading, noSidewaysScroll, PASSWORD, press, register, screenshots, secret, toList, unlock, watch, write } from "./helpers";
+
+const NAME = "Zoé Ficticia Núñez";
+const shot = (page: Page, step: string) => screenshots(page, `backup-${step}`);
+const person = (page: Page, name: string) => page.locator(".people a", { hasText: name });
+const group = (page: Page, name: string) => page.getByRole("group", { name });
+const radio = (page: Page, within: string, name: string | RegExp) => group(page, within).getByRole("radio", { name });
+const join = (page: Page) => page.getByRole("button", { name: "Unir", exact: true });
+const picker = (page: Page) => page.getByLabel("Elegir archivo");
+const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
+/** In every conflict on screen, this device's option is drawn first. */
+const mineFirst = (page: Page, count: number) =>
+  expect(page.locator(".conflicts fieldset .option:first-child label")).toHaveText(Array(count).fill(/este dispositivo/));
+
+async function start(page: Page) {
+  await page.emulateMedia({ colorScheme: "light" });
+  await captureDatabase(page);
+  await page.goto("/");
+}
+
+/** First run, keeping the recovery code. */
+async function createStore(page: Page) {
+  const code = await fillSetup(page);
+  await field(page, "Últimos 4 caracteres del código").fill(code.slice(-4));
+  await press(page, "Guardar y entrar");
+  await expect(page.locator("header")).toBeVisible();
+  return code;
+}
+
+const toBackup = async (page: Page) => {
+  await press(page, "Configuración");
+  await press(page, "Ir a Respaldo");
+  await expect(heading(page, "Respaldo")).toBeFocused();
+};
+const toHome = async (page: Page) => {
+  await page.getByRole("link", { name: /, inicio$/ }).click();
+  await expect(page.getByRole("searchbox", { name: "Buscar por nombre o teléfono" })).toBeVisible();
+};
+
+/** From any screen: saves the file and leaves the page on Respaldo. */
+async function saveFile(page: Page) {
+  await toBackup(page);
+  const [download] = await Promise.all([page.waitForEvent("download"), press(page, "Guardar archivo")]);
+  expect(download.suggestedFilename()).toMatch(/^respaldo-gestor-\d{4}-\d\d-\d\d\.gop$/);
+  await expect(page.getByText(/no avisa si el archivo quedó guardado/)).toBeVisible();
+  return readFile(await download.path());
+}
+const pick = (page: Page, buffer: Buffer) => picker(page).setInputFiles({ name: "respaldo.gop", mimeType: "application/octet-stream", buffer });
+
+async function merge(page: Page, file: Buffer, message: string | RegExp = "Listo: se unieron los datos del archivo.") {
+  await toBackup(page);
+  await pick(page, file);
+  await expect(page.getByText(message)).toBeFocused();
+}
+
+/**
+ * A second device of the same store: another browser with its own database, which receives only what
+ * joining needs (who enters and the two key envelopes, taken from a real backup). There is no screen
+ * for this first run yet. The data then arrives by merging the file.
+ */
+async function secondDevice(browser: Browser, file: Buffer) {
+  const { keys } = await openBackup(file, { password: PASSWORD });
+  const page = await (await browser.newContext()).newPage();
+  await start(page);
+  await expect(heading(page, "Crea tu acceso")).toBeVisible();
+  await write(page, `INSERT INTO access VALUES (1, '${EMAIL}', '${keys.store}', '${hex(keys.recoveryCode)}')`);
+  // Without history of its own: it did not choose a password, it brought the store's.
+  await write(page, "UPDATE local SET merging = 1");
+  await write(page, `INSERT INTO setting VALUES ('password', '${hex(keys.password)}')`);
+  await write(page, "UPDATE local SET merging = 0");
+  await page.reload();
+  await unlock(page);
+  // A store without data yet brings nothing.
+  await merge(page, file, /unieron los datos|no trae nada nuevo/);
+  await toHome(page);
+  return page;
+}
+
+async function recordExam(page: Page, sphere: string) {
+  await press(page, "Nuevo examen");
+  await page.locator('input[name="right.sphere"]').fill(sphere);
+  await press(page, "Guardar examen");
+  await expect(page.getByRole("button", { name: "Editar examen" })).toBeVisible();
+}
+async function correctExam(page: Page, sphere: string) {
+  await press(page, "Editar examen");
+  await page.locator('input[name="right.sphere"]').fill(sphere);
+  await press(page, "Guardar cambios");
+  await expect(page.locator(".rx")).toContainText(sphere);
+}
+async function changePhone(page: Page, phone: string) {
+  await press(page, "Editar");
+  await field(page, "Teléfono").fill(phone);
+  await press(page, "Guardar cambios");
+  await expect(heading(page, NAME)).toBeVisible();
+}
+async function configure(page: Page, name: string, palette: string) {
+  await press(page, "Configuración");
+  await field(page, "Nombre").fill(name);
+  await press(page, palette);
+  await press(page, "Guardar");
+  await expect(page).toHaveTitle(name);
+}
+const openPatient = async (page: Page, name: string) => {
+  await person(page, name).click();
+  await expect(heading(page, name)).toBeVisible();
+};
+
+test.beforeEach(async ({ page }) => { await start(page); });
+
+test("save the file, merge it again and refuse what cannot be used", async ({ page, browser }) => {
+  const problems = await watch(page);
+  await page.reload();
+  await createAccess(page);
+  await register(page, NAME, "4495550102");
+  await toList(page);
+
+  // Unsaved changes of Configuración are asked about before going to Respaldo.
+  await press(page, "Configuración");
+  await field(page, "Nombre").fill("Sin guardar");
+  await press(page, "Ir a Respaldo");
+  await expect(page.getByRole("dialog", { name: "¿Salir sin guardar?" })).toBeVisible();
+  await press(page, "Seguir editando");
+  await expect(field(page, "Nombre")).toHaveValue("Sin guardar");
+  await press(page, "Ir a Respaldo");
+  await press(page, "Salir sin guardar");
+  await expect(heading(page, "Respaldo")).toBeFocused();
+  await expect(page).toHaveURL(/#respaldo$/);
+  await press(page, "‹ Volver");
+  await expect(heading(page, "Configuración")).toBeVisible();
+
+  const file = await saveFile(page);
+  expect(file.subarray(0, 8).toString()).toBe("GOPTRESP");
+  for (const clear of ["Ficticia", "4495550102", "SQLite format 3"]) expect(file.includes(clear)).toBe(false);
+  await expect(picker(page)).not.toHaveAttribute("accept");
+  await shot(page, "1-saved");
+  await noSidewaysScroll(page, "backup-size-page");
+
+  // Twice in a row, the same file counts both times.
+  for (let i = 0; i < 2; i++) {
+    await pick(page, file);
+    await expect(page.getByText("Ese archivo no trae nada nuevo. No se cambió nada.")).toBeFocused();
+  }
+  await shot(page, "2-nothing-new");
+
+  const stranger = await (await browser.newContext()).newPage();
+  await start(stranger);
+  await createAccess(stranger);
+  await register(stranger, "Ajena Ficticia", "4495550103");
+  await toList(stranger);
+  await pick(page, await saveFile(stranger));
+  await expect(page.getByRole("alert")).toHaveText("El respaldo es de otra óptica; no se cambió nada.");
+  await shot(page, "3-other-store");
+  await pick(page, Buffer.from("esto no es un respaldo"));
+  await expect(page.getByRole("alert")).toHaveText("No se pudo abrir el respaldo; no se cambió nada. El archivo no es un respaldo del gestor.");
+  await toHome(page);
+  await expect(page.locator(".people b")).toHaveText([NAME]);
+  await stranger.context().close();
+  expect(problems).toEqual([]);
+});
+
+test("a new patient from another device appears without reloading and stays", async ({ page, browser }) => {
+  const problems = await watch(page);
+  await page.reload();
+  await createAccess(page);
+  await register(page, NAME, "4495550102");
+  await toList(page);
+  const other = await secondDevice(browser, await saveFile(page));
+  await expect(other.locator(".people b")).toHaveText([NAME]);
+  await register(other, "Bruno Ficticio", "4495550104");
+  await toList(other);
+
+  await toHome(page);
+  await merge(page, await saveFile(other));
+  await toHome(page);
+  await expect(page.locator(".people b")).toHaveText(["Bruno Ficticio", NAME]);
+  await page.reload();
+  await unlock(page);
+  await expect(page.locator(".people b")).toHaveText(["Bruno Ficticio", NAME]);
+  await other.context().close();
+  expect(problems).toEqual([]);
+});
+
+test("conflicts: cancel changes nothing and choosing applies exactly what was chosen", async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const problems = await watch(page);
+  await page.reload();
+  await createAccess(page);
+  await configure(page, "Óptica Ficticia", "Bosque");
+  await toHome(page);
+  await register(page, NAME, "4495550102");
+  await recordExam(page, "-1.00");
+  await toList(page);
+  const other = await secondDevice(browser, await saveFile(page));
+  await expect(other).toHaveTitle("Óptica Ficticia");
+
+  await openPatient(other, NAME);
+  await changePhone(other, "4495550222");
+  await correctExam(other, "-2.00");
+  await configure(other, "Óptica del Otro", "Vino");
+  await toHome(other);
+  const file = await saveFile(other);
+
+  await toHome(page);
+  await openPatient(page, NAME);
+  await changePhone(page, "4495550333");
+  await correctExam(page, "-3.00");
+  await configure(page, "Óptica de Aquí", "Grafito");
+  const colorOf = () => page.evaluate(() => document.documentElement.style.getPropertyValue("--primario-claro"));
+  const mine = await colorOf();
+
+  const phone = `${NAME} · Teléfono`, exam = `${NAME} · Examen de la vista`, name = "Tu óptica · Nombre", brand = "Tu óptica · Logo y colores";
+  await toBackup(page);
+  await pick(page, file);
+  await expect(page.getByRole("heading", { name: "Elige con cuál te quedas" })).toBeFocused();
+  await expect(page.locator(".conflicts fieldset")).toHaveCount(4);
+  await expect(page.getByRole("radio", { checked: true })).toHaveCount(0);
+  await expect(join(page)).toBeDisabled();
+  await expect(radio(page, phone, "En este dispositivo 449 555 0333")).toHaveCount(1);
+  await expect(radio(page, phone, "En el archivo 449 555 0222")).toHaveCount(1);
+  await expect(radio(page, exam, "En el archivo")).toHaveAccessibleDescription(/-2\.00/);
+  await expect(radio(page, exam, "En este dispositivo")).toHaveAccessibleDescription(/-3\.00/);
+  await expect(radio(page, name, "En el archivo Óptica del Otro")).toHaveCount(1);
+  await mineFirst(page, 4);
+  await shot(page, "4-conflicts");
+  await page.screenshot({ path: `test-results/capturas/backup-4-conflicts-full-${test.info().project.name}.png`, fullPage: true });
+  await noSidewaysScroll(page, "backup-size-conflicts");
+  // The page not scrolling is not enough: a table must not stick out of its card either.
+  const original = page.viewportSize()!;
+  await page.setViewportSize({ width: 320, height: 568 });
+  expect(await page.locator(".option").evaluateAll((all) => Math.max(...all.map((e) => e.scrollWidth - e.clientWidth)))).toBe(0);
+  await page.screenshot({ path: `test-results/capturas/backup-size-conflicts-320-full-${test.info().project.name}.png`, fullPage: true });
+  await page.setViewportSize(original);
+
+  // Leaving in the middle asks first.
+  await press(page, "‹ Volver");
+  await expect(page.getByRole("dialog", { name: "¿Salir sin guardar?" })).toBeVisible();
+  await press(page, "Seguir editando");
+  await page.goBack();
+  await expect(page.getByRole("dialog", { name: "¿Salir sin guardar?" })).toBeVisible();
+  await press(page, "Seguir editando");
+  await expect(page.locator(".conflicts fieldset")).toHaveCount(4);
+
+  await press(page, "Cancelar");
+  await expect(page.getByText("Cancelaste: no se cambió nada.")).toBeFocused();
+  await expect(page).toHaveTitle("Óptica de Aquí");
+  await toHome(page);
+  await openPatient(page, NAME);
+  await expect(page.locator(".record").getByText("449 555 0333", { exact: true })).toBeVisible();
+  await expect(page.locator(".rx")).toContainText("-3.00");
+
+  // With the keyboard alone: Tab between groups, arrows inside one.
+  await toBackup(page);
+  await pick(page, file);
+  await expect(page.getByRole("heading", { name: "Elige con cuál te quedas" })).toBeFocused();
+  const wanted = new Map([[phone, "En el archivo"], [exam, "En este dispositivo"], [name, "En el archivo"], [brand, "En el archivo"]]);
+  for (let i = 0; i < 4; i++) {
+    await page.keyboard.press("Tab");
+    const title = (await page.locator("fieldset:has(input:focus) legend").textContent())!;
+    const target = group(page, title).getByRole("radio", { name: new RegExp(`^${wanted.get(title)}`) });
+    await page.keyboard.press("Space");
+    if (!(await target.isChecked())) await page.keyboard.press("ArrowDown");
+    await expect(target).toBeChecked();
+    await expect(target).toBeFocused();
+  }
+  await expect(join(page)).toBeEnabled();
+  await page.screenshot({ path: `test-results/capturas/backup-5-chosen-full-${test.info().project.name}.png`, fullPage: true });
+  await page.keyboard.press("Tab"); // Cancelar
+  await page.keyboard.press("Tab");
+  await expect(join(page)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Listo: se unieron los datos del archivo.")).toBeFocused();
+
+  // Header and colours at once.
+  await expect(page).toHaveTitle("Óptica del Otro");
+  await expect(page.locator("header")).toContainText("Óptica del Otro");
+  expect(await colorOf()).not.toBe(mine);
+  await toHome(page);
+  await openPatient(page, NAME);
+  await expect(page.locator(".record").getByText("449 555 0222", { exact: true })).toBeVisible();
+  await expect(page.locator(".rx")).toContainText("-3.00");
+  // The choice is remembered: the same file does not ask again.
+  await merge(page, file, "Ese archivo no trae nada nuevo. No se cambió nada.");
+  await other.context().close();
+  expect(problems).toEqual([]);
+});
+
+test("data that changes while choosing: nothing is applied and only that is chosen again", async ({ page, browser }) => {
+  const problems = await watch(page);
+  await page.reload();
+  await createAccess(page);
+  await configure(page, "Óptica Ficticia", "Bosque");
+  await toHome(page);
+  await register(page, NAME, "4495550102");
+  await toList(page);
+  const other = await secondDevice(browser, await saveFile(page));
+  await openPatient(other, NAME);
+  await changePhone(other, "4495550222");
+  await toList(other);
+  // Not in conflict: it shows whether anything was applied.
+  await register(other, "Bruno Ficticio", "4495550104");
+  await toList(other);
+  await configure(other, "Óptica del Otro", "Bosque");
+  await toHome(other);
+  const file = await saveFile(other);
+
+  await toHome(page);
+  await openPatient(page, NAME);
+  await changePhone(page, "4495550333");
+  await configure(page, "Óptica de Aquí", "Bosque");
+  const stored = () => write(page, `SELECT (SELECT group_concat(name || ' ' || phone, ', ') FROM (SELECT name, phone FROM patient ORDER BY name)),
+    (SELECT value FROM setting WHERE key = 'store-name')`, "values");
+
+  const phone = `${NAME} · Teléfono`, name = "Tu óptica · Nombre";
+  await toBackup(page);
+  await pick(page, file);
+  await radio(page, phone, /^En el archivo/).check();
+  await radio(page, name, /^En el archivo/).check();
+  await write(page, "UPDATE patient SET phone = '4495550444'");
+  await join(page).click();
+
+  await expect(page.getByRole("alert")).toHaveText("Los datos de este dispositivo cambiaron mientras elegías. Revisa y vuelve a elegir.");
+  expect(await stored()).toEqual([[`${NAME} 4495550444`, "Óptica de Aquí"]]);
+  await expect(page).toHaveTitle("Óptica de Aquí");
+  await mineFirst(page, 2);
+  await expect(radio(page, phone, "En este dispositivo 449 555 0444")).not.toBeChecked();
+  await expect(radio(page, phone, "En el archivo 449 555 0222")).not.toBeChecked();
+  await expect(radio(page, name, "En el archivo Óptica del Otro")).toBeChecked();
+  await expect(join(page)).toBeDisabled();
+  await shot(page, "7-changed-meanwhile");
+
+  await radio(page, phone, /^En este dispositivo/).check();
+  await join(page).click();
+  await expect(page.getByText("Listo: se unieron los datos del archivo.")).toBeFocused();
+  expect(await stored()).toEqual([[`Bruno Ficticio 4495550104, ${NAME} 4495550444`, "Óptica del Otro"]]);
+  await expect(page).toHaveTitle("Óptica del Otro");
+  await other.context().close();
+  expect(problems).toEqual([]);
+});
+
+test("a technical message is never shown; the one about free space is", async ({ page }) => {
+  // The database worker answers the reading of the file with the error asked for.
+  await page.addInitScript(() => {
+    const send = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (this: Worker, message: { id: number; op: string }) {
+      const w = window as unknown as { failRead?: object };
+      if (w.failRead && message.op === "read")
+        return void setTimeout(() => this.onmessage?.(new MessageEvent("message", { data: { id: message.id, error: w.failRead } })), 50);
+      return (send as (m: unknown) => void).call(this, message);
+    } as typeof send;
+  });
+  await page.reload();
+  await createAccess(page);
+  const file = await saveFile(page);
+  const fail = (code: string, message: string) =>
+    page.evaluate((error) => { (window as unknown as { failRead: object }).failRead = error; }, { code, message });
+
+  await fail("unexpected", "SQLITE_ERROR: simulated technical message");
+  await pick(page, file);
+  await expect(page.getByRole("alert")).toHaveText("Algo falló y no se pudo terminar. Recarga la app, revisa tus datos y vuelve a intentar.");
+  const full = "No se pudo usar el almacenamiento de este dispositivo; no se cambió nada. Puede faltar espacio libre: revísalo y vuelve a intentar.";
+  await fail("failure", full);
+  await pick(page, file);
+  await expect(page.getByRole("alert")).toHaveText(full);
+});
+
+test("the password changed on both: it is chosen without seeing it and used from the next entry", async ({ page, browser }) => {
+  const code = await createStore(page);
+  const other = await secondDevice(browser, await saveFile(page));
+
+  const recover = async (device: Page, password: string) => {
+    await press(device, "Bloquear");
+    await press(device, "Olvidé mi contraseña");
+    await field(device, "Código de recuperación").fill(code);
+    await secret(device, "Contraseña nueva").fill(password);
+    await secret(device, "Repetir contraseña").fill(password);
+    await press(device, "Cambiar contraseña y entrar");
+    await expect(device.locator("header")).toBeVisible();
+  };
+  await recover(other, "clave ficticia del otro");
+  await toHome(other);
+  const file = await saveFile(other);
+  await toHome(page);
+  await recover(page, "clave ficticia de aqui");
+
+  await toBackup(page);
+  await pick(page, file);
+  await expect(page.locator(".conflicts fieldset")).toHaveCount(1);
+  await expect(page.getByText("La que elijas es la que usarás desde la próxima vez que entres.")).toBeVisible();
+  // Although the values are random, this device's comes first.
+  await expect(page.locator(".option")).toHaveText(["La contraseña de este dispositivo", "La contraseña del otro dispositivo"]);
+  await shot(page, "6-password");
+  await page.getByRole("radio", { name: "La contraseña del otro dispositivo" }).check();
+  await join(page).click();
+  await expect(page.getByText("Listo: se unieron los datos del archivo.")).toBeFocused();
+
+  await press(page, "Bloquear");
+  await secret(page, "Contraseña").fill("clave ficticia de aqui");
+  await press(page, "Entrar");
+  await expect(page.getByText("La contraseña no es correcta.")).toBeVisible();
+  await secret(page, "Contraseña").fill("clave ficticia del otro");
+  await press(page, "Entrar");
+  await expect(page.locator("header")).toBeVisible();
+  await other.context().close();
+});

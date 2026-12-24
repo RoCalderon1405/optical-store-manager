@@ -1,0 +1,26 @@
+/* Respaldo with the Mostrador look. */
+.backup { margin-top: var(--s6); }
+.backup h2, .conflicts h2 { padding-bottom: var(--s2); border-bottom: 2px solid var(--regla); font: 700 var(--t3)/1.3 var(--display); }
+.backup > p, .conflicts > p { margin-top: var(--s3); }
+.backup > .ui-button { width: 100%; margin-top: var(--s4); }
+.backup > p:focus, .conflicts h2:focus { outline: none; }
+.outcome { padding: var(--s3); border: 1.5px solid var(--linea); border-radius: 10px; background: var(--fondo); font-weight: 700; }
+.backup .ui-button:disabled, .backup .ui-button[aria-disabled="true"], .conflicts .ui-button:disabled { opacity: 0.5; cursor: default; }
+
+.conflicts { margin-top: var(--s4); container-type: inline-size; }
+.conflicts fieldset { min-width: 0; margin-top: var(--s5); }
+.conflicts legend { width: 100%; padding-bottom: var(--s1); border-bottom: 1px solid var(--linea); font: 700 var(--t3)/1.3 var(--display); color: var(--primario); overflow-wrap: anywhere; }
+.options { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); margin-top: var(--s3); }
+@container (min-width: 520px) { .options { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.option { min-width: 0; container-type: inline-size; padding: var(--s2) var(--s3); border: 1.5px solid var(--linea); border-radius: 10px; overflow-wrap: anywhere; }
+.option:has(input:checked) { border-color: var(--primario); background: var(--suave); box-shadow: inset 0 0 0 1px var(--primario); }
+.option label { display: flex; align-items: center; gap: var(--s3); min-height: 44px; cursor: pointer; }
+.option input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--solido); }
+.option input:focus-visible { outline: 3px solid var(--acento); outline-offset: 2px; }
+.option label span { min-width: 0; }
+.option label b { display: block; font-size: var(--t3); }
+.conflicts fieldset > .ui-hint { margin-top: var(--s2); }
+.option .exam-notes { margin-top: var(--s2); }
+.option .rx { margin-top: var(--s2); }
+.conflict-actions { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s4); }
+.conflict-actions > * { flex: 1 1 140px; }

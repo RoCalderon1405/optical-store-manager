@@ -1,4 +1,6 @@
-export type ErrorCode = "other-tab" | "no-storage" | "newer-version" | "migration" | "invalid-file" | "failure";
+export type ErrorCode = "other-tab" | "no-storage" | "newer-version" | "migration" | "invalid-file" | "failure"
+  /** Not one of ours: its message is technical and is not for the person. */
+  | "unexpected";
 
 export class DatabaseError extends Error {
   readonly code: ErrorCode;

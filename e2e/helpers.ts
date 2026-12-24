@@ -91,16 +91,16 @@ export const captureDatabase = (page: Page) =>
   });
 
 /** Writes straight to the database of the open app: what a merge from another device would leave. */
-export async function write(page: Page, sql: string) {
-  await page.evaluate((statement) => {
+export async function write(page: Page, sql: string, method: "run" | "values" = "run") {
+  return page.evaluate(([statement, method]) => {
     const worker = (window as unknown as { database: Worker }).database;
-    return new Promise<void>((done, fail) => {
+    return new Promise<unknown[][]>((done, fail) => {
       worker.addEventListener("message", function reply(e) {
         if (e.data.id !== -1) return;
         worker.removeEventListener("message", reply);
-        if (e.data.error) fail(new Error(e.data.error.message)); else done();
+        if (e.data.error) fail(new Error(e.data.error.message)); else done(e.data.value.rows);
       });
-      worker.postMessage({ id: -1, op: "query", args: [statement, [], "run"] });
+      worker.postMessage({ id: -1, op: "query", args: [statement, [], method] });
     });
-  }, sql);
+  }, [sql, method] as const);
 }

@@ -50,7 +50,7 @@ function App() {
   const { database } = status;
   return (
     <AccessGate database={database} brand={<BrandMark store={status.store} />}>
-      {({ lock }) => <Shell database={database} store={status.store} onStore={(saved) => setStatus({ database, store: saved })} lock={lock} />}
+      {({ keys, lock }) => <Shell database={database} keys={keys} store={status.store} onStore={(saved) => setStatus({ database, store: saved })} lock={lock} />}
     </AccessGate>
   );
 }

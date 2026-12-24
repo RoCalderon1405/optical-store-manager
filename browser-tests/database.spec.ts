@@ -308,6 +308,13 @@ test("without permanent storage it warns, does not use memory and does not delet
   await expect(list(page)).toContainText("Persona Ficticia");
 });
 
+test("an error that is not ours is told apart: its message is technical", async ({ launch }) => {
+  const page = await withDatabase(await launch());
+  expect(await openDb(page)).toBe("opened");
+  const code = await page.evaluate(() => window.database.exportCopy("/no-such-copy").then(() => "exported", (e: { code: string }) => e.code));
+  expect(code).toBe("unexpected");
+});
+
 test("a disk failure in the middle of replacing leaves the previous database", async ({ launch }) => {
   const context = await launch();
   await breakableDisk(context);

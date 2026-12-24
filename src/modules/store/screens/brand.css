@@ -6,3 +6,7 @@
 .brand-logo { display: block; width: auto; height: auto; max-width: min(100%, 240px); max-height: 72px; margin: 0 auto; border-radius: 8px; object-fit: contain; }
 .brand-logo[data-tone="dark"] { padding: 6px 10px; background: var(--plate-for-dark); }
 .brand-logo[data-tone="light"] { padding: 6px 10px; background: var(--solido); }
+
+.brand-value p { display: flex; align-items: center; gap: var(--s2); margin-top: var(--s2); }
+.brand-value p span { flex: none; width: 24px; height: 24px; border: 1px solid var(--gris); border-radius: 50%; }
+.brand-value .brand-logo { max-width: 100%; margin: var(--s2) 0 0; }

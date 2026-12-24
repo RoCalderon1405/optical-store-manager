@@ -37,11 +37,12 @@ function Preview({ theme, store }: { theme: "light" | "dark"; store: Store }) {
   );
 }
 
-export function Settings({ database, store, onSaved, onDirty }: {
+export function Settings({ database, store, onSaved, onDirty, onBackup }: {
   database: Database;
   store: Store;
   onSaved: (store: Store) => void;
   onDirty: (dirty: boolean) => void;
+  onBackup: () => void;
 }) {
   const [draft, setDraft] = useState(() => draftOf(store));
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -159,6 +160,12 @@ export function Settings({ database, store, onSaved, onDirty }: {
 
       {failed && <p role="alert" className="ui-error mt-4">{failed}</p>}
       <Button type="submit" variant="solid" disabled={busy} className="mt-6 w-full">{busy ? "Guardando…" : "Guardar"}</Button>
+
+      <section aria-labelledby="backup">
+        <h2 id="backup">Respaldo</h2>
+        <p className="ui-hint">Guarda tus datos en un archivo cifrado o une los de otro dispositivo.</p>
+        <div className="row"><Button onClick={onBackup}>Ir a Respaldo</Button></div>
+      </section>
 
       <section aria-labelledby="appearance">
         <h2 id="appearance">Apariencia</h2>

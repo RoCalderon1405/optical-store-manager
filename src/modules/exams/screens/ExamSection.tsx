@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Button } from "../../../common/Button";
 import { longDate } from "../../../common/dates";
 import type { Database } from "../../../core/database/connection";
-import type { Exam, Eye } from "../domain";
+import { type Exam, type ExamDraft, type Eye, parseExam } from "../domain";
 import { listExams } from "../use-cases";
 import "./exams.css";
 
@@ -14,7 +14,7 @@ const COLUMNS: [keyof Eye, string][] = [["sphere", "Esfera"], ["cylinder", "Cili
 
 const absent = <><span aria-hidden="true">—</span><span className="sr-only">Sin dato</span></>;
 
-function Measures({ exam }: { exam: Exam }) {
+function Measures({ exam }: { exam: ExamDraft }) {
   return (
     <>
       <table className="rx">
@@ -33,6 +33,23 @@ function Measures({ exam }: { exam: Exam }) {
       </table>
       <p>Distancia pupilar: <b>{exam.pupillaryDistance ? `${exam.pupillaryDistance} mm` : absent}</b></p>
       {exam.notes && <p className="exam-notes">{exam.notes}</p>}
+    </>
+  );
+}
+
+/** A stored exam, whole, for choosing between two. */
+export function ExamValue({ value }: { value: string }) {
+  const exam = parseExam(value);
+  if (!exam) return <b>No se puede mostrar</b>;
+  return (
+    <>
+      <p>Examen del {longDate(exam.date)}</p>
+      {/* A table inside a description is read without its cells: the two options would sound the same. */}
+      <p className="sr-only">
+        {([["Ojo derecho", exam.right], ["Ojo izquierdo", exam.left]] as const).map(([name, eye]) =>
+          `${name}: ${COLUMNS.filter(([key]) => eye[key]).map(([key, label]) => `${label} ${eye[key]}`).join(", ") || "sin dato"}. `)}
+      </p>
+      <Measures exam={exam} />
     </>
   );
 }

@@ -1,0 +1,86 @@
+/** Both devices changed the same thing: shows the values and returns which one stays in each. */
+import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { Button } from "../../../common/Button";
+import type { Database } from "../../../core/database/connection";
+import { listPatients } from "../../patients/use-cases";
+import type { Choices, Conflict } from "../domain";
+import { patientName, subjectOf, textOf } from "./describe";
+
+/** How the values that belong to other modules are drawn; the app provides them. */
+export type Views = { exam: (value: string) => ReactNode; brand: (value: string) => ReactNode };
+
+export function Conflicts({ database, conflicts, otherLabel = "En el otro", views, busy, onChoose, onCancel }: {
+  database: Database;
+  conflicts: Conflict[];
+  /** Where the value that is not this device's comes from. */
+  otherLabel?: string;
+  views: Views;
+  busy: boolean;
+  onChoose: (choices: Choices) => void;
+  onCancel: () => void;
+}) {
+  // Kept by conflict id, which changes with its values: what changed meanwhile has to be chosen again.
+  const [choices, setChoices] = useState<Choices>({});
+  const [patients, setPatients] = useState<{ id: string; name: string }[]>();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const id = useId();
+  const ready = !!patients;
+  const missing = conflicts.filter((c) => choices[c.id] === undefined).length;
+
+  useEffect(() => { listPatients(database).then(setPatients, () => setPatients([])); }, [database]);
+  useEffect(() => { heading.current?.focus(); }, [ready, conflicts]);
+
+  if (!patients) return <p role="status">Cargando…</p>;
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!missing) onChoose(Object.fromEntries(conflicts.map((c) => [c.id, choices[c.id]!])));
+  };
+
+  return (
+    <form className="conflicts" onSubmit={submit} aria-labelledby={`${id}-title`}>
+      <h2 id={`${id}-title`} ref={heading} tabIndex={-1}>Elige con cuál te quedas</h2>
+      <p>Los dos dispositivos cambiaron lo mismo. Todavía no se ha unido nada.</p>
+      {conflicts.map((conflict, i) => {
+        const { label, kind, patientId } = subjectOf(conflict.key);
+        // This device's is always drawn first: with a changing order it is easy to pick the wrong one.
+        const options = [...conflict.options].sort((a, b) => Number(b.here) - Number(a.here));
+        const others = options.filter((o) => !o.here);
+        const rich = (kind === "exam" || kind === "brand") && conflict.options.some((o) => o.value);
+        return (
+          <fieldset key={conflict.id}>
+            <legend>{patientId ? patientName(patientId, patients, conflicts) : "Tu óptica"} · {label}</legend>
+            {kind === "password" && <p className="ui-hint">La que elijas es la que usarás desde la próxima vez que entres.</p>}
+            <div className="options">
+              {options.map((option, j) => {
+                const described = `${id}-${i}-${j}`;
+                const number = others.length > 1 ? ` (${others.indexOf(option) + 1})` : "";
+                const who = kind === "password"
+                  ? `La contraseña ${option.here ? "de este dispositivo" : `del otro dispositivo${number}`}`
+                  : option.here ? "En este dispositivo" : `${otherLabel}${number}`;
+                return (
+                  <div key={option.value} className="option">
+                    <label>
+                      <input type="radio" name={`${id}-${i}`} checked={choices[conflict.id] === option.value} disabled={busy}
+                        aria-describedby={rich ? described : undefined} onChange={() => setChoices((c) => ({ ...c, [conflict.id]: option.value }))} />
+                      <span>
+                        {who}
+                        {!rich && kind !== "password" && <b>{textOf(kind, option.value)}</b>}
+                      </span>
+                    </label>
+                    {rich && <div id={described}>{option.value ? views[kind as "exam" | "brand"](option.value) : <b>Sin dato</b>}</div>}
+                  </div>
+                );
+              })}
+            </div>
+          </fieldset>
+        );
+      })}
+      <p role="status" className="ui-hint">{missing ? `Falta elegir en ${missing} de ${conflicts.length}.` : "Ya elegiste todo."}</p>
+      <div className="conflict-actions">
+        <Button onClick={onCancel} disabled={busy}>Cancelar</Button>
+        <Button type="submit" variant="solid" disabled={busy || missing > 0}>{busy ? "Uniendo…" : "Unir"}</Button>
+      </div>
+    </form>
+  );
+}

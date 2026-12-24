@@ -50,7 +50,7 @@ async function create(migrations: readonly string[]): Promise<Database> {
     else p?.resolve(value as never);
   };
   worker.onerror = (e) => {
-    dead = new DatabaseError("failure", `La base de datos se detuvo. Recarga la app. ${e.message ?? ""}`);
+    dead = new DatabaseError("unexpected", `La base de datos se detuvo. Recarga la app. ${e.message ?? ""}`);
     for (const p of pending.values()) p.reject(dead);
     pending.clear();
   };
