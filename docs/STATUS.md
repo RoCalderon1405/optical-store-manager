@@ -6,6 +6,8 @@ Read at the start of every session and updated at the end.
 **Current stage:** B in progress: design approved; building the real screens. Pull requests and WebKit are still pending
 
 ## Next step
+**Authorized by the owner on 2026-12-23, only this time:** work through to the end of stage E without waiting for their approval between stages, committing and pushing each step to the private repository. It does not include releasing the app on the internet, spending, connecting their Google account or using real data. Each stage closes with a review and a self-assessment of at least 9 of 10, with what was not verified said plainly. The design is in `DESIGN-B-E.md`.
+
 1. **Stage B, real screens:** the owner approved Mostrador on 2026-12-23, asked for a dark theme (done in the mockup) and for a component library (Base UI, see `DECISIONS.md`). In this order, each one tested:
    - Done: common components in `src/common/` on Base UI, with the Mostrador look and both themes, tried in the mockup (branch `common-components`).
    - Done: phase 1 removed; the app opens the local database under the production headers, with loading and error states (branch `access`).

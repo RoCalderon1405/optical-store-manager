@@ -53,6 +53,12 @@ One row per decision in force. If something changes, add a new row and mark the 
 | 2026-12-23 | Sphere and cylinder require a typed sign; an axis without cylinder is refused | Guessing the sign can give the opposite lens | Assuming plus or minus |
 | 2026-12-23 | The registration link carries the store's name, WhatsApp and colours in the fragment; the page is a separate entry that keeps nothing | The fragment never reaches a server, and a patient's phone never loads the store's app | Query parameters; a route inside the app |
 | 2026-12-23 | A pasted registration replaces the whole form and is reviewed before saving; two in one text are refused | Two people never mix, and pasted text is not trusted | Filling only the empty fields; saving directly |
+| 2026-12-23 | Google sign-in by popup to our own page, token only in memory | No third-party script inside an app with health data | Google's sign-in script |
+| 2026-12-23 | Stock is computed: selling writes no movement | Two devices cancelling the same sale cannot put the item back twice | A stock movement per sale |
+| 2026-12-23 | What was agreed in a sale is append-only; its progress is edited apart | Merging can never alter money | Editable sales |
+| 2026-12-23 | Folio derived from the sale id, not consecutive | Two offline devices would repeat a consecutive one | 1, 2, 3… |
+| 2026-12-23 | From the Excel only the inventory is imported | It is what the plan asks; its sales have doubtful rows and no phones | Importing sales and expenses |
+| 2026-12-23 | Google event id derived from the appointment | Retrying or using two devices never repeats an invitation | Storing the id Google gives |
 
 ## To be decided
 - Whether the price includes updates, or they are charged separately.
