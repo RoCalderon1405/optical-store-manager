@@ -1,53 +1,63 @@
-/** What is seen once unlocked: the header, the home and Configuración. */
+/** What is seen once unlocked: the header, the patients and Configuración, each with its address. */
 import { type MouseEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "../common/Button";
 import { Dialog } from "../common/Dialog";
 import type { Database } from "../core/database/connection";
+import { type Nav, Patients } from "../modules/patients/screens/Patients";
 import type { Store } from "../modules/store/domain";
 import { BrandMark } from "../modules/store/screens/BrandMark";
 import { Settings } from "../modules/store/screens/Settings";
+import { backOr, go, leave, replace } from "./history";
 
 const SETTINGS = "#configuracion";
-const inSettings = () => location.hash === SETTINGS;
+const PATIENT = /^#paciente\/([0-9a-f-]{36})(\/editar)?$/;
+
+type Route = { page: "home" | "new" | "settings"; id?: undefined } | { page: "record" | "edit"; id: string };
+
+function readRoute(): Route {
+  const { hash } = location;
+  if (hash === SETTINGS) return { page: "settings" };
+  if (hash === "#paciente-nuevo") return { page: "new" };
+  const patient = PATIENT.exec(hash);
+  if (patient) return { page: patient[2] ? "edit" : "record", id: patient[1]! };
+  if (hash) history.replaceState(history.state, "", location.pathname);
+  return { page: "home" };
+}
 
 export function Shell({ database, store, onStore, lock }: { database: Database; store: Store; onStore: (store: Store) => void; lock: () => void }) {
-  const [settings, setSettings] = useState(inSettings);
+  const [route, setRoute] = useState(readRoute);
   /** What to do if the person accepts losing what was not saved. */
   const [leaving, setLeaving] = useState<() => void>();
   const dirty = useRef(false);
-  /** Set while going back to Configuración to ask before leaving it. */
-  const returning = useRef(false);
+  /** Number of the history entry on screen. */
+  const shown = useRef<number>(history.state.i);
+  /** While going back to the form to ask before leaving it: the jump that was made. */
+  const returning = useRef(0);
   const heading = useRef<HTMLHeadingElement>(null);
+  const settings = route.page === "settings";
 
   const onDirty = useCallback((value: boolean) => { dirty.current = value; }, []);
-  const open = () => {
-    if (settings) return;
-    history.pushState({ fromHome: true }, "", SETTINGS);
-    setSettings(true);
-  };
-  const goHome = () => {
-    // Without a home entry behind (the app was opened here), going back would leave the app.
-    if (history.state?.fromHome) return history.back();
-    history.replaceState(null, "", location.pathname);
-    setSettings(false);
-  };
   /** Runs `action` now, or after asking if there are unsaved changes. */
   const guard = (action: () => void) => (dirty.current ? setLeaving(() => action) : action());
+  const home = () => backOr("", go);
+  const nav: Nav = { go, replace, leave, guard, home, saved: (hash) => backOr(hash, replace) };
 
   useEffect(() => {
-    // The back button has already moved: with unsaved changes, go forward again and ask.
-    // shortcut: assumes a single step back; a longer jump from the history menu is not asked about.
+    // The browser has already moved: with unsaved changes, undo the jump and ask.
     const moved = () => {
-      if (!inSettings() && dirty.current) {
-        returning.current = true;
-        history.forward();
+      const to: number = history.state.i;
+      if (dirty.current && to !== shown.current) {
+        returning.current = to - shown.current;
+        history.go(-returning.current);
         return;
       }
-      if (returning.current) {
-        returning.current = false;
-        setLeaving(() => () => history.back());
+      shown.current = to;
+      const jump = returning.current;
+      if (jump) {
+        returning.current = 0;
+        setLeaving(() => () => history.go(jump));
       }
-      setSettings(inSettings());
+      setRoute(readRoute());
     };
     const unload = (e: BeforeUnloadEvent) => { if (dirty.current) e.preventDefault(); };
     addEventListener("popstate", moved);
@@ -55,41 +65,38 @@ export function Shell({ database, store, onStore, lock }: { database: Database; 
     return () => { removeEventListener("popstate", moved); removeEventListener("beforeunload", unload); };
   }, []);
 
-  useEffect(() => { heading.current?.focus(); window.scrollTo(0, 0); }, [settings]);
+  useEffect(() => { if (settings) { heading.current?.focus(); window.scrollTo(0, 0); } }, [settings]);
   // The browser bar follows the header, which only exists here.
   useEffect(() => { window.theme.apply(); return () => { queueMicrotask(window.theme.apply); }; }, [store]);
 
-  const home = (e: MouseEvent) => { e.preventDefault(); if (settings) guard(goHome); };
+  const brandHome = (e: MouseEvent) => { e.preventDefault(); if (route.page !== "home") guard(home); };
+  const openSettings = () => { if (!settings) guard(() => go(SETTINGS)); };
 
   return (
     <div className="shell">
       <header>
-        <a href="." className="shell-brand" onClick={home} aria-label={`${store.name ?? "Gestor óptica"}, inicio`}><BrandMark store={store} /></a>
+        <a href="." className="shell-brand" onClick={brandHome} aria-label={`${store.name ?? "Gestor óptica"}, inicio`}><BrandMark store={store} /></a>
         <nav aria-label="Secciones">
-          <button type="button" onClick={open} aria-current={settings ? "page" : undefined}>Configuración</button>
+          <button type="button" className="nav-patients" onClick={() => { if (route.page !== "home") guard(home); }} aria-current={settings ? undefined : "page"}>Pacientes</button>
+          <button type="button" onClick={openSettings} aria-current={settings ? "page" : undefined}>Configuración</button>
           <button type="button" onClick={() => guard(lock)}>Bloquear</button>
         </nav>
       </header>
-      <main>
-        {settings ? (
-          <>
-            <Button variant="text" className="back" onClick={() => guard(goHome)}>‹ Volver</Button>
-            <h1 ref={heading} tabIndex={-1}>Configuración</h1>
-            <Settings database={database} store={store} onSaved={onStore} onDirty={onDirty} />
-          </>
-        ) : store.name === null ? (
-          <>
-            <h1 ref={heading} tabIndex={-1}>Configura tu óptica</h1>
-            <p>Pon el nombre, el logo y los colores de tu óptica.</p>
-            <Button variant="solid" className="mt-6" onClick={open}>Ir a Configuración</Button>
-          </>
-        ) : (
-          <>
-            <h1 ref={heading} tabIndex={-1}>Sigue: tus pacientes</h1>
-            <p>Pronto podrás registrarlos y buscarlos aquí.</p>
-          </>
-        )}
-      </main>
+      {route.page === "settings" ? (
+        <main className="page">
+          <Button variant="text" className="back" onClick={() => guard(home)}>‹ Volver</Button>
+          <h1 ref={heading} tabIndex={-1}>Configuración</h1>
+          <Settings database={database} store={store} onSaved={onStore} onDirty={onDirty} />
+        </main>
+      ) : (
+        <Patients database={database} page={route.page} id={route.id} nav={nav} onDirty={onDirty} notice={store.name === null && (
+          <div className="setup-notice">
+            <h2>Configura tu óptica</h2>
+            <p>Pon el nombre, el logo y los colores.</p>
+            <Button onClick={openSettings}>Ir a Configuración</Button>
+          </div>
+        )} />
+      )}
       <Dialog open={!!leaving} onClose={() => setLeaving(undefined)} title="¿Salir sin guardar?">
         <p>Perderás los cambios que no has guardado.</p>
         <div className="shell-choices">

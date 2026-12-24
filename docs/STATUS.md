@@ -13,16 +13,17 @@ Read at the start of every session and updated at the end.
    - Done: approved look for the access screens (blurred display wall, form inside a lens; see `DECISIONS.md`), light and dark, on branch `access`. Blur cost on a modest phone not verified.
    - Done: store brand, app header and Configuración with the theme selector, `src/modules/store/` (branch `brand`).
    - Done: patient data layer, `src/modules/patients/`: migration 4 with email, birth date and guardian, validation, search and merging (branch `patients`).
-   - Next: patient screens on top of it, following `PLAN.md`.
+   - Done: patient screens: list with search, record, register and edit, with a general unsaved changes warning (branch `patients`).
+   - Next: exams, following `PLAN.md`; then registration by WhatsApp and the Drive backup.
    - Mockup for reference: `npm run disenos`, then http://localhost:5196/
-2. **Pull requests:** the owner made `optical-store-manager` public on 2026-12-23 (recommended: private again). The GitHub connector now reads it but gets 403 when opening pull requests, and the owner does not want GitHub CLI installed. Once there is a way to open them: `ci`, `prueba-tecnica`, `disenos`, `focus`, `english`, `final-design`, `common-components`, `access` and `brand`, in that order, each based on the previous one; merge only with green CI.
+2. **Pull requests:** the owner made `optical-store-manager` public on 2026-12-23 (recommended: private again). The GitHub connector now reads it but gets 403 when opening pull requests, and the owner does not want GitHub CLI installed. Once there is a way to open them: `ci`, `prueba-tecnica`, `disenos`, `focus`, `english`, `final-design`, `common-components`, `access`, `brand` and `patients`, in that order, each based on the previous one; merge only with green CI.
 3. Manual CI job with WebKit on macOS. If it does not support the storage, record it as "not verified".
 
 ## Later ideas
 Ideas that come up along the way are written here, not built.
 
 ## Done
-**Git:** pushed to GitHub on 2026-12-23. Chained branches: `main`, `ci`, `prueba-tecnica`, `disenos`, `focus`, `english`, `final-design`, `common-components`, `access`, `brand` (the last two only on this computer).
+**Git:** pushed to GitHub on 2026-12-23. Chained branches: `main`, `ci`, `prueba-tecnica`, `disenos`, `focus`, `english`, `final-design`, `common-components`, `access`, `brand`, `patients` (the last three only on this computer).
 
 **Technical proof passed on 2026-12-23**, in Edge, desktop and phone sizes: 80 tests (`npm run test:browser`, about 5 min).
 - `src/core/database/`: persistent SQLite, offline, migrations with a prior copy.
@@ -61,17 +62,19 @@ Its code was removed from the branch `access`. To adapt from the tag when each s
 - **Orphan backups:** each restore starts a series of files that nobody deletes.
 - **Future migrations** that modify `patient`: set `merging = 1`, or they will create false conflicts. Every new editable field goes in `FIELDS` with its trigger.
 - **Truncated backup:** if the app closes or the network drops between uploading and verifying, the damaged file may stay in Drive and retention may prefer it over that day's good one. Current data is not affected. Check what the real Drive leaves behind.
-- **Dialogs with typed data:** Escape discards it, and Android's back button probably changes page instead of closing. Solve both when a form really saves.
+- **Dialogs with typed data:** Escape discards it. Forms that save are pages with their own address, which already ask before leaving; keep doing it that way.
 - **Base UI weight:** the app went from 134 to 176 kB gzip of JS with the brand screen (cause not measured). Load screens on demand if startup is slow on a real phone.
 - **Brand after a merge:** it is read on opening and after saving; the sync screens must reload it.
 - **Checkbox** in `src/common/` has not been rendered yet; test it with its first use.
 - **Size:** exporting and merging load the whole database in memory; measure on a real phone.
-- **Patient screens:** merging is field by field, so two devices can leave a minor without guardian (one changes the birth date, the other clears the name); the next edit of that patient asks for it. A conflict can offer an empty value. Edit with the patient the form was opened with (`changesOf`).
+- **Patients after a merge:** the list is read on opening; the sync screens must reload it. Merging is field by field, so two devices can leave a minor without guardian (one changes the birth date, the other clears the name); the next edit of that patient asks for it. A conflict can offer an empty value. Edit with the patient the form was opened with (`changesOf`).
 
 ## To verify
 - iPhone, Safari and a real Android. Nothing from the technical proof has run there.
 - The browser did not promise to keep the data if space runs low (`persist()` answered no). See whether it changes with the installed app.
 - If the system restores the browser profile from a copy, the device identity would be repeated and a change could be ignored. No protection.
+- Patient screens: Android's back button, screen reader, resizing across 980px with a form open, and midnight passing with the app open.
+- `npm run test:browser` in full, phone size included, was last run by `developer` on 2026-12-23; repeat it before closing the stage.
 - A real full disk (only simulated on write) and a power cut in the middle of an operation.
 - Dark theme: flash on load and browser bar color on real devices.
 - Designs: screen reader, 200% zoom, and fonts on Android and iPhone.

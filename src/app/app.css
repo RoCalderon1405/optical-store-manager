@@ -11,8 +11,10 @@ body { background: var(--superficie); color: var(--tinta); font: var(--t2)/1.45 
 .shell nav { display: flex; flex: none; }
 .shell nav button { min-height: 60px; padding: 0 var(--s2); border: 0; border-block: 3px solid transparent; background: none; color: #fff; font: 600 var(--t2) var(--sans); cursor: pointer; }
 .shell nav button[aria-current] { border-bottom-color: #fff; font-weight: 700; }
+/* With a logo there is no room for it on narrow phones: the logo is the way home there. */
+@media (max-width: 419px) { .shell nav .nav-patients { display: none; } }
 .shell header a:focus-visible, .shell nav button:focus-visible { outline: 3px solid #fff; outline-offset: -4px; }
-.shell main { max-width: 592px; margin: 0 auto; padding: var(--s5) max(var(--s4), env(safe-area-inset-right)) calc(var(--s7) + env(safe-area-inset-bottom)) max(var(--s4), env(safe-area-inset-left)); }
+.shell .page { max-width: 592px; margin: 0 auto; padding: var(--s5) max(var(--s4), env(safe-area-inset-right)) calc(var(--s7) + env(safe-area-inset-bottom)) max(var(--s4), env(safe-area-inset-left)); }
 .shell h1 { margin-bottom: var(--s2); font: 700 var(--t5)/1.15 var(--display); text-wrap: balance; outline: none; }
 .shell .back { min-height: 44px; margin: calc(-1 * var(--s3)) 0 var(--s1) calc(-1 * var(--s4)); }
 .shell-choices { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s2); margin-top: var(--s5); }

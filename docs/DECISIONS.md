@@ -47,6 +47,8 @@ One row per decision in force. If something changes, add a new row and mark the 
 | 2026-12-23 | Brand stored in `setting`: name apart, logo and colours as one value; only the re-encoded PNG is kept | It already merges and is backed up; two devices never mix one logo with other colours; an uploaded SVG is never stored | Own table; one key per colour |
 | 2026-12-23 | A minor needs the name of a guardian; a repeated phone only warns | Families share a phone, but patients cannot be deleted, so duplicates are worth a notice | Refusing repeated phones |
 | 2026-12-23 | Registering and editing a patient is a page with its own address, not a dialog as in the mockup | Escape and Android back no longer discard what was typed; it reuses the unsaved changes warning | Dialog with its own guards |
+| 2026-12-23 | The patient list draws 100 rows at a time, with "Mostrar más"; search covers everyone | Drawing 5,000 took over a second on a slowed processor | Drawing all; a virtual list library |
+| 2026-12-23 | Addresses carry only a random id, and each history entry is numbered by the app | Nobody's name or phone stays in the browser history, and the unsaved changes warning can undo any jump | A router library |
 
 ## To be decided
 - Whether the price includes updates, or they are charged separately.

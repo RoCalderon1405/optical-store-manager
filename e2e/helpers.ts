@@ -36,5 +36,6 @@ export async function createAccess(page: Page) {
   const code = await fillSetup(page);
   await field(page, "Últimos 4 caracteres del código").fill(code.slice(-4));
   await press(page, "Guardar y entrar");
-  await expect(heading(page, "Configura tu óptica")).toBeFocused();
+  await expect(page.getByRole("heading", { name: "Configura tu óptica" })).toBeVisible();
+  await expect(page.getByRole("searchbox", { name: "Buscar por nombre o teléfono" })).toBeVisible();
 }

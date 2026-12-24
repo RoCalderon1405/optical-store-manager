@@ -61,7 +61,8 @@ test("first run, reload, unlock, block and forgotten password", async ({ page })
   await expect(field(page, "Últimos 4 caracteres del código")).toHaveAttribute("aria-invalid", "true");
   await field(page, "Últimos 4 caracteres del código").fill(code.slice(-4).toLowerCase());
   await press(page, "Guardar y entrar");
-  await expect(heading(page, "Configura tu óptica")).toBeFocused();
+  await expect(page.getByRole("heading", { name: "Configura tu óptica" })).toBeVisible();
+  await expect(page.locator(".patients :focus")).toHaveCount(1);
   await shot(page, "4-open");
 
   await page.reload();
@@ -94,7 +95,7 @@ test("first run, reload, unlock, block and forgotten password", async ({ page })
   await shot(page, "7-recover");
   await field(page, "Código de recuperación").fill(code.toLowerCase().replaceAll("-", " "));
   await press(page, "Cambiar contraseña y entrar");
-  await expect(heading(page, "Configura tu óptica")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Configura tu óptica" })).toBeVisible();
 
   await page.reload();
   await secret(page, "Contraseña").fill(PASSWORD);
@@ -102,7 +103,7 @@ test("first run, reload, unlock, block and forgotten password", async ({ page })
   await expect(secret(page, "Contraseña")).toHaveAccessibleDescription("La contraseña no es correcta.");
   await secret(page, "Contraseña").fill(NEXT);
   await press(page, "Entrar");
-  await expect(heading(page, "Configura tu óptica")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Configura tu óptica" })).toBeVisible();
   expect(problems).toEqual([]);
 });
 
@@ -179,7 +180,7 @@ test("every step fits any window, also with errors, and the decoration stays out
   await fits(page, "code-errors");
   await field(page, "Últimos 4 caracteres del código").fill(code.slice(-4));
   await press(page, "Guardar y entrar");
-  await expect(heading(page, "Configura tu óptica")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Configura tu óptica" })).toBeVisible();
 
   await press(page, "Bloquear");
   await fits(page, "unlock");

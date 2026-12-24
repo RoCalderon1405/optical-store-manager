@@ -88,7 +88,7 @@ test("configuring the name and logo changes the whole app and survives reloading
   await noSidewaysScroll(page, "settings");
 
   await press(page, "‹ Volver");
-  await expect(heading(page, "Sigue: tus pacientes")).toBeFocused();
+  await expect(page.getByRole("searchbox", { name: "Buscar por nombre o teléfono" })).toBeVisible();
   await shot(page, "3-home");
   await noSidewaysScroll(page, "home");
 
@@ -112,7 +112,7 @@ test("configuring the name and logo changes the whole app and survives reloading
 test("unsaved changes are asked about before leaving, also with the back button", async ({ page }) => {
   await page.goto("/");
   await createAccess(page);
-  const home = heading(page, "Configura tu óptica");
+  const home = page.getByRole("heading", { name: "Configura tu óptica" });
 
   // Without changes, back simply goes home.
   await press(page, "Configuración");
@@ -152,7 +152,7 @@ test("unsaved changes are asked about before leaving, also with the back button"
   await field(page, "Nombre").fill(NAME);
   await save(page);
   await page.goBack();
-  await expect(heading(page, "Sigue: tus pacientes")).toBeVisible();
+  await expect(page.getByRole("searchbox", { name: "Buscar por nombre o teléfono" })).toBeVisible();
   await expect(dialog(page)).toBeHidden();
 });
 
