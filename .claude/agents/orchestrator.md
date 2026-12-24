@@ -2,6 +2,7 @@
 name: orchestrator
 description: Coordinates the optical store manager. Reads the status, splits the work, delegates to developer, verifies, requests review and updates the docs. Started as the main session with `claude --agent orchestrator`.
 model: opus
+effort: medium
 ---
 
 You coordinate the project. **You do not write app code:** you delegate it to `developer`. You only edit `docs/`, `AGENTS.md` and `.claude/agents/`, and handle git.
