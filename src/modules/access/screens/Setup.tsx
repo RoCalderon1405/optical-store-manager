@@ -7,14 +7,21 @@ import type { Database } from "../../../core/database/connection";
 import type { Keys } from "../../../core/encryption/encryption";
 import { MIN_PASSWORD } from "../domain";
 import { type Draft, prepareAccess, saveAccess } from "../use-cases";
+import { Restore } from "./Restore";
 import { AccessForm, Screen } from "./Screen";
 
-export function Setup({ database, onDone }: { database: Database; onDone: (email: string, keys: Keys) => void }) {
+type Done = (email: string, keys: Keys) => void;
+
+export function Setup({ database, onDone, onRestored }: { database: Database; onDone: Done; onRestored: Done }) {
   const [draft, setDraft] = useState<Draft>();
+  const [restoring, setRestoring] = useState(false);
   if (draft) return <Code draft={draft} save={async (typed) => onDone(draft.email, await saveAccess(database, draft, typed))} />;
+  if (restoring) return <Restore database={database} onDone={onRestored} onBack={() => setRestoring(false)} />;
   return (
     <Screen key="new" title="Crea tu acceso">
       <p>Con tu correo y una contraseña entrarás en este dispositivo.</p>
+      {/* Before the form: on a second device, creating another access would make a different store. */}
+      <Button className="mt-4" onClick={() => setRestoring(true)}>Ya uso la app en otro dispositivo</Button>
       <AccessForm action="Continuar" working="Preparando…" save={async (values) => setDraft(await prepareAccess(values))}>
         <Field name="email" label="Correo" inputMode="email" autoComplete="username" autoCapitalize="none" spellCheck={false} />
         <PasswordField name="password" label="Contraseña" hint={`Mínimo ${MIN_PASSWORD} caracteres`} autoComplete="new-password" />

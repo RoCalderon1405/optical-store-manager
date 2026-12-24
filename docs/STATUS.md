@@ -19,7 +19,7 @@ Read at the start of every session and updated at the end.
    - Done: registration by WhatsApp: the store's number in Configuración, the public page `/registro`, and sending the link and pasting the reply in "Nuevo paciente", with readable phones and the unread date warned at its field (branch `registration`). Approved by the owner on 2026-12-23. Pending: real phones and WhatsApp.
    - Next: the backup, on branch `backup`, in this order:
      1. Done: "Respaldo" screen with the manual file: save it, merge one, and choose when both devices changed the same thing. Pending: the owner's trial, together with step 2, and saving and picking the file on real phones.
-     2. In progress: first run: open an existing backup on a second device.
+     2. Done: first run: "Ya uso la app en otro dispositivo" opens a backup file with the password or the recovery code. Pending: the owner's trial of steps 1 and 2, and real phones.
      3. Google Drive: connection, "Buscar cambios", automatic upload and the 3 day warning, tested against a simulated Google.
      4. The owner's Google Cloud project, with guidance, and a trial with the real Drive.
    - Mockup for reference: `npm run disenos`, then http://localhost:5196/
@@ -64,8 +64,6 @@ Its code was removed from the branch `access`. To adapt from the tag when each s
 ## To solve in stage B
 - **Before undoing or restoring:** sync first and warn. Anything that never left the device is discarded, and only one "before replacing" copy remains, which the next one overwrites.
 - **Password:** always store the `keys` returned by `sync`. A password conflict needs its own screen: the value is not readable.
-- **Second device:** the first run always creates a new store. Opening an existing backup must be offered before it.
-- **Restoring a file** also brings its `access` row; one from before migration 3 has none and would show the first run again. Handle both when restore gets a screen.
 - **iPhone:** installation is required before capturing data; the first run does not check it yet.
 - **Renewing keys** (before selling): changing the password does not lock out someone who knows the old one and has an old backup; the recovery code cannot be changed.
 - **Orphan backups:** each restore starts a series of files that nobody deletes.

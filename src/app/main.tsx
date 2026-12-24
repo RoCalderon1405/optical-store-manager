@@ -48,8 +48,10 @@ function App() {
     </main>
   );
   const { database } = status;
+  // As at startup: the brand is only looks, so failing to read it does not stop the entry.
+  const reload = () => loadStore(database).then((saved) => setStatus({ database, store: saved }), () => {});
   return (
-    <AccessGate database={database} brand={<BrandMark store={status.store} />}>
+    <AccessGate database={database} brand={<BrandMark store={status.store} />} onRestored={reload}>
       {({ keys, lock }) => <Shell database={database} keys={keys} store={status.store} onStore={(saved) => setStatus({ database, store: saved })} lock={lock} />}
     </AccessGate>
   );

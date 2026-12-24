@@ -32,6 +32,10 @@ body { position: relative; }
 @media (hover: hover) { .ui-button:hover { filter: brightness(0.94); } }
 
 .ui-button, .ui-input, .ui-select, .ui-checkbox input { &:focus-visible { outline: 3px solid var(--foco, var(--acento)); outline-offset: 2px; } }
+/* A file input shown as a button: the input stays focusable, out of sight. */
+.file { position: relative; }
+.file input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.file:focus-within { outline: 3px solid var(--acento); outline-offset: 2px; }
 
 .ui-field { display: flex; flex-direction: column; gap: var(--s1); margin-top: var(--s4); }
 .ui-field label { font-weight: 700; }

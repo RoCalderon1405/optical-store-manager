@@ -1,7 +1,6 @@
 /** Respaldo with the manual file, between separate browsers. Fictional store and people only. */
 import { readFile } from "node:fs/promises";
 import { type Browser, expect, test, type Page } from "@playwright/test";
-import { openBackup } from "../src/core/encryption/encryption";
 import { captureDatabase, createAccess, EMAIL, field, fillSetup, heading, noSidewaysScroll, PASSWORD, press, register, screenshots, secret, toList, unlock, watch, write } from "./helpers";
 
 const NAME = "Zoé Ficticia Núñez";
@@ -11,7 +10,6 @@ const group = (page: Page, name: string) => page.getByRole("group", { name });
 const radio = (page: Page, within: string, name: string | RegExp) => group(page, within).getByRole("radio", { name });
 const join = (page: Page) => page.getByRole("button", { name: "Unir", exact: true });
 const picker = (page: Page) => page.getByLabel("Elegir archivo");
-const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
 /** In every conflict on screen, this device's option is drawn first. */
 const mineFirst = (page: Page, count: number) =>
   expect(page.locator(".conflicts fieldset .option:first-child label")).toHaveText(Array(count).fill(/este dispositivo/));
@@ -57,26 +55,23 @@ async function merge(page: Page, file: Buffer, message: string | RegExp = "Listo
   await expect(page.getByText(message)).toBeFocused();
 }
 
-/**
- * A second device of the same store: another browser with its own database, which receives only what
- * joining needs (who enters and the two key envelopes, taken from a real backup). There is no screen
- * for this first run yet. The data then arrives by merging the file.
- */
-async function secondDevice(browser: Browser, file: Buffer) {
-  const { keys } = await openBackup(file, { password: PASSWORD });
+/** First run of another device: another browser with its own database, opened from a backup file. */
+async function newDevice(browser: Browser) {
   const page = await (await browser.newContext()).newPage();
   await start(page);
-  await expect(heading(page, "Crea tu acceso")).toBeVisible();
-  await write(page, `INSERT INTO access VALUES (1, '${EMAIL}', '${keys.store}', '${hex(keys.recoveryCode)}')`);
-  // Without history of its own: it did not choose a password, it brought the store's.
-  await write(page, "UPDATE local SET merging = 1");
-  await write(page, `INSERT INTO setting VALUES ('password', '${hex(keys.password)}')`);
-  await write(page, "UPDATE local SET merging = 0");
-  await page.reload();
-  await unlock(page);
-  // A store without data yet brings nothing.
-  await merge(page, file, /unieron los datos|no trae nada nuevo/);
-  await toHome(page);
+  await expect(heading(page, "Crea tu acceso")).toBeFocused();
+  await press(page, "Ya uso la app en otro dispositivo");
+  await expect(heading(page, "Abre tu respaldo")).toBeFocused();
+  return page;
+}
+const openButton = (page: Page) => page.getByRole("button", { name: "Abrir y entrar" });
+
+async function secondDevice(browser: Browser, file: Buffer) {
+  const page = await newDevice(browser);
+  await pick(page, file);
+  await secret(page, "Contraseña").fill(PASSWORD);
+  await openButton(page).click();
+  await expect(page.locator("header")).toBeVisible();
   return page;
 }
 
@@ -407,3 +402,130 @@ test("the password changed on both: it is chosen without seeing it and used from
   await expect(page.locator("header")).toBeVisible();
   await other.context().close();
 });
+
+test("first run from a backup: errors at their field, the way back, and a round trip", async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const problems = await watch(page);
+  await page.reload();
+  const code = await createStore(page);
+  await configure(page, "Óptica Ficticia", "Vino");
+  await field(page, "WhatsApp de la óptica (opcional)").fill("4495550100");
+  await press(page, "Guardar");
+  await toHome(page);
+  await register(page, NAME, "4495550102");
+  await recordExam(page, "-1.00");
+  await toList(page);
+  const colorOf = (device: Page) => device.evaluate(() => document.documentElement.style.getPropertyValue("--primario-claro"));
+  const file = await saveFile(page);
+
+  const other = await (await browser.newContext()).newPage();
+  const otherProblems = await watch(other);
+  await start(other);
+  await expect(heading(other, "Crea tu acceso")).toBeFocused();
+  await shot(other, "8-first-run");
+  await noSidewaysScroll(other, "backup-size-first-run");
+  // Visible without scrolling on a small phone.
+  const original = other.viewportSize()!;
+  await other.setViewportSize({ width: 320, height: 568 });
+  await expect(other.getByRole("button", { name: "Ya uso la app en otro dispositivo" })).toBeInViewport({ ratio: 1 });
+  await other.setViewportSize(original);
+
+  // With the keyboard: from the heading, the first stop. And the way back.
+  await other.keyboard.press("Tab");
+  await expect(other.getByRole("button", { name: "Ya uso la app en otro dispositivo" })).toBeFocused();
+  await other.keyboard.press("Enter");
+  await expect(heading(other, "Abre tu respaldo")).toBeFocused();
+  await press(other, "Volver");
+  await expect(heading(other, "Crea tu acceso")).toBeFocused();
+  await press(other, "Ya uso la app en otro dispositivo");
+  await expect(heading(other, "Abre tu respaldo")).toBeFocused();
+  await expect(picker(other)).not.toHaveAttribute("accept");
+  await other.keyboard.press("Tab");
+  await expect(picker(other)).toBeFocused();
+  await shot(other, "9-restore");
+  await noSidewaysScroll(other, "backup-size-restore");
+
+  const password = secret(other, "Contraseña");
+  await openButton(other).click();
+  await expect(picker(other)).toHaveAccessibleDescription("Elige el archivo de respaldo");
+  await expect(picker(other)).toBeFocused();
+  await expect(password).toHaveAccessibleDescription("Escribe tu contraseña");
+
+  await pick(other, Buffer.from("esto no es un respaldo"));
+  await expect(other.getByText("Archivo: respaldo.gop")).toBeVisible();
+  await password.fill(PASSWORD);
+  await openButton(other).click();
+  await expect(picker(other)).toHaveAccessibleDescription(/El archivo no es un respaldo del gestor\.$/);
+
+  await pick(other, file);
+  await password.fill("clave equivocada");
+  await password.press("Enter");
+  await expect(password).toHaveAccessibleDescription("La contraseña no es correcta. Usa la que tenía tu óptica cuando se guardó el archivo.");
+  await expect(password).toBeFocused();
+  await shot(other, "10-restore-wrong");
+  await noSidewaysScroll(other, "backup-size-restore-wrong");
+
+  await press(other, "Olvidé mi contraseña");
+  await field(other, "Código de recuperación").fill("2222-2222");
+  await openButton(other).click();
+  await expect(field(other, "Código de recuperación")).toHaveAccessibleDescription(/^El código de recuperación no es correcto\./);
+  await shot(other, "11-restore-code");
+  await press(other, "Usar mi contraseña");
+  await password.fill(PASSWORD);
+  await openButton(other).click();
+
+  // Straight in, already as the store.
+  await expect(other.locator("header")).toContainText("Óptica Ficticia");
+  await expect(other).toHaveTitle("Óptica Ficticia");
+  expect(await colorOf(other)).toBe(await colorOf(page));
+  await expect(other.locator(".people b")).toHaveText([NAME]);
+  await expect(other.locator(".setup-notice")).toHaveCount(0);
+  await openPatient(other, NAME);
+  await expect(other.locator(".rx")).toContainText("-1.00");
+  await toList(other);
+  await press(other, "Configuración");
+  await expect(field(other, "WhatsApp de la óptica (opcional)")).toHaveValue(/449\s?555\s?0100/);
+  await toHome(other);
+
+  await other.reload();
+  await expect(field(other, "Correo")).toHaveValue(EMAIL);
+  await unlock(other);
+  await press(other, "Bloquear");
+  await press(other, "Olvidé mi contraseña");
+  await field(other, "Código de recuperación").fill(code);
+  await secret(other, "Contraseña nueva").fill(PASSWORD);
+  await secret(other, "Repetir contraseña").fill(PASSWORD);
+  await press(other, "Cambiar contraseña y entrar");
+  await expect(other.locator("header")).toBeVisible();
+
+  // Back again: what the second device adds reaches the first.
+  await toHome(other);
+  await register(other, "Bruno Ficticio", "4495550104");
+  await toList(other);
+  await openPatient(other, NAME);
+  await changePhone(other, "4495550222");
+  await toList(other);
+  await toHome(page);
+  await merge(page, await saveFile(other));
+  await toHome(page);
+  await expect(page.locator(".people b")).toHaveText(["Bruno Ficticio", NAME]);
+  await openPatient(page, NAME);
+  await expect(page.locator(".record").getByText("449 555 0222", { exact: true })).toBeVisible();
+  await other.context().close();
+  expect([...problems, ...otherProblems]).toEqual([]);
+});
+
+test("first run from a backup with the recovery code", async ({ page, browser }) => {
+  const code = await createStore(page);
+  const file = await saveFile(page);
+  const other = await newDevice(browser);
+  await pick(other, file);
+  await press(other, "Olvidé mi contraseña");
+  await field(other, "Código de recuperación").fill(code.toLowerCase());
+  await openButton(other).click();
+  await expect(other.locator("header")).toBeVisible();
+  await other.reload();
+  await unlock(other);
+  await other.context().close();
+});
+
