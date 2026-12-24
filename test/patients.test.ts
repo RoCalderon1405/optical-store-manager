@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { age, changesOf, isMinor, type Patient, patientSchema, samePhone, searchPatients } from "../src/modules/patients/domain";
+import { showPhone } from "../src/shared/validation";
 
 const TODAY = "2026-12-23";
 const adult = { name: "Ana Ruiz", phone: "4495550101" };
@@ -92,5 +93,12 @@ describe("changes of a form", () => {
   it("sends only what changed, also what was cleared or is not valid", () => {
     expect(changesOf(patient, { ...patient, email: "" })).toEqual({ email: "" });
     expect(changesOf(patient, { ...patient, phone: "1", birthDate: "1990-01-01" })).toEqual({ phone: "1", birthDate: "1990-01-01" });
+  });
+});
+
+describe("showing a phone", () => {
+  it("groups 10 digits 3-3-4 and leaves anything else as it is", () => {
+    expect(showPhone("4495550101")).toBe("449 555 0101");
+    for (const other of ["", "449555010", "44955501010", "+524495550101", "449 555 0101"]) expect(showPhone(other)).toBe(other);
   });
 });

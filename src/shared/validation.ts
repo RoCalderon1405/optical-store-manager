@@ -10,6 +10,8 @@ export const phone = z.string().transform((t) => t.replace(/\D/g, "").replace(/^
   .refine((t) => /^\d{10}$/.test(t), "El teléfono debe tener 10 dígitos");
 /** The 10 digits if it is a phone; otherwise what was typed. For telling whether it changed. */
 export const cleanPhone = (text: string) => phone.safeParse(text).data ?? text.trim();
+/** A stored phone as it is read: 449 555 0101. Anything else stays as it is. Only for showing. */
+export const showPhone = (text: string) => text.replace(/^(\d{3})(\d{3})(\d{4})$/, "$1 $2 $3");
 export const email = z.string().trim().toLowerCase().pipe(z.email("Correo no válido"));
 export const optionalEmail = z.union([z.literal(""), email]);
 export const birthDate = z.iso.date("Fecha de nacimiento no válida").refine((d) => d >= "1900-01-01", "Fecha de nacimiento no válida");

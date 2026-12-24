@@ -1,6 +1,6 @@
 /** Registration by WhatsApp under the production headers. Fictional store and people; wa.me is never reached. */
 import { type BrowserContext, expect, test, type Page } from "@playwright/test";
-import { createAccess, field, heading, noSidewaysScroll, press, screenshots, toList, watch } from "./helpers";
+import { createAccess, field, heading, noSidewaysScroll, press, screenshots, toList, watch, wide } from "./helpers";
 
 const STORE = "Óptica Horizonte";
 const STORE_PHONE = "4495550101";
@@ -115,6 +115,7 @@ test("from the link to the saved record, an adult and then a minor", async ({ pa
   await press(patient, "Copiar mensaje");
   await expect(patient.getByText("Mensaje copiado")).toBeVisible();
   expect((await patient.evaluate(() => navigator.clipboard.readText())).replaceAll("\r", "")).toBe(adult);
+  await expect(patient.getByText("envíalo por WhatsApp al 449 555 0101.")).toBeVisible();
   await screenshots(patient, "registration-4-sent");
   await noSidewaysScroll(patient, "registration-sent");
   await press(patient, "Corregir mis datos");
@@ -178,7 +179,7 @@ test("from the link to the saved record, an adult and then a minor", async ({ pa
   await expect(field(page, "Nombre de su mamá, papá o tutor")).toHaveValue("Mamá Ficticia");
   await press(page, "Guardar paciente");
   await expect(heading(page, "Niña Ficticia Sol")).toBeVisible();
-  await expect(page.getByText("Menor de edad. Tutor: Mamá Ficticia, 4495550199")).toBeVisible();
+  await expect(page.getByText("Menor de edad. Tutor: Mamá Ficticia, 449 555 0199")).toBeVisible();
   expect(problems).toEqual([]);
 });
 
@@ -227,23 +228,63 @@ test("pasting: wrong text, two people, replacing what was typed and unreadable d
   await toList(page);
   await press(page, "Nuevo paciente");
   await paste(page, message("Nombre: <img src=x onerror=alert(1)>", "Teléfono: 4495550103", "Fecha de nacimiento: 09/03/2015", "Tutor: Papá Ficticio"));
-  await expect(page.getByText("No se pudo leer la fecha de nacimiento «09/03/2015»: escríbela en su campo.")).toBeVisible();
+  const warning = "No se pudo leer la fecha de nacimiento «09/03/2015»: escríbela aquí.";
+  await expect(page.getByRole("alert").filter({ hasText: warning })).toBeVisible();
+  await expect(birth(page)).toHaveAccessibleDescription(warning);
+  await expect(birth(page)).not.toHaveAttribute("aria-invalid", "true");
+  await expect(page.getByRole("region", { name: "¿Que lo llene el paciente?" }).getByRole("status")).toHaveText("Datos pegados. Revísalos y toca «Guardar paciente».");
   await expect(field(page, "Nombre completo")).toHaveValue("<img src=x onerror=alert(1)>");
   await expect(field(page, "Nombre de su mamá, papá o tutor")).toHaveValue("Papá Ficticio");
   await expect(page.getByText("Ya está registrado con este teléfono: Ana Ruiz Ficticia")).toBeVisible();
   await expect(page.locator(".patient-form img")).toHaveCount(0);
   await screenshots(page, "registration-8-unread-date");
+  await birth(page).scrollIntoViewIfNeeded();
+  await screenshots(page, "registration-8b-warning");
   await noSidewaysScroll(page, "registration-pasted");
+  await page.setViewportSize({ width: 320, height: 568 });
+  await birth(page).scrollIntoViewIfNeeded();
+  await screenshots(page, "registration-8c-warning-320");
+  // Another paste takes it away, and so does writing a valid date.
+  await paste(page, one);
+  await expect(page.getByText(warning)).toHaveCount(0);
+  await paste(page, message("Nombre: Ana Sin Fecha Ficticia", "Teléfono: 4495550105", "Fecha de nacimiento: 09/03/2015"));
+  await expect(page.getByText(warning)).toBeVisible();
+  await birth(page).fill("1990-03-09");
+  await expect(page.getByText(warning)).toHaveCount(0);
+  await expect(birth(page)).toHaveAccessibleDescription("");
+  // It never stops saving: the date is optional.
+  await paste(page, message("Nombre: Ana Sin Fecha Ficticia", "Teléfono: 4495550105", "Fecha de nacimiento: 09/03/2015"));
+  await expect(page.getByText(warning)).toBeVisible();
+  await press(page, "Guardar paciente");
+  await expect(heading(page, "Ana Sin Fecha Ficticia")).toBeVisible();
   expect(problems).toEqual([]);
 });
 
-test("a store without WhatsApp is sent to Configuración, asking before losing what was typed", async ({ page }) => {
+test("a store not set up is sent to Configuración by one button, asking before losing what was typed", async ({ page }) => {
+  const setup = page.getByRole("button", { name: "Ir a Configuración" });
+  const explanation = page.getByText("Para enviar el enlace de registro, pon el nombre y el WhatsApp");
   await press(page, "Nuevo paciente");
-  await expect(page.getByText("Para enviar el enlace de registro, pon el nombre y el WhatsApp")).toBeVisible();
-  const setup = page.locator(".registration-tools").getByRole("button", { name: "Ir a Configuración" });
+  await expect(explanation).toBeVisible();
+  // Without a name: the notice of the list on desktop, the block on a phone, where the list is hidden.
+  await expect(setup).toHaveCount(1);
+  await expect(page.locator(wide(page) ? ".setup-notice" : ".registration-tools").getByRole("button", { name: "Ir a Configuración" })).toBeVisible();
   await expect(sendLink(page)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Pegar registro" })).toBeVisible();
-  await screenshots(page, "registration-9-no-whatsapp");
+  await screenshots(page, "registration-9-not-set-up");
+
+  // With a name and no WhatsApp the notice is gone, and the block has the button.
+  await setup.click();
+  await field(page, "Nombre").fill(STORE);
+  await press(page, "Guardar");
+  await expect(page.getByRole("status", { name: "Avisos" })).toContainText("Cambios guardados");
+  await press(page, "‹ Volver");
+  await press(page, "Nuevo paciente");
+  await expect(explanation).toBeVisible();
+  await expect(setup).toHaveCount(1);
+  await expect(page.locator(".registration-tools").getByRole("button", { name: "Ir a Configuración" })).toBeVisible();
+  await screenshots(page, "registration-9b-no-whatsapp");
+  await page.setViewportSize({ width: 320, height: 568 });
+  await screenshots(page, "registration-9c-no-whatsapp-320");
   await field(page, "Nombre completo").fill("Ana Ruiz Ficticia");
   await setup.click();
   await expect(page.getByRole("dialog", { name: "¿Salir sin guardar?" })).toBeVisible();

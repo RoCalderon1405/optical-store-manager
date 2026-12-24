@@ -35,7 +35,7 @@ test("register, search, open and edit; it is kept after reloading and locking", 
   await expect(page).toHaveURL(/#paciente\/[0-9a-f-]{36}$/);
   await expect(page.getByText("Sin correo")).toBeVisible();
   await expect(page.getByText(/\d+ años?$/)).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Llamar al 4495550102" })).toHaveAttribute("href", "tel:+524495550102");
+  await expect(page.getByRole("link", { name: "Llamar al 449 555 0102" })).toHaveAttribute("href", "tel:+524495550102");
   // Back does not return to the form.
   await page.goBack();
   await expect(page).not.toHaveURL(/#/);
@@ -54,6 +54,8 @@ test("register, search, open and edit; it is kept after reloading and locking", 
     await expect(search(page)).toBeFocused();
     await expect(person(page, "Andrés")).toHaveAttribute("aria-current", "true");
   } else await expect(heading(page, "Andrés Ficticio Peña")).toBeFocused();
+  await expect(page.locator(".record").getByText("449 555 0103", { exact: true })).toBeVisible();
+  await expect(page.locator(".people .meta", { hasText: "449 555 0103" })).toHaveCount(1);
   await shot(page, "2-record");
   await toList(page);
   await expect(search(page)).toHaveValue("555 0103");
@@ -129,9 +131,9 @@ test("errors, guardian of a minor, repeated phone, long names and unknown addres
   await field(page, "Teléfono del tutor (opcional)").fill("4495550199");
   await press(page, "Guardar paciente");
   await expect(heading(page, "Niña Ficticia Sol")).toBeFocused();
-  await expect(page.getByText("Menor de edad. Tutor: Mamá Ficticia, 4495550199")).toBeVisible();
+  await expect(page.getByText("Menor de edad. Tutor: Mamá Ficticia, 449 555 0199")).toBeVisible();
   await expect(page.getByText(/^12 años$/)).toBeVisible();
-  await expect(page.getByRole("link", { name: "Llamar al 4495550199" })).toHaveAttribute("href", "tel:+524495550199");
+  await expect(page.getByRole("link", { name: "Llamar al 449 555 0199" })).toHaveAttribute("href", "tel:+524495550199");
   await shot(page, "4-minor");
 
   await toList(page);
@@ -286,7 +288,7 @@ test("what another device left: a minor without guardian, and a change made whil
   await write(page, `UPDATE patient SET phone = '4495550999' WHERE id = '${ID}'`);
   await press(page, "Guardar cambios");
   // Only what was edited is written: the phone that arrived meanwhile stays.
-  await expect(page.getByText("4495550999")).not.toHaveCount(0);
+  await expect(page.getByText("449 555 0999")).not.toHaveCount(0);
   await expect(page.getByText("menor@example.com")).toBeVisible();
   await expect(page.getByText("Tutor: Papá Ficticio")).toBeVisible();
 });

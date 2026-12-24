@@ -6,6 +6,7 @@ import { Button } from "../../../common/Button";
 import { today } from "../../../common/dates";
 import { notify } from "../../../common/Toast";
 import type { Database } from "../../../core/database/connection";
+import { birthDate } from "../../../shared/validation";
 import { changesOf, isMinor, type Patient, type PatientDraft, samePhone } from "../domain";
 import { BLANK } from "../registration";
 import { createPatient, updatePatient } from "../use-cases";
@@ -40,6 +41,8 @@ export function PatientForm({ database, patient, seed, invite, onSetup, list, on
   const [hadGuardian, setHadGuardian] = useState(!!(opened.guardianName || opened.guardianPhone));
   /** Each paste draws the fields anew, so nothing half typed stays in them. */
   const [pasted, setPasted] = useState(0);
+  /** A pasted birth date that could not be read, until a valid one is written. */
+  const [unreadDate, setUnreadDate] = useState("");
   const busy = useRef(false);
   const alive = useRef(true);
   const form = useRef<HTMLFormElement>(null);
@@ -64,10 +67,12 @@ export function PatientForm({ database, patient, seed, invite, onSetup, list, on
       setDraft((d) => ({ ...d, [key]: value }));
       if (key === "guardianName" || key === "guardianPhone") setHadGuardian(true);
       setFailed(false);
+      if (key === "birthDate" && birthDate.safeParse(value).success) setUnreadDate("");
     },
   });
 
-  function paste(found: PatientDraft) {
+  function paste(found: PatientDraft, unread: string) {
+    setUnreadDate(unread);
     setDraft(found);
     setHadGuardian(!!(found.guardianName || found.guardianPhone));
     setErrors({});
@@ -103,7 +108,8 @@ export function PatientForm({ database, patient, seed, invite, onSetup, list, on
         <RegistrationTools invite={invite} phone={draft.phone} typed={Object.values(draft).some((v) => v.trim())} onSetup={onSetup} onUse={paste} />
       )}
       <div key={pasted}>
-        <PatientFields bind={bind} guardian={guardian} afterPhone={(
+        <PatientFields bind={bind} guardian={guardian}
+          birthWarning={unreadDate && `No se pudo leer la fecha de nacimiento «${unreadDate}»: escríbela aquí.`} afterPhone={(
           <div role="status">
             {twins.map((t) => (
               <p key={t.id} className="twin">

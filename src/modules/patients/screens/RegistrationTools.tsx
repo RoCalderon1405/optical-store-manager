@@ -1,5 +1,5 @@
 /** Above the fields of a new patient: send the registration link, or paste what came back. */
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useId, useState } from "react";
 import { Button } from "../../../common/Button";
 import { Dialog } from "../../../common/Dialog";
 import { notify } from "../../../common/Toast";
@@ -16,7 +16,7 @@ export function RegistrationTools({ invite, phone, typed, onSetup, onUse }: {
   /** Whether pasting would replace something. */
   typed: boolean;
   onSetup: () => void;
-  onUse: (draft: PatientDraft) => void;
+  onUse: (draft: PatientDraft, unreadDate: string) => void;
 }) {
   const [pasting, setPasting] = useState(false);
   const [status, setStatus] = useState("");
@@ -26,13 +26,16 @@ export function RegistrationTools({ invite, phone, typed, onSetup, onUse }: {
   const copy = () => Promise.resolve().then(() => navigator.clipboard.writeText(invite!.url))
     .then(() => notify("Enlace copiado"), () => setManual(true));
   const use = (draft: PatientDraft, unreadDate: string) => {
-    onUse(draft);
+    onUse(draft, unreadDate);
     setPasting(false);
-    setStatus(`Datos pegados. Revísalos y toca «Guardar paciente».${unreadDate && ` No se pudo leer la fecha de nacimiento «${unreadDate}»: escríbela en su campo.`}`);
+    setStatus("Datos pegados. Revísalos y toca «Guardar paciente».");
   };
+  const title = useId();
 
   return (
-    <div className="registration-tools">
+    <section className="registration-tools" aria-labelledby={title}>
+      <h2 id={title}>¿Que lo llene el paciente?</h2>
+      <p>Envíale el enlace y, cuando te responda, pega aquí su mensaje.</p>
       <div className="registration-actions">
         {invite && (
           <>
@@ -46,7 +49,7 @@ export function RegistrationTools({ invite, phone, typed, onSetup, onUse }: {
       {!invite && (
         <>
           <p>Para enviar el enlace de registro, pon el nombre y el WhatsApp de tu óptica en Configuración.</p>
-          <Button variant="text" onClick={onSetup}>Ir a Configuración</Button>
+          <Button variant="text" className="setup-link" onClick={onSetup}>Ir a Configuración</Button>
         </>
       )}
       {manual && <input className="ui-input" aria-label="Enlace de registro" readOnly value={invite?.url ?? ""} onFocus={(e) => e.target.select()} />}
@@ -54,7 +57,7 @@ export function RegistrationTools({ invite, phone, typed, onSetup, onUse }: {
       <Dialog open={pasting} onClose={() => setPasting(false)} title="Pegar registro">
         <Paste typed={typed} onUse={use} onCancel={() => setPasting(false)} />
       </Dialog>
-    </div>
+    </section>
   );
 }
 

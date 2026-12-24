@@ -5,4 +5,5 @@
 .registration :is(h1, h2) { margin-bottom: var(--s2); font: 700 var(--t5)/1.15 var(--display); outline: none; }
 .registration > p, .registration > .ui-button { margin-top: var(--s4); }
 .registration > .ui-button, .registration form > .ui-button { width: 100%; }
+.registration .nowrap { white-space: nowrap; }
 .registration-privacy { margin: var(--s5) 0 var(--s3); }

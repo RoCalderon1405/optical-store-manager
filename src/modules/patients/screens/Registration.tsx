@@ -3,6 +3,7 @@ import { Form } from "@base-ui/react/form";
 import { type ChangeEvent, useEffect, useRef, useState } from "react";
 import { Button } from "../../../common/Button";
 import { today } from "../../../common/dates";
+import { showPhone } from "../../../shared/validation";
 import { isMinor, type PatientDraft, patientSchema } from "../domain";
 import { BLANK, type RegistrationLink, registrationMessage, whatsappLink } from "../registration";
 import { PatientFields, useFocusFirstError } from "./PatientFields";
@@ -76,7 +77,7 @@ function RegistrationForm({ link }: { link: RegistrationLink }) {
             <h2 ref={heading} tabIndex={-1}>Falta un paso</h2>
             <p><b>Tus datos todavía no se han enviado.</b> En WhatsApp, toca el botón de enviar.</p>
             <a className="ui-button" data-variant="solid" href={whatsappLink(link.phone, message)} target="_blank" rel="noopener noreferrer">Abrir WhatsApp</a>
-            <p>¿No se abre? Copia el mensaje y envíalo por WhatsApp al {link.phone}.</p>
+            <p>¿No se abre? Copia el mensaje y envíalo por WhatsApp al <span className="nowrap">{showPhone(link.phone)}</span>.</p>
             <Button onClick={copy}>Copiar mensaje</Button>
             <p role="status">{copied === "yes" ? "Mensaje copiado" : copied === "no" ? "No se pudo copiar. Selecciona el texto de abajo y cópialo." : ""}</p>
             {copied === "no" && <textarea className="ui-input" aria-label="Mensaje para copiar" readOnly rows={6} value={message} onFocus={(e) => e.target.select()} />}

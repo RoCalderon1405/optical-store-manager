@@ -2,6 +2,7 @@
 import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "../../../common/Button";
 import type { Database } from "../../../core/database/connection";
+import { showPhone } from "../../../shared/validation";
 import { type Patient, searchPatients } from "../domain";
 import { listPatients } from "../use-cases";
 import { PatientForm } from "./PatientForm";
@@ -79,7 +80,7 @@ export function Patients({ database, page, id, examId, exams, notice, invite, on
         <li key={p.id}>
           <a href={`#paciente/${p.id}`} aria-current={p.id === id ? "true" : undefined}>
             <b>{p.name}</b>
-            <span className="meta">{p.phone || "Sin teléfono"}</span>
+            <span className="meta">{showPhone(p.phone) || "Sin teléfono"}</span>
           </a>
         </li>
       ))}
