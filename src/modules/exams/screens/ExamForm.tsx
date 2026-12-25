@@ -7,7 +7,8 @@ import { today } from "../../../common/dates";
 import { Field } from "../../../common/Field";
 import { notify } from "../../../common/Toast";
 import type { Database } from "../../../core/database/connection";
-import { type Exam, examData, type ExamDraft, type Eye, StaleExamError } from "../domain";
+import { StaleError } from "../../../shared/stale";
+import { type Exam, examData, type ExamDraft, type Eye } from "../domain";
 import { createExam, listExams, updateExam } from "../use-cases";
 import { justSaved } from "./ExamSection";
 import "./exams.css";
@@ -157,7 +158,7 @@ function Fields({ database, patient, opened, heading, onDirty, onSaved, onCancel
         toFocus.current = true;
         // Reversed so that the first message of each field is the one that stays.
         setErrors(Object.fromEntries(e.issues.map((i) => [i.path.join("."), i.message]).reverse()));
-      } else setFailure({ stale: e instanceof StaleExamError ? e.message : undefined });
+      } else setFailure({ stale: e instanceof StaleError ? e.message : undefined });
       busy.current = false;
       setSaving(false);
     }

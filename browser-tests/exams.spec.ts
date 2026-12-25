@@ -83,7 +83,7 @@ test("an edit of an exam that changed since the form was opened is refused, also
   const bytes = await fingerprint(page);
   for (let i = 0; i < 2; i++) {
     const r = await attempt(page, { opened, data: { ...draft, notes: "Encima" } });
-    expect(r).toMatchObject({ code: "stale-exam", message: expect.stringContaining("cambió desde que lo abriste") });
+    expect(r).toMatchObject({ code: "stale", message: expect.stringContaining("cambió desde que lo abriste") });
   }
   expect(await fingerprint(page)).toBe(bytes);
   expect(await list(page, opened.patientId)).toEqual([newer]);
@@ -128,7 +128,7 @@ test("a row that is valid JSON but not an exam is left out and counted, and stay
   const bytes = await fingerprint(page);
   expect(await page.evaluate((id) => window.testApi.exams.listExams(window.database, id), patientId)).toEqual({ exams: [good], unreadable: 4 });
   // Nor is it overwritten by a form that was opened before it was damaged.
-  expect(await attempt(page, { opened: { ...good, id: "damaged0" }, data: draft })).toMatchObject({ code: "stale-exam" });
+  expect(await attempt(page, { opened: { ...good, id: "damaged0" }, data: draft })).toMatchObject({ code: "stale" });
   expect(await fingerprint(page)).toBe(bytes);
 });
 
@@ -190,14 +190,14 @@ test("a stale voiding is refused, and a voided exam cannot be corrected", async 
   const opened = await create(page, await addPatient(page));
   const { exam: newer } = await attempt(page, { opened, data: { ...draft, notes: "Desde otro dispositivo" } });
   let bytes = await fingerprint(page);
-  expect(await voidIt(page, opened)).toMatchObject({ code: "stale-exam" });
+  expect(await voidIt(page, opened)).toMatchObject({ code: "stale" });
   expect(await fingerprint(page)).toBe(bytes);
 
   const { exam: voided } = await voidIt(page, newer!);
   bytes = await fingerprint(page);
   // Repeated, and a form that was opened before the voiding.
-  expect(await voidIt(page, newer!)).toMatchObject({ code: "stale-exam" });
-  expect(await attempt(page, { opened: newer!, data: { ...draft, notes: "Encima" } })).toMatchObject({ code: "stale-exam" });
+  expect(await voidIt(page, newer!)).toMatchObject({ code: "stale" });
+  expect(await attempt(page, { opened: newer!, data: { ...draft, notes: "Encima" } })).toMatchObject({ code: "stale" });
   // Nor knowing that it is voided.
   expect((await attempt(page, { opened: voided!, data: { ...draft, notes: "Encima" } })).message).toContain("anulado");
   expect((await voidIt(page, voided!)).exam).toEqual(voided);

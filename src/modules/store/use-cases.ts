@@ -1,6 +1,7 @@
 /** Reading and saving the name, brand and phone of the store. */
 import type { Database } from "../../core/database/connection";
-import { parseStore, StaleStoreError, type Store, storeChanges } from "./domain";
+import { StaleError } from "../../shared/stale";
+import { parseStore, type Store, storeChanges } from "./domain";
 import { readSettings, writeSettings } from "./repository";
 
 const toStore = (s: Awaited<ReturnType<typeof readSettings>>) => parseStore(s["store-name"], s.brand, s["store-phone"]);
@@ -20,7 +21,7 @@ export async function saveStore(database: Database, changes: unknown, opened: St
     const text = (v: unknown) => JSON.stringify(v);
     const stale = (["name", "brand", "phone"] as const).filter((k) =>
       next[k] !== undefined && text(stored[k]) !== text(opened[k]) && text(stored[k]) !== text(next[k]));
-    if (stale.length) throw new StaleStoreError(stored, stale);
+    if (stale.length) throw new StaleError("Estos datos cambiaron desde que abriste Configuración; no se guardó nada.", stored, stale);
     const values: [string, string][] = [];
     if (name !== undefined) values.push(["store-name", name]);
     if (brand) values.push(["brand", JSON.stringify(brand)]);

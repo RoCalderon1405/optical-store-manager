@@ -1,6 +1,7 @@
 /** Listing, registering and editing patients. They are not deleted. */
 import type { Database } from "../../core/database/connection";
-import { type Patient, type PatientDraft, patientSchema, StalePatientError } from "./domain";
+import { StaleError } from "../../shared/stale";
+import { type Patient, type PatientDraft, patientSchema } from "./domain";
 import { insertPatient, readPatient, readPatients, writePatient } from "./repository";
 
 export const listPatients = (database: Database): Promise<Patient[]> => readPatients(database);
@@ -25,7 +26,7 @@ export function updatePatient(database: Database, id: string, opened: PatientDra
     const result = patientSchema(today).parse({ ...stored, ...asked });
     const keys = (Object.keys(result) as (keyof PatientDraft)[]).filter((k) => k in asked && result[k] !== stored[k]);
     const stale = keys.filter((k) => stored[k] !== opened[k]);
-    if (stale.length) throw new StalePatientError(stored, stale);
+    if (stale.length) throw new StaleError("Estos datos cambiaron desde que abriste el formulario; no se guardó nada.", stored, stale);
     const written: Partial<PatientDraft> = Object.fromEntries(keys.map((k) => [k, result[k]]));
     if (keys.length) await writePatient(tx, id, written);
     return { ...stored, ...written };

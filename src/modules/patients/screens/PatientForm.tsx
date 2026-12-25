@@ -4,10 +4,12 @@ import { type ChangeEvent, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { Button } from "../../../common/Button";
 import { longDate, today } from "../../../common/dates";
+import { StaleNotice } from "../../../common/StaleNotice";
 import { notify } from "../../../common/Toast";
 import type { Database } from "../../../core/database/connection";
+import { StaleError } from "../../../shared/stale";
 import { birthDate, showPhone } from "../../../shared/validation";
-import { changesOf, isMinor, type Patient, type PatientDraft, samePhone, StalePatientError } from "../domain";
+import { changesOf, isMinor, type Patient, type PatientDraft, samePhone } from "../domain";
 import { BLANK } from "../registration";
 import { createPatient, updatePatient } from "../use-cases";
 import { PatientFields, useFocusFirstError } from "./PatientFields";
@@ -43,7 +45,7 @@ export function PatientForm({ database, patient, seed, invite, onSetup, list, on
   // As it was when the form opened: only what differs from this is sent.
   const [opened, setOpened] = useState(() => patient ?? { ...EMPTY, name: seed.name, phone: seed.phone });
   /** What a save was refused for. */
-  const [stale, setStale] = useState<StalePatientError>();
+  const [stale, setStale] = useState<StaleError<PatientDraft>>();
   const [draft, setDraft] = useState<PatientDraft>(() => {
     const { id: _, ...fields } = opened;
     return fields;
@@ -110,7 +112,7 @@ export function PatientForm({ database, patient, seed, invite, onSetup, list, on
     } catch (e) {
       // Reversed so that the first message of each field is the one that stays.
       if (e instanceof z.ZodError) setErrors(Object.fromEntries(e.issues.map((i) => [String(i.path[0]), i.message]).reverse()));
-      else if (e instanceof StalePatientError) {
+      else if (e instanceof StaleError) {
         setStale(e);
         // Seen now: saving again writes over it knowingly. What was typed stays.
         setOpened((o) => ({ ...o, ...Object.fromEntries(e.fields.map((k) => [k, e.stored[k]])) }));
@@ -141,12 +143,9 @@ export function PatientForm({ database, patient, seed, invite, onSetup, list, on
       </div>
       {failed && <p role="alert" className="ui-error mt-4">No se pudo guardar y no se cambió nada. Vuelve a intentar.</p>}
       {stale && (
-        <div role="alert" className="mt-4">
-          <p className="ui-error">{stale.message}</p>
-          <p>Ahora dice:</p>
+        <StaleNotice message={stale.message}>
           <ul>{stale.fields.map((k) => <li key={k}>{LABELS[k]}: <b>{shown(k, stale.stored[k])}</b></li>)}</ul>
-          <p>Lo que escribiste sigue aquí. Si guardas otra vez, se quedará lo del formulario.</p>
-        </div>
+        </StaleNotice>
       )}
       <div className="form-actions">
         <Button onClick={onCancel}>Cancelar</Button>

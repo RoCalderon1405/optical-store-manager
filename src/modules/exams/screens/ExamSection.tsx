@@ -5,7 +5,8 @@ import { longDate } from "../../../common/dates";
 import { Dialog } from "../../../common/Dialog";
 import { notify } from "../../../common/Toast";
 import type { Database } from "../../../core/database/connection";
-import { currentExam, type Exam, type ExamDraft, type Eye, parseExam, StaleExamError } from "../domain";
+import { StaleError } from "../../../shared/stale";
+import { currentExam, type Exam, type ExamDraft, type Eye, parseExam } from "../domain";
 import { listExams, voidExam } from "../use-cases";
 import "./exams.css";
 
@@ -141,7 +142,7 @@ export function ExamSection({ database, version, patientId, onNew, onEdit }: { d
         finalFocus={() => (afterDialog.current ? document.getElementById(afterDialog.current) : true)}
       >
         {voiding && (
-          <ConfirmVoid database={database} exam={voiding} busy={busy} onVoided={() => voided(voiding.id)} onCancel={() => setVoiding(undefined)}
+          <ConfirmVoid database={database} exam={voiding} busyRef={busy} onVoided={() => voided(voiding.id)} onCancel={() => setVoiding(undefined)}
             // What is behind is already another thing: show it, and do not count on the button that opened this.
             onStale={() => { afterDialog.current = "exams-title"; void reload(); }} />
         )}
@@ -150,11 +151,11 @@ export function ExamSection({ database, version, patientId, onNew, onEdit }: { d
   );
 }
 
-function ConfirmVoid({ database, exam, busy, onVoided, onStale, onCancel }: {
+function ConfirmVoid({ database, exam, busyRef, onVoided, onStale, onCancel }: {
   database: Database;
   exam: Exam;
   /** Shared with the dialog, which must not close halfway. */
-  busy: RefObject<boolean>;
+  busyRef: RefObject<boolean>;
   onVoided: () => Promise<void>;
   onStale: () => void;
   onCancel: () => void;
@@ -163,20 +164,20 @@ function ConfirmVoid({ database, exam, busy, onVoided, onStale, onCancel }: {
   const [saving, setSaving] = useState(false);
 
   async function confirm() {
-    if (busy.current) return;
-    busy.current = true;
+    if (busyRef.current) return;
+    busyRef.current = true;
     setSaving(true);
     setFailure(undefined);
     try {
       await voidExam(database, exam.id, exam);
       await onVoided();
     } catch (e) {
-      const stale = e instanceof StaleExamError ? e.message : undefined;
+      const stale = e instanceof StaleError ? e.message : undefined;
       setFailure({ stale });
       setSaving(false);
       if (stale) onStale();
     } finally {
-      busy.current = false;
+      busyRef.current = false;
     }
   }
 

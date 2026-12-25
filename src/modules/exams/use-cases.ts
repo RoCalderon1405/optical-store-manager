@@ -1,6 +1,7 @@
 /** Listing, recording, correcting and voiding exams. They are not deleted. */
 import type { Database, Transaction } from "../../core/database/connection";
-import { type Exam, examData, type ExamDraft, examSchema, parseExam, sortExams, StaleExamError } from "./domain";
+import { StaleError } from "../../shared/stale";
+import { type Exam, examData, type ExamDraft, examSchema, parseExam, sortExams } from "./domain";
 import { insertExam, readBirthDate, readExam, readExams, writeExam } from "./repository";
 
 export async function listExams(database: Database, patientId: string): Promise<{ exams: Exam[]; unreadable: number }> {
@@ -27,7 +28,7 @@ async function readOpened(tx: Transaction, id: string, opened: ExamDraft) {
   const stored = await readExam(tx, id);
   if (!stored) throw new Error("No se encontró ese examen; no se cambió nada.");
   const found = parseExam(stored.data);
-  if (!found || examData(found) !== examData(opened)) throw new StaleExamError();
+  if (!found || examData(found) !== examData(opened)) throw new StaleError("Este examen cambió desde que lo abriste; no se guardó nada. Vuelve a abrirlo y revisa los datos.");
   return { patientId: stored.patientId, found };
 }
 

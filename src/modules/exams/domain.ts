@@ -8,14 +8,6 @@ export type Eye = { sphere: string; cylinder: string; axis: string; addition: st
 export type ExamDraft = { date: string; right: Eye; left: Eye; pupillaryDistance: string; notes: string; voided?: true };
 export type Exam = ExamDraft & { id: string; patientId: string };
 
-export class StaleExamError extends Error {
-  readonly code = "stale-exam";
-  constructor() {
-    super("Este examen cambió desde que lo abriste; no se guardó nada. Vuelve a abrirlo y revisa los datos.");
-    this.name = "StaleExamError";
-  }
-}
-
 /** The stored text. The keys are listed so that equal exams always give equal text: it is what gets compared and merged. */
 export function examData({ date, right, left, pupillaryDistance, notes, voided }: ExamDraft) {
   const eye = ({ sphere, cylinder, axis, addition, acuity }: Eye) => ({ sphere, cylinder, axis, addition, acuity });

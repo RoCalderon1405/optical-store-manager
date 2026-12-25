@@ -4,13 +4,15 @@ import { Button } from "../../../common/Button";
 import { Field } from "../../../common/Field";
 import { InstallSection } from "../../../common/install";
 import { Select } from "../../../common/Select";
+import { StaleNotice } from "../../../common/StaleNotice";
 import { storeColors } from "../../../common/storeColors";
 import { type Theme, THEMES } from "../../../common/theme";
 import { notify } from "../../../common/Toast";
 import type { Database } from "../../../core/database/connection";
 import { isReadable, makeReadable, type Palette, READY_PALETTES } from "../../../shared/palette";
+import { StaleError } from "../../../shared/stale";
 import { showPhone } from "../../../shared/validation";
-import { type Brand, changesOf, draftOf, MAX_NAME, StaleStoreError, type Store, storeChanges } from "../domain";
+import { type Brand, changesOf, draftOf, MAX_NAME, type Store, storeChanges } from "../domain";
 import { saveStore } from "../use-cases";
 import { BrandMark } from "./BrandMark";
 import { BrandValue } from "./BrandValue";
@@ -54,7 +56,7 @@ export function Settings({ database, store, onSaved, onDirty, onBackup }: {
   const [failed, setFailed] = useState("");
   const [busy, setBusy] = useState(false);
   /** What a save was refused for. */
-  const [stale, setStale] = useState<StaleStoreError>();
+  const [stale, setStale] = useState<StaleError<Store>>();
   const [theme, setTheme] = useState(() => window.theme.get());
 
   /** The store the form was filled with: only what differs from it is a change of the person. */
@@ -119,7 +121,7 @@ export function Settings({ database, store, onSaved, onDirty, onBackup }: {
       onSaved(saved);
       notify("Cambios guardados");
     } catch (e) {
-      if (e instanceof StaleStoreError) {
+      if (e instanceof StaleError) {
         setStale(e);
         // Seen now: saving again writes over it knowingly. What was typed stays.
         setBase((b) => ({ ...b, ...Object.fromEntries(e.fields.map((k) => [k, e.stored[k]])) }));
@@ -179,14 +181,11 @@ export function Settings({ database, store, onSaved, onDirty, onBackup }: {
 
       {failed && <p role="alert" className="ui-error mt-4">{failed}</p>}
       {stale && (
-        <div role="alert" className="mt-4">
-          <p className="ui-error">{stale.message}</p>
-          <p>Ahora dice:</p>
+        <StaleNotice message={stale.message}>
           {stale.fields.includes("name") && <p>Nombre: <b>{stale.stored.name ?? "Sin dato"}</b></p>}
           {stale.fields.includes("phone") && <p>WhatsApp: <b>{showPhone(stale.stored.phone ?? "") || "Sin dato"}</b></p>}
           {stale.fields.includes("brand") && <><p>Logo y colores:</p><BrandValue value={JSON.stringify(stale.stored.brand)} /></>}
-          <p>Lo que escribiste sigue aquí. Si guardas otra vez, se quedará lo del formulario.</p>
-        </div>
+        </StaleNotice>
       )}
       <Button type="submit" variant="solid" disabled={busy} className="mt-6 w-full">{busy ? "Guardando…" : "Guardar"}</Button>
 

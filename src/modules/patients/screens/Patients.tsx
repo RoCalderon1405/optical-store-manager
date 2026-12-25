@@ -91,16 +91,22 @@ export function Patients({ database, version, page, id, examId, exams, notice, i
 
   const ready = !!list;
   const form = page === "new" ? `new-${seed.n}` : page === "edit" ? `edit-${id}` : page === "exam" ? `exam-${examId}` : "";
+  // Opening someone further down leaves the list drawn that far, so their row is there to go back to.
+  const view = ready ? `${page}-${id}-${form}` : "";
+  const [drawnFor, setDrawnFor] = useState("");
+  if (view !== drawnFor) {
+    setDrawnFor(view);
+    if (view && id && shown > limit) setLimit(shown);
+  }
   // Each page change moves the focus to its heading, without taking it from the search or the list.
   useLayoutEffect(() => {
     if (!ready) return;
     const active = document.activeElement;
     const inList = !!active && !!panel.current?.contains(active) && (active === search.current || active.matches(".people a"));
     const link = opened.current ? panel.current?.querySelector<HTMLElement>(`a[href="#paciente/${opened.current}"]`) : null;
-    if (id) {
-      opened.current = id;
-      setLimit((n) => Math.max(n, shown));
-    }
+    if (id) opened.current = id;
+    // Asked here and not taken from `wide`: resizing is not a page change.
+    const wide = wideQuery.matches;
     // Opening someone from a link or an address must also show them in the list.
     if (wide && id) panel.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" });
     if (wide && inList && (page === "home" || page === "record")) return;
@@ -112,7 +118,6 @@ export function Patients({ database, version, page, id, examId, exams, notice, i
       window.scrollTo(0, 0);
       detail.current?.querySelector("h1")?.focus({ preventScroll: true });
     }
-    // Resizing is not a page change.
   }, [ready, page, id, form]);
 
   const register = (name = "", phone = "") => nav.guard(() => {
