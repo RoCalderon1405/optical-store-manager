@@ -42,7 +42,7 @@ Detail of what is in progress:
         - Done: if an exam cannot be read, the newest readable one must not be shown as the current prescription.
      6. Next: the pull request from `backup` into `main`, with green CI.
    - Mockup for reference: `npm run disenos`, then http://localhost:5196/
-2. **Pull requests:** every branch is pushed. #1 (`ci` into `main`) is merged and its CI was green. The repository is private again (the owner confirmed it on 2026-12-23). The GitHub connector can read it but gets 403 opening pull requests: the Claude GitHub app needs write access; GitHub CLI is not installed, by the owner's choice. `backup` contains every earlier branch, so a single pull request from it replaces the chain; merge only with green CI. The owner either gives that access or opens it from a link.
+2. **Pull requests:** every branch is pushed. #1 (`ci` into `main`) is merged and its CI was green. The repository is private again (the owner confirmed it on 2026-12-23). On 2026-12-25 the GitHub connector got 404 reading it and opening pull requests (before, it could read it): the Claude GitHub app needs write access; GitHub CLI is not installed, by the owner's choice. `backup` contains every earlier branch, so a single pull request from it replaces the chain; merge only with green CI. The owner either gives that access or opens it from a link.
 3. Manual CI job with WebKit on macOS. If it does not support the storage, record it as "not verified".
 
 ## Later ideas
