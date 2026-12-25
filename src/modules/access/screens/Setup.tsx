@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Button } from "../../../common/Button";
 import { Field } from "../../../common/Field";
+import { IosSteps, mustInstallFirst } from "../../../common/install";
 import { PasswordField } from "../../../common/PasswordField";
 import { notify } from "../../../common/Toast";
 import type { Database } from "../../../core/database/connection";
@@ -17,6 +18,13 @@ export function Setup({ database, onDone, onRestored }: { database: Database; on
   const [restoring, setRestoring] = useState(false);
   if (draft) return <Code draft={draft} save={async (typed) => onDone(draft.email, await saveAccess(database, draft, typed))} />;
   if (restoring) return <Restore database={database} onDone={onRestored} onBack={() => setRestoring(false)} />;
+  // Nothing exists here yet: on iPhone and iPad it is the moment to install, before capturing anything.
+  if (mustInstallFirst()) return (
+    <Screen key="install" title="Instala la app">
+      <p>En iPhone y iPad instálala antes de capturar datos: lo que guardas en el navegador no pasa a la app instalada.</p>
+      <IosSteps />
+    </Screen>
+  );
   return (
     <Screen key="new" title="Crea tu acceso">
       <p>Con tu correo y una contraseña entrarás en este dispositivo.</p>

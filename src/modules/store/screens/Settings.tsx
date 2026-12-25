@@ -2,6 +2,7 @@ import { Form } from "@base-ui/react/form";
 import { type ChangeEvent, type CSSProperties, useEffect, useState } from "react";
 import { Button } from "../../../common/Button";
 import { Field } from "../../../common/Field";
+import { InstallSection } from "../../../common/install";
 import { Select } from "../../../common/Select";
 import { storeColors } from "../../../common/storeColors";
 import { type Theme, THEMES } from "../../../common/theme";
@@ -200,6 +201,8 @@ export function Settings({ database, store, onSaved, onDirty, onBackup }: {
         <p className="ui-hint">Se aplica al momento y solo en este dispositivo.</p>
         <Select label="Tema" value={theme} options={THEMES} onValueChange={(v) => { window.theme.set(v as Theme); setTheme(v as Theme); }} />
       </section>
+
+      <InstallSection />
     </Form>
   );
 }

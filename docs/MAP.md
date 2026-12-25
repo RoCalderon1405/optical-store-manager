@@ -21,6 +21,8 @@ Which file corresponds to each thing. Updated when each stage closes.
 | Shared field rules (name, phone, email, birth date, age) | `src/shared/validation.ts` | `test/patients.test.ts` |
 | zod without `eval`; must be imported first | `src/app/zod.ts` | `e2e/` (CSP check) |
 | Theme before the first paint (`window.theme`) | `public/theme.js`, `src/common/theme.ts` | same |
+| Opening without internet and new versions: service worker, its file list (written by `vite.config.ts` when building), notice | `src/app/sw.js`, `src/app/offline.tsx`, `vite.config.ts` | `e2e/offline.spec.ts` |
+| Installing the app, iPhone steps, manifest and icons | `src/common/install.tsx`, `public/manifest.webmanifest`, `public/*.png` | same |
 | Production headers and static hosting | `public/_headers`, `wrangler.jsonc` | same |
 | Open the database and run transactions (`openDatabase`) | `src/core/database/connection.ts` | `browser-tests/database.spec.ts` |
 | SQLite inside the Worker, storage and copies | `src/core/database/worker.ts` | same |

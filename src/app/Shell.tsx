@@ -2,6 +2,7 @@
 import { type MouseEvent, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "../common/Button";
 import { Dialog } from "../common/Dialog";
+import { notify } from "../common/Toast";
 import type { Database } from "../core/database/connection";
 import type { Keys } from "../core/encryption/encryption";
 import { DRIVE_SCOPE, forgetToken, hasPermission, isConfigured } from "../core/google/auth";
@@ -18,6 +19,7 @@ import { BrandValue } from "../modules/store/screens/BrandValue";
 import { Settings } from "../modules/store/screens/Settings";
 import { loadStore } from "../modules/store/use-cases";
 import { backOr, go, leave, replace } from "./history";
+import { applyUpdate, UpdateNotice } from "./offline";
 
 const SETTINGS = "#configuracion";
 const BACKUP = "#respaldo";
@@ -99,6 +101,14 @@ export function Shell({ database, keys, onKeys, store, onStore, lock }: {
   // The browser bar follows the header, which only exists here.
   useEffect(() => { window.theme.apply(); return () => { queueMicrotask(window.theme.apply); }; }, [store]);
 
+  /** Reloading must not cut a backup or a merge; unsaved changes are asked about as when leaving. */
+  const update = () => {
+    const wait = () => notify("Termina primero el respaldo o la unión y vuelve a tocar Actualizar.");
+    // On Respaldo, unsaved means a merge or its choice in progress.
+    if (session.status().busy || (backup && dirty.current)) wait();
+    else guard(() => (session.status().busy ? wait() : applyUpdate()));
+  };
+
   const invite = store.name && store.phone ? {
     storeName: store.name,
     url: registrationLink(location.origin, { name: store.name, phone: store.phone, ...(store.brand && { primary: store.brand.primary, accent: store.brand.accent }) }),
@@ -117,6 +127,7 @@ export function Shell({ database, keys, onKeys, store, onStore, lock }: {
           <button type="button" onClick={() => guard(lock)}>Bloquear</button>
         </nav>
       </header>
+      <UpdateNotice onUpdate={update} />
       {overdue && (
         <div className="shell-warning" role="alert">
           <p><b>{unstored ? "Tienes cambios sin respaldar." : "Llevas 3 días o más sin respaldar tus cambios."}</b> Si este dispositivo se pierde o se daña, se pierden.</p>

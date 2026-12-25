@@ -12,9 +12,11 @@ import { AccessGate } from "../modules/access/screens/AccessGate";
 import { DEFAULT_PALETTE, EMPTY_STORE, type Store } from "../modules/store/domain";
 import { BrandMark } from "../modules/store/screens/BrandMark";
 import { loadStore } from "../modules/store/use-cases";
+import { registerOffline, UpdateNotice } from "./offline";
 import { Shell } from "./Shell";
 
 applyStoreColors(DEFAULT_PALETTE);
+void registerOffline();
 
 type Status = "loading" | { database: Database; store: Store } | { error: string };
 
@@ -51,7 +53,7 @@ function App() {
   // As at startup: the brand is only looks, so failing to read it does not stop the entry.
   const reload = () => loadStore(database).then((saved) => setStatus({ database, store: saved }), () => {});
   return (
-    <AccessGate database={database} brand={<BrandMark store={status.store} />} onRestored={reload}>
+    <AccessGate database={database} brand={<BrandMark store={status.store} />} onRestored={reload} notice={<UpdateNotice />}>
       {({ keys, onKeys, lock }) => <Shell database={database} keys={keys} onKeys={onKeys} store={status.store} onStore={(saved) => setStatus({ database, store: saved })} lock={lock} />}
     </AccessGate>
   );

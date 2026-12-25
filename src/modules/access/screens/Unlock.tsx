@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Button } from "../../../common/Button";
 import { Field } from "../../../common/Field";
 import { PasswordField } from "../../../common/PasswordField";
@@ -8,7 +8,7 @@ import { MIN_PASSWORD } from "../domain";
 import { recover, unlock } from "../use-cases";
 import { AccessForm, Screen } from "./Screen";
 
-export function Unlock({ database, email, onOpen }: { database: Database; email: string; onOpen: (keys: Keys) => void }) {
+export function Unlock({ database, email, onOpen, notice }: { database: Database; email: string; onOpen: (keys: Keys) => void; notice?: ReactNode }) {
   const [forgot, setForgot] = useState(false);
   // Read-only, but in the form: that is how password managers know whose password it is.
   const who = <Field name="email" label="Correo" value={email} readOnly autoComplete="username" />;
@@ -33,6 +33,7 @@ export function Unlock({ database, email, onOpen }: { database: Database; email:
         <PasswordField name="password" label="Contraseña" autoComplete="current-password" />
       </AccessForm>
       <Button variant="text" className="mx-auto mt-2" onClick={() => setForgot(true)}>Olvidé mi contraseña</Button>
+      {notice}
     </Screen>
   );
 }

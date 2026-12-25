@@ -66,6 +66,8 @@ One row per decision in force. If something changes, add a new row and mark the 
 | 2026-12-24 | "Scalable" means adding modules without touching the others, and thousands of records | It keeps the one person per store and no server decisions | Server, staff, several people at once |
 | 2026-12-24 | One pull request per stage | Twelve chained ones added work and never ran in CI | One per branch |
 | 2026-12-24 | An exam recorded by mistake is voided and stays visible as such | Deleting it would make it reappear when merging | Deleting |
+| 2026-12-24 | A new version waits until the person taps Actualizar or closes the app; every file is checked by its hash before installing | Nothing reloads while someone types or backs up, and a deploy cut halfway leaves the previous version working | Updating alone |
+| 2026-12-24 | On iPhone and iPad the first run only explains how to install | The browser and the installed app keep data apart: what is captured before would be left behind | Only warning |
 
 ## To be decided
 - Whether the price includes updates, or they are charged separately.

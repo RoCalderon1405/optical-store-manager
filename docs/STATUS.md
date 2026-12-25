@@ -35,8 +35,12 @@ Detail of what is in progress:
      4. Findings of the closing review of stage B (2026-12-24, 6.5 of 10, no loss of current data found), each with a test:
         - Done: Backup: tell on the home screen that the permission ended; "Buscar cambios" also uploads this device's changes when both changed; a truncated file must not displace the good one of its day; explain how to recover with a lost phone.
         - Done: Patients: a form open during a merge must not overwrite what arrived; the same in Configuración. An unreadable exam is reported, not deleted.
-        - Undo the last merge from the app, syncing first and warning.
-        - Open without internet and install the app: the plan promises it and it was never built.
+        - Done: undo the last merge from Respaldo, backing up first and warning. An exam recorded by mistake can be voided.
+        - Done: open without internet, install, and update when a new version is published (asks before reloading and waits for a backup in progress). On iPhone and iPad the first run only explains how to install. Pending: real phones.
+     5. Second closing review (2026-12-24): 7.5 of 10, no data loss found. To fix, each with a test:
+        - A merge that was applied but whose upload fails must refresh the screens and say so, not report that everything failed.
+        - If an exam cannot be read, the newest readable one must not be shown as the current prescription.
+     6. Then the pull request.
    - Mockup for reference: `npm run disenos`, then http://localhost:5196/
 2. **Pull requests:** every branch is pushed. #1 (`ci` into `main`) is merged and its CI was green. The repository is private again (the owner confirmed it on 2026-12-23). The GitHub connector can read it but gets 403 opening pull requests: the Claude GitHub app needs write access; GitHub CLI is not installed, by the owner's choice. `backup` contains every earlier branch, so a single pull request from it replaces the chain; merge only with green CI. The owner either gives that access or opens it from a link.
 3. Manual CI job with WebKit on macOS. If it does not support the storage, record it as "not verified".
@@ -80,7 +84,6 @@ Its code was removed from the branch `access`. To adapt from the tag when each s
 ## To solve in stage B
 - **Before undoing or restoring:** sync first and warn. Anything that never left the device is discarded, and only one "before replacing" copy remains, which the next one overwrites.
 - **Password:** always store the `keys` returned by `sync`. A password conflict needs its own screen: the value is not readable.
-- **iPhone:** installation is required before capturing data; the first run does not check it yet.
 - **Renewing keys** (before selling): changing the password does not lock out someone who knows the old one and has an old backup; the recovery code cannot be changed.
 - **Orphan backups:** each restore starts a series of files that nobody deletes.
 - **Future migrations** that modify `patient`: set `merging = 1`, or they will create false conflicts. Every new editable field goes in `FIELDS` with its trigger.
@@ -95,13 +98,16 @@ Its code was removed from the branch `access`. To adapt from the tag when each s
 - **Technical messages:** a damaged file that still decrypts can show an English SQLite detail after the Spanish sentence (`invalid-file` and `migration` in `worker.ts`), and the opening screen in `main.tsx` shows any `DatabaseError` message, also `unexpected`.
 - **Leaving while a merge runs:** the patient list can be read just before it is applied and look old until it is read again. Data is safe.
 
+- **Backup traffic:** each automatic backup downloads the newest file of every device, and its own again to verify it. Remember what was already read by file id; measure on a real phone.
+- **Layers (step 2):** `access` imports the password envelope from `backup`, and `exams` reads the `patient` table.
+
 ## To verify
 - iPhone, Safari and a real Android. Nothing from the technical proof has run there.
 - The browser did not promise to keep the data if space runs low (`persist()` answered no). See whether it changes with the installed app.
 - If the system restores the browser profile from a copy, the device identity would be repeated and a change could be ignored. No protection.
 - Patient screens: Android's back button, screen reader, resizing across 980px with a form open, and midnight passing with the app open.
 - Registration with real WhatsApp on Android and iPhone: the new tab, copying, and the text WhatsApp gives when a message is copied (only simulated). Patients can open the link only once the site is published.
-- `npm run test:e2e` (100) and `npm run test:browser` (156) passed in full on 2026-12-24 with the review fixes; repeat them before closing the stage.
+- On 2026-12-24 all 136 of `npm run test:e2e` passed with `--workers=1`, in groups, and all 180 of `npm run test:browser`. With two workers 12 of the 136 timed out, mostly taking screenshots, on a computer short of memory; the same tests take the same time before and after the offline work. Run them with one worker when memory is short, and never read the result through `tail`: it hides the failure code.
 - A real full disk (only simulated on write) and a power cut in the middle of an operation.
 - Dark theme: flash on load and browser bar color on real devices.
 - Designs: screen reader, 200% zoom, and fonts on Android and iPhone.
