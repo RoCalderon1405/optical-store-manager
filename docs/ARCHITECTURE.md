@@ -29,7 +29,7 @@ There are three pages: the app, `/registro` for patients (never opens the databa
 2. `AccessGate` asks for the password. The keys live only in memory; locking unmounts `Shell` and forgets them.
 3. A screen calls a use case with `database` and the typed data. The use case validates, opens one transaction and calls its repository.
 4. Inside a transaction only `tx` is used: calling `db` there waits forever.
-5. Failed writes go through `quietWrite`, so what was typed never gets out in an error.
+5. Failed writes of whole and append-only rows go through `quietWrite`. For the rest, the screen shows a fixed message (`messageOf`), never the text of the database error.
 6. After a write the backup session is told, and uploads by itself while Google's permission lasts.
 
 ## Three shapes of data

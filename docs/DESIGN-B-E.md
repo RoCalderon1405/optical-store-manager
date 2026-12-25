@@ -5,7 +5,7 @@ How the approved features of `PLAN.md` are built. If the code needs something di
 ## Shared rules for data
 - Money in whole cents; quantities are whole numbers. Business dates are `YYYY-MM-DD` in the store's time zone; the clock is passed as a parameter.
 - Two shapes of table, both `STRICT`, both numbered by triggers that respect `local.merging`:
-  - **Whole:** `(id, data)` with `json_valid(data)`, edited and merged whole like `exam`. Key `<table>/<id>`. Never deleted; no id change. An edit compares with the value the form was opened with, as `updateExam` does.
+  - **Whole:** `(id, data)` with `json_valid(data)`, edited and merged whole like `exam`. Key `<table>/<parent>/<id>`, as `exam/<patient_id>/<id>`. Never deleted; no id change. An edit compares with the value the form was opened with, as `updateExam` does.
   - **Append-only:** `UPDATE` and `DELETE` are refused by triggers, as in `payment`. The same id with different data stops the merge. They carry no mark, only advance the version.
 - `src/modules/backup/` handles each shape once, from a list of tables; adding a table is adding it to the list plus its migration, its label in `describe.ts` and its conflict view.
 - Data that comes from a file or another device may be invalid: parse it, never crash a list because of one row.
