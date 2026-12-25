@@ -41,6 +41,7 @@ Publishing, changing DNS, spending, connecting their Google account, using real 
 ## Checks
 - `npm run check`: lint, types, tests and hooks.
 - `npm run test:e2e`: full flow in Edge, desktop and phone. Screenshots in `test-results/capturas/`.
+- Quiet output: send every run to a log outside the repository and look only at the exit code (`npm run test:e2e -- --reporter=dot > <log> 2>&1`). 0: do not open the log. Otherwise read only the failures in it. Never pipe to `tail`: it hides the exit code.
 
 ## Ponytail
 Load the `ponytail` skill (full level) before writing or reviewing code: the smallest change that solves the whole task. It does not cut tests, validation, security, accessibility or data protection.
