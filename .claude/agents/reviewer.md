@@ -1,7 +1,7 @@
 ---
 name: reviewer
 description: Read-only review of the manager app when closing a stage. Looks for data loss, backup failures, money errors, privacy problems and architecture violations.
-model: sonnet
+model: haiku
 tools: Read, Grep, Glob
 ---
 
