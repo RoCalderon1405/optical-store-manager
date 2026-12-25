@@ -4,12 +4,14 @@
 export type Vector = Record<string, number>;
 /** Who last wrote a piece of data, and with which number. */
 export type Field = { value: string; device: string; number: number };
-export type Payment = { id: string; patientId: string; cents: number; date: string };
+/** A row of a table that is only added to, by column. */
+export type Row = Record<string, string | number | null>;
 export type State = {
   vector: Vector;
   /** `patient/<id>/<field>`, `setting/<key>` and `exam/<patientId>/<examId>` (a whole exam). */
   fields: Record<string, Field>;
-  payments: Record<string, Payment>;
+  /** Table → id → row, of the append-only tables. */
+  rows: Record<string, Record<string, Row>>;
 };
 export type Comparison = "same" | "drive" | "here" | "both";
 export type Conflict = {
@@ -52,19 +54,24 @@ export const mergeRemains = (copy: { device: string; vector: Vector }, here: { d
 
 const sorted = <T>(o: Record<string, T>) => Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1));
 export const sameState = (a: State, b: State) => {
-  const text = (s: State) => JSON.stringify([sorted(s.vector), sorted(s.fields), sorted(s.payments)]);
+  const text = (s: State) => JSON.stringify([sorted(s.vector), sorted(s.fields), sorted(s.rows).map(([table, byId]) => [table, sorted(byId)])]);
   return text(a) === text(b);
 };
 
-function mergePayments(states: State[]) {
-  const payments: Record<string, Payment> = {};
+/** A row is never edited: the same id with any column different stops the whole merge. */
+function mergeRows(states: State[]) {
+  const rows: State["rows"] = {};
   for (const s of states)
-    for (const p of Object.values(s.payments)) {
-      const other = payments[p.id];
-      if (other && (other.patientId !== p.patientId || other.cents !== p.cents || other.date !== p.date)) throw new PaymentMismatchError();
-      payments[p.id] = p;
+    for (const [table, byId] of Object.entries(s.rows)) {
+      const all = (rows[table] ??= {});
+      for (const [id, row] of Object.entries(byId)) {
+        const other = all[id];
+        // Payments are the only such table, so the message names them.
+        if (other && Object.keys(row).some((column) => row[column] !== other[column])) throw new PaymentMismatchError();
+        all[id] = row;
+      }
     }
-  return payments;
+  return rows;
 }
 
 /**
@@ -74,7 +81,7 @@ function mergePayments(states: State[]) {
  */
 export function merge(states: State[], own: string, choices: Choices = {}): { state: State } | { conflicts: Conflict[] } {
   const vector = mergeVectors(states.map((s) => s.vector));
-  const payments = mergePayments(states);
+  const rows = mergeRows(states);
   const fields: Record<string, Field> = {};
   const conflicts: Conflict[] = [];
   const chosen: [string, string][] = [];
@@ -108,7 +115,7 @@ export function merge(states: State[], own: string, choices: Choices = {}): { st
     vector[own] = number;
     for (const [key, value] of chosen) fields[key] = { value, device: own, number };
   }
-  return { state: { vector, fields, payments } };
+  return { state: { vector, fields, rows } };
 }
 
 /**

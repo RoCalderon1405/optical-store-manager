@@ -211,7 +211,7 @@ test("merging does not depend on the order in which the others arrive", async ({
   const p = await withDatabase(await launch());
   const results = await p.evaluate(() => {
     const field = (value: string, device: string, number: number) => ({ value, device, number });
-    const state = (vector: State["vector"], c: ReturnType<typeof field>): State => ({ vector, fields: { x: c }, payments: {} });
+    const state = (vector: State["vector"], c: ReturnType<typeof field>): State => ({ vector, fields: { x: c }, rows: {} });
     const base = state({ a: 1 }, field("viejo", "a", 1));
     const b = state({ a: 1, b: 1 }, field("de b", "b", 1));
     const c = state({ a: 1, b: 1, c: 1 }, field("de c", "c", 1)); // c already knew b
@@ -593,6 +593,52 @@ test("the same payment with different data applies nothing", async ({ launch }) 
   const before = await snapshot(b);
   expect(await importInto(b, await exportFrom(a))).toEqual({ error: "payment-mismatch" });
   expect(await sync(b)).toMatchObject({ changed: false, notices: ["payment-mismatch"], uploaded: true });
+  expect(await snapshot(b)).toEqual(before);
+});
+
+test("a payment with the same id and any one column different leaves everything as it was", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const [a] = (await team(launch, drive, ["phone"])).pages as [Page];
+  const id = await addPatient(a);
+  const other = await addPatient(a);
+  const charge = crypto.randomUUID();
+  const pay = (patientId: string, cents: number, date: string) =>
+    a.evaluate(
+      async (v) => void (await window.database.db.run(window.testApi.sql`INSERT INTO payment VALUES (${v.charge}, ${v.patientId}, ${v.cents}, ${v.date})`)),
+      { charge, patientId, cents, date },
+    );
+  const bytes = () => a.evaluate(async () => Array.from(await window.database.exportBytes()));
+  const restore = (content: number[]) => a.evaluate((c) => window.database.replace(new Uint8Array(c)), content);
+  const start = await bytes();
+  // The file also brings a patient and a good payment: none of it may get in.
+  await addPayment(a, await addPatient(a), 5);
+  await pay(id, 100, "2026-12-23");
+  const file = await exportFrom(a);
+  for (const [patientId, cents, date] of [[other, 100, "2026-12-23"], [id, 101, "2026-12-23"], [id, 100, "2026-12-24"]] as const) {
+    await restore(start);
+    await pay(patientId, cents, date);
+    const before = await fingerprint(a);
+    expect(await importInto(a, file)).toEqual({ error: "payment-mismatch" });
+    expect(await fingerprint(a)).toBe(before);
+  }
+});
+
+test("a payment that cannot be written changes nothing and stays out of the error", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const [a, b] = (await team(launch, drive, ["phone", "computer"])).pages as [Page, Page];
+  const id = await addPatient(a);
+  const charge = await addPayment(a, id, 987_654);
+  const file = await exportFrom(a);
+  await b.evaluate(() => window.database.db.run(window.testApi.sql`CREATE TEMP TRIGGER boom BEFORE INSERT ON payment BEGIN SELECT RAISE(ABORT, 'boom'); END`));
+  const before = await snapshot(b);
+  const error = await b.evaluate(
+    (file) =>
+      window.testApi.backup.importFile({ database: window.database, keys: window.keys, file: new Uint8Array(file) })
+        .then(() => ({ message: "ok", all: "" }), (e: Error) => ({ message: e.message, all: `${e.message} ${String(e.cause)} ${e.stack}` })),
+    file,
+  );
+  expect(error.message).toBe("No se pudieron unir los pagos; no se cambió nada.");
+  for (const secret of [charge, id, "987654", "2026-12-23"]) expect(error.all).not.toContain(secret);
   expect(await snapshot(b)).toEqual(before);
 });
 

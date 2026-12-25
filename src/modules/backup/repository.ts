@@ -2,11 +2,28 @@
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Database, Transaction } from "../../core/database/connection";
-import { type Choices, type Conflict, type DeviceState, merge, sameState, type State, type Vector } from "./domain";
+import { quietWrite } from "../../core/database/errors";
+import { type Choices, type Conflict, type DeviceState, merge, type Row, sameState, type State, type Vector } from "./domain";
 
 /** Editable patient fields; each one also needs its trigger in a migration. */
 export const FIELDS = ["name", "phone", "email", "birth_date", "guardian_name", "guardian_phone"] as const;
 export const PASSWORD_KEY = "setting/password";
+
+/** Each row is one value, `data`, merged whole. Key `<table>/<parent>/<id>`. */
+type Whole = { table: string; parent: string; failure: string };
+/** Rows are only added. `columns` are all of them, starting with `id`. */
+type AppendOnly = { table: string; columns: readonly string[]; failure: string };
+
+/**
+ * The tables merged row by row, in the order their rows are written so that foreign keys hold.
+ * Names go into the SQL as they are: only ever constants from here.
+ */
+const TABLES: readonly (Whole | AppendOnly)[] = [
+  { table: "exam", parent: "patient_id", failure: "No se pudieron unir los exámenes; no se cambió nada." },
+  { table: "payment", columns: ["id", "patient_id", "cents", "date"], failure: "No se pudieron unir los pagos; no se cambió nada." },
+];
+const WHOLE = TABLES.filter((t): t is Whole => "parent" in t);
+const APPEND_ONLY = TABLES.filter((t): t is AppendOnly => "columns" in t);
 
 /** The same queries work for the local database and for a file from another device. */
 const QUERIES = [
@@ -14,16 +31,19 @@ const QUERIES = [
   `SELECT c.key, c.value, coalesce(m.device, ''), coalesce(m.number, 0) FROM (
      ${FIELDS.map((c) => `SELECT 'patient/' || id || '/${c}' AS key, ${c} AS value FROM patient`).join(" UNION ALL ")}
      UNION ALL SELECT 'setting/' || key, value FROM setting
-     UNION ALL SELECT 'exam/' || patient_id || '/' || id, data FROM exam
+     ${WHOLE.map((t) => `UNION ALL SELECT '${t.table}/' || ${t.parent} || '/' || id, data FROM ${t.table}`).join(" ")}
    ) c LEFT JOIN mark m ON m.key = c.key`,
-  "SELECT id, patient_id, cents, date FROM payment",
+  ...APPEND_ONLY.map((t) => `SELECT ${t.columns.join(", ")} FROM ${t.table}`),
 ];
 
-function toState([version, fields, payments]: unknown[][][]): State {
+function toState([version, fields, ...appended]: unknown[][][]): State {
   return {
     vector: Object.fromEntries(version as [string, number][]),
     fields: Object.fromEntries((fields as [string, string, string, number][]).map(([key, value, device, number]) => [key, { value, device, number }])),
-    payments: Object.fromEntries((payments as [string, string, number, string][]).map(([id, patientId, cents, date]) => [id, { id, patientId, cents, date }])),
+    rows: Object.fromEntries(APPEND_ONLY.map(({ table, columns }, i) => [
+      table,
+      Object.fromEntries((appended[i] as Row[string][][]).map((values) => [values[0], Object.fromEntries(columns.map((c, j) => [c, values[j]!]))])),
+    ])),
   };
 }
 
@@ -102,7 +122,7 @@ export async function readMergeCopy(database: Database) {
 const dataOnly = (s: State): State => ({
   vector: {},
   fields: Object.fromEntries(Object.entries(s.fields).map(([k, c]) => [k, { value: c.value, device: "", number: 0 }])),
-  payments: s.payments,
+  rows: s.rows,
 });
 
 /**
@@ -134,21 +154,31 @@ export function apply(database: Database, remotes: State[], choices: Choices): P
     for (const [key, c] of changedFields) {
       if (key.startsWith("setting/"))
         await tx.run(sql`INSERT INTO setting VALUES (${key.slice(8)}, ${c.value}) ON CONFLICT (key) DO UPDATE SET value = excluded.value`);
-      if (key.startsWith("exam/")) {
-        // The patients are already written above. The whole exam is replaced, never a part of it.
-        const [, patientId, id] = key.split("/");
-        await tx
-          .run(sql`INSERT INTO exam (id, patient_id, data) VALUES (${id}, ${patientId}, ${c.value}) ON CONFLICT (id) DO UPDATE SET data = excluded.data`)
-          .catch((e: Error) => {
-            // The error of a query carries its parameters: the exam must not get out in it.
-            throw new Error("No se pudieron unir los exámenes; no se cambió nada.", { cause: e.cause });
-          });
-      }
       await tx.run(sql`INSERT INTO mark VALUES (${key}, ${c.device}, ${c.number})
         ON CONFLICT (key) DO UPDATE SET device = excluded.device, number = excluded.number`);
     }
-    for (const p of Object.values(after.payments))
-      if (!before.payments[p.id]) await tx.run(sql`INSERT INTO payment VALUES (${p.id}, ${p.patientId}, ${p.cents}, ${p.date})`);
+    // The patients are already written above. A failed write must not let the row out in its error.
+    for (const t of TABLES) {
+      if ("parent" in t) {
+        // The whole value is replaced, never a part of it.
+        for (const [key, c] of changedFields.filter(([k]) => k.startsWith(`${t.table}/`))) {
+          const [, parent, id] = key.split("/");
+          await quietWrite(
+            tx.run(sql`INSERT INTO ${sql.raw(t.table)} (id, ${sql.raw(t.parent)}, data) VALUES (${id}, ${parent}, ${c.value})
+              ON CONFLICT (id) DO UPDATE SET data = excluded.data`),
+            t.failure,
+          );
+        }
+      } else {
+        for (const [id, row] of Object.entries(after.rows[t.table]!)) {
+          if (before.rows[t.table]![id]) continue;
+          await quietWrite(
+            tx.run(sql`INSERT INTO ${sql.raw(t.table)} (${sql.raw(t.columns.join(", "))}) VALUES (${sql.join(t.columns.map((c) => sql`${row[c]}`), sql`, `)})`),
+            t.failure,
+          );
+        }
+      }
+    }
     for (const [d, n] of Object.entries(after.vector))
       await tx.run(sql`INSERT INTO version VALUES (${d}, ${n}) ON CONFLICT (device) DO UPDATE SET number = excluded.number`);
     await tx.run(sql`UPDATE local SET merging = 0`);
