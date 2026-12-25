@@ -22,7 +22,7 @@ One row per decision in force. If something changes, add a new row and mark the 
 | 2026-12-22 | `fallow` and hooks for repeated code; Claude fixes it | Detect it as soon as it appears | Scripts that rewrite code on their own |
 | 2026-12-22 | No harness for now; OpenSpec is tried in stage B with the backup | There are no new modules to specify yet | Superpowers and RSC (they repeat planning and agents) |
 | 2026-12-22 | Do not install `find-skills` | Snyk rates it critical: it can silently update skills and replace local changes | `--bypass-audit` |
-| 2026-12-22 | Agents: `orchestrator` Opus, `developer` Sonnet, `reviewer` Sonnet | Owner's request; almost everything touches data or money | `developer` on Haiku by default |
+| 2026-12-22 | Agents: `orchestrator` Opus, `developer` Sonnet, `reviewer` Sonnet | `reviewer` replaced on 2026-12-25. Owner's request; almost everything touches data or money | `developer` on Haiku by default |
 | 2026-12-22 | Works on Android and iPhone | Owner's request. They have no iPhone: it is simulated, and tested on a borrowed one before offering it for iPhone | Accepting iPhone based on simulation alone |
 | 2026-12-22 | `ponytail` skill for all code, copied from `../marketing` | Owner's request; avoids unnecessary code | |
 | 2026-12-23 | Official SQLite (WASM) in a Worker, one tab at a time | The only proven way to keep a full database on the device without a server | Several tabs at once |
@@ -68,6 +68,7 @@ One row per decision in force. If something changes, add a new row and mark the 
 | 2026-12-24 | An exam recorded by mistake is voided and stays visible as such | Deleting it would make it reappear when merging | Deleting |
 | 2026-12-24 | A new version waits until the person taps Actualizar or closes the app; every file is checked by its hash before installing | Nothing reloads while someone types or backs up, and a deploy cut halfway leaves the previous version working | Updating alone |
 | 2026-12-24 | On iPhone and iPad the first run only explains how to install | The browser and the installed app keep data apart: what is captured before would be left behind | Only warning |
+| 2026-12-25 | `reviewer` on Haiku | Owner's choice, to spend less. The orchestrator checks each finding and reads the delicate parts itself | Sonnet |
 
 ## To be decided
 - Whether the price includes updates, or they are charged separately.
