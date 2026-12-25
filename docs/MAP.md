@@ -18,6 +18,7 @@ Which file corresponds to each thing. Updated when each stage closes.
 | Exam screens: section of the patient record and form; `Shell` hands them to the patient screens | `src/modules/exams/screens/`, `src/app/Shell.tsx` | `e2e/exams.spec.ts` |
 | Today in the store's time zone and long dates for screens | `src/common/dates.ts` | `e2e/` |
 | Failed writes without the typed data in the error (`quietWrite`) | `src/core/database/errors.ts` | `browser-tests/patients.spec.ts`, `browser-tests/exams.spec.ts` |
+| Whole tables `(id, data)`: reading, inserting and editing against what was opened (`wholeTable`); used by exams | `src/core/database/wholeTable.ts` | `browser-tests/exams.spec.ts` |
 | Shared field rules (name, phone, email, birth date, age) | `src/shared/validation.ts` | `test/patients.test.ts` |
 | zod without `eval`; must be imported first | `src/app/zod.ts` | `e2e/` (CSP check) |
 | Theme before the first paint (`window.theme`) | `public/theme.js`, `src/common/theme.ts` | same |
