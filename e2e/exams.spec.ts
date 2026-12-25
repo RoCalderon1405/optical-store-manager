@@ -312,6 +312,7 @@ test("an exam that cannot be read is left out and said so, without deleting it",
   await goTo(page, `#paciente/${ANA}`);
   await expect(page.getByRole("alert")).toHaveText("No se pudo leer un examen de este paciente. No se borró: sigue guardado.");
   await expect(page.getByText("Legible ficticio")).toBeVisible();
+  await expect(page.getByText("Último examen que se pudo leer: 15 de enero de 2026. Puede no ser el actual.")).toBeVisible();
   await page.getByRole("alert").scrollIntoViewIfNeeded();
   await screenshots(page, "exams-unreadable");
 
@@ -322,6 +323,22 @@ test("an exam that cannot be read is left out and said so, without deleting it",
   await expect(page.getByRole("alert")).toContainText("No se pudieron leer 2 exámenes");
   await expect(page.getByText("Sin examen.")).toHaveCount(0);
   expect(await write(page, "SELECT count(*) FROM exam", "values")).toEqual([[2]]);
+});
+
+test("with the newest exam unreadable, the one shown is not presented as the current one", async ({ page }) => {
+  await addPatient(page, ANA, "Ana Ficticia");
+  await addExam(page, EXAM_A, ANA, { date: "2025-02-02", notes: "El anterior" });
+  // Dated after it, but damaged: nothing in it can be trusted, the date either.
+  await write(page, `INSERT INTO exam (id, patient_id, data) VALUES ('${EXAM_B}', '${ANA}', '{"date":"2026-03-05"}')`);
+  await reopen(page);
+  await goTo(page, `#paciente/${ANA}`);
+  const card = page.getByRole("region", { name: "Graduación" });
+  await expect(card.getByText("Último examen que se pudo leer: 2 de febrero de 2025. Puede no ser el actual.")).toBeVisible();
+  await expect(card.getByText("Examen del 2 de febrero de 2025")).toHaveCount(0);
+  await expect(card.getByRole("button", { name: "Editar examen" })).toBeVisible();
+  await expect(card.getByRole("button", { name: "Anular examen" })).toBeVisible();
+  await screenshots(page, "exams-unreadable-newest");
+  await noSidewaysScroll(page, "exams-size-unreadable-newest");
 });
 
 test("switching patients quickly never shows one patient's exam under another's name", async ({ page }) => {

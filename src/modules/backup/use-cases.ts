@@ -172,9 +172,19 @@ export async function sync(context: Context & { choices?: Choices; now?: Date })
     notices.push({ file: "", code: e.code, message: e.message });
   }
 
-  const { state, uploaded, covered } = await uploadOwn(context, found, now);
+  let own: Partial<Awaited<ReturnType<typeof uploadOwn>>> = {};
+  let failure: unknown;
+  try {
+    own = await uploadOwn(context, found, now);
+  } catch (e) {
+    // What was already merged has to reach the screens and the keys, uploaded or not.
+    const merged = changed || (!!context.choices && !conflicts.length && !mismatch);
+    if (!merged) throw e;
+    failure = e;
+  }
+  const { state = (await readLocal(database)).state, uploaded = false, covered } = own;
   const newer = conflicts.length || mismatch ? newerIn(compared) : undefined;
-  return { ...compared, newer, changed, conflicts, notices, uploaded, covered, keys: currentKeys(keys, state) };
+  return { ...compared, newer, changed, conflicts, notices, uploaded, covered, failure, keys: currentKeys(keys, state) };
 }
 
 /** The file handed over manually: it is merged the same as one from Drive. */
@@ -237,7 +247,8 @@ export type BackupStatus = DeviceState & {
   newer?: Newer;
   notices: Notice[];
 };
-type Outcome = { covered?: Vector; newer?: Newer; notices: Notice[]; keys?: Keys };
+/** `failure`: the work was done but the upload after it failed; it never comes with `covered`. */
+type Outcome = { covered?: Vector; newer?: Newer; notices: Notice[]; keys?: Keys; failure?: unknown };
 
 /**
  * The backup while the app is unlocked: after a change and a pause it uploads by itself, keeps one Drive
@@ -302,7 +313,7 @@ export function createBackupSession({ database, drive, keys, onKeys = () => {}, 
         const time = now();
         const r = await work({ database, drive: guarded, keys: current, now: time });
         alive();
-        operation = { ...operation, error: undefined, ...(r && { newer: r.newer, notices: r.notices }) };
+        operation = { ...operation, error: r?.failure, ...(r && { newer: r.newer, notices: r.notices }) };
         if (r?.keys) adopt(r.keys);
         if (r?.covered) {
           await reread();

@@ -114,7 +114,8 @@ export function ExamSection({ database, version, patientId, onNew, onEdit }: { d
           </>
         ) : !read ? <p role="status">Cargando…</p> : current ? (
           <>
-            <p>Examen del {longDate(current.date)}</p>
+            {/* The date of an unreadable exam is not known: it may be the newest one. */}
+            {unreadable > 0 ? <p><b>Último examen que se pudo leer: {longDate(current.date)}. Puede no ser el actual.</b></p> : <p>Examen del {longDate(current.date)}</p>}
             <Measures exam={current} />
             {actions(current)}
           </>

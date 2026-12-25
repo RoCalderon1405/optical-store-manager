@@ -108,7 +108,8 @@ export function Backup({ database, session, views, onMerged, onDirty }: {
       if (r.conflicts.length) setPending({ conflicts: r.conflicts, again: !!choices });
       else {
         setPending(undefined);
-        say("drive", r.changed ? "Listo: tus datos se actualizaron con los de tu Drive."
+        if (r.failure) say("drive", `${r.changed ? "Tus datos se actualizaron con los de tu Drive" : "Se quedó lo de este dispositivo"}, pero no se pudo subir el respaldo. ${messageOf(r.failure)}`, true);
+        else say("drive", r.changed ? "Listo: tus datos se actualizaron con los de tu Drive."
           : r.newer ? "No se actualizaron tus datos."
           : choices ? "Listo: se quedó lo de este dispositivo; ningún dato cambió."
           : "Todo está al día.");
@@ -261,7 +262,7 @@ export function Backup({ database, session, views, onMerged, onDirty }: {
             )}
             {outcome("drive")}
             {/* Not twice when it is already what the last button said. */}
-            {!working && !!status.error && !(result?.error && result.text === messageOf(status.error)) && (
+            {!working && !!status.error && !(result?.error && result.text.endsWith(messageOf(status.error))) && (
               <p role="status" className="ui-error">
                 No se pudo respaldar. {messageOf(status.error)}{" "}
                 {permitted ? "Se volverá a intentar con el próximo cambio o con «Buscar cambios»." : "Toca «Buscar cambios» para intentarlo de nuevo."}

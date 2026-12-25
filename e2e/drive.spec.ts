@@ -169,6 +169,54 @@ test("a second device updates only after asking", async ({ page, browser }) => {
   await other.context().close();
 });
 
+test("updated but not uploaded: the data is on screen, it says why, and a retry uploads", async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const google = simulate();
+  await prepare(page, google);
+  const other = await secondDevice(browser, await fileOf(page), google.connect);
+  await connect(page);
+  await toHome(page);
+  await register(page, OTHER, "4495550104");
+  await toList(page);
+  await press(page, "Configuración");
+  await field(page, "Nombre").fill("Óptica Ficticia");
+  await press(page, "Guardar");
+  await uploadedAfter(google.drive, 1);
+  // Both the patient and the name, whether or not the automatic upload already took them.
+  await toBackup(page);
+  await search(page);
+  await expect(page.getByText(/^(Todo está al día\.|Listo: el respaldo quedó en tu Drive\.)$/)).toBeFocused();
+  await toBackup(other);
+  await press(other, "Conectar con Google");
+  await expect(other.locator(".ask p")).toBeVisible();
+
+  google.drive.fail = (method, url) => (method === "POST" && url.pathname.startsWith("/upload/") ? { status: 403, reason: "storageQuotaExceeded" } : undefined);
+  const count = backups(google.drive).length;
+  await press(other, "Actualizar");
+  const failed = other.getByRole("alert");
+  await expect(failed).toHaveText(/^Tus datos se actualizaron con los de tu Drive, pero no se pudo subir el respaldo\. .*Drive.*/);
+  await expect(failed).toBeFocused();
+  // Said once, and it is not counted as a backup.
+  await expect(other.getByText(/No se pudo respaldar\./)).toHaveCount(0);
+  await expect(other.getByText("Todavía no hay un respaldo guardado de este dispositivo.")).toBeVisible();
+  await expect(other.getByRole("button", { name: "Deshacer la última unión" })).toBeVisible();
+  expect(backups(google.drive)).toHaveLength(count);
+  // What was already on screen is read again, not only what gets opened later.
+  await expect(other.locator("header")).toContainText("Óptica Ficticia");
+  await shot(other, "23-updated-not-uploaded");
+  await noSidewaysScroll(other, "drive-size-updated-not-uploaded");
+  await toHome(other);
+  await expect(other.locator(".people b")).toHaveText([OTHER, NAME]);
+
+  google.drive.fail = () => undefined;
+  await toBackup(other);
+  await search(other);
+  await expect(other.locator(".last-backup")).toContainText("Último respaldo de este dispositivo:");
+  expect(backups(google.drive).length).toBeGreaterThan(count);
+  checkPrivacy(google.drive);
+  await other.context().close();
+});
+
 test("both changed: a notice without merging, then the question and the conflict", async ({ page, browser }) => {
   test.setTimeout(120_000);
   const google = simulate();

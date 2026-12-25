@@ -148,6 +148,8 @@ const sync = (p: Page, choices: Choices = {}, now?: string) =>
     async ({ choices, now }) => {
       const r = await window.testApi.backup.sync({ database: window.database, drive: window.drive, keys: window.keys, choices, now: now ? new Date(now) : undefined });
       window.keys = r.keys;
+      // A merge that was applied but not uploaded comes back; most tests only care that it failed.
+      if (r.failure) throw r.failure;
       return { comparison: r.comparison, time: r.time, changed: r.changed, uploaded: r.uploaded, conflicts: r.conflicts, notices: r.notices.map((a) => a.code) };
     },
     { choices, now },
@@ -1344,6 +1346,49 @@ test("a failed upload stays pending, does not retry by itself and goes with the 
   drive.failures = {};
   await addPayment(a, id, 5);
   await settled(a, { failed: false, pending: false, saved: true });
+});
+
+test("a merge whose upload fails is still applied, with its new password, and does not count as a backup", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const [a, b] = (await team(launch, drive, ["phone", "computer"])).pages as [Page, Page];
+  const id = await addPatient(a);
+  await syncAll([a, b]);
+  await a.evaluate(async (current) => {
+    window.keys = await window.testApi.backup.changeBackupPassword({ database: window.database, keys: window.keys, current: { password: current }, next: "contraseña nueva ficticia" });
+  }, PASSWORD);
+  await addPatient(a, undefined, "Fulana Ficticia");
+  await sync(a);
+  await startSession(b);
+  const run = (choices?: Choices) => b.evaluate(
+    (choices) => window.session.run((context) => window.testApi.backup.sync({ ...context, choices })).then(
+      (r) => ({ changed: r.changed, conflicts: r.conflicts, failure: (r.failure as Error | undefined)?.message }),
+      (e: Error) => ({ rejected: e.message }),
+    ),
+    choices,
+  );
+
+  drive.failures.upload = "error";
+  expect(await run()).toEqual({ changed: true, conflicts: [], failure: "no network on upload" });
+  expect((await snapshot(b)).patients).toHaveLength(2);
+  const password = (p: Page) => p.evaluate(() => Array.from(window.keys.password));
+  expect(await b.evaluate(() => Array.from(window.session.keys().password))).toEqual(await password(a));
+  await settled(b, { failed: true, pending: true, saved: false });
+  // With nothing merged, the failure is only a failure.
+  expect(await run()).toEqual({ rejected: "no network on upload" });
+
+  // Keeping what is here applies the choice although no data changes: it is not asked again.
+  await edit(a, id, { phone: "449-555-0111" });
+  drive.failures = {};
+  await sync(a);
+  await edit(b, id, { phone: "449-555-0222" });
+  const { conflicts } = (await run()) as { conflicts: Conflict[] };
+  expect(conflicts).toHaveLength(1);
+  drive.failures.upload = "error";
+  expect(await run(choose(conflicts, "449-555-0222"))).toEqual({ changed: false, conflicts: [], failure: "no network on upload" });
+
+  drive.failures = {};
+  expect(await run()).toMatchObject({ conflicts: [], failure: undefined });
+  await settled(b, { failed: false, pending: false, saved: true });
 });
 
 test("with something newer in Drive it uploads its own changes without merging them", async ({ launch }) => {

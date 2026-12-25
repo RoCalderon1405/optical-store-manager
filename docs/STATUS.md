@@ -2,7 +2,7 @@
 
 Read at the start of every session and updated at the end.
 
-**Last updated:** 2026-12-24
+**Last updated:** 2026-12-25
 **Current stage:** B in progress: design approved; building the real screens. Pull requests and WebKit are still pending
 
 ## Next step
@@ -37,10 +37,10 @@ Detail of what is in progress:
         - Done: Patients: a form open during a merge must not overwrite what arrived; the same in Configuración. An unreadable exam is reported, not deleted.
         - Done: undo the last merge from Respaldo, backing up first and warning. An exam recorded by mistake can be voided.
         - Done: open without internet, install, and update when a new version is published (asks before reloading and waits for a backup in progress). On iPhone and iPad the first run only explains how to install. Pending: real phones.
-     5. Second closing review (2026-12-24): 7.5 of 10, no data loss found. To fix, each with a test:
-        - A merge that was applied but whose upload fails must refresh the screens and say so, not report that everything failed.
-        - If an exam cannot be read, the newest readable one must not be shown as the current prescription.
-     6. Then the pull request.
+     5. Second closing review (2026-12-24): 7.5 of 10, no data loss found. Fixed, each with a test:
+        - Done: a merge that was applied but whose upload fails must refresh the screens and say so, not report that everything failed.
+        - Done: if an exam cannot be read, the newest readable one must not be shown as the current prescription.
+     6. Next: the pull request from `backup` into `main`, with green CI.
    - Mockup for reference: `npm run disenos`, then http://localhost:5196/
 2. **Pull requests:** every branch is pushed. #1 (`ci` into `main`) is merged and its CI was green. The repository is private again (the owner confirmed it on 2026-12-23). The GitHub connector can read it but gets 403 opening pull requests: the Claude GitHub app needs write access; GitHub CLI is not installed, by the owner's choice. `backup` contains every earlier branch, so a single pull request from it replaces the chain; merge only with green CI. The owner either gives that access or opens it from a link.
 3. Manual CI job with WebKit on macOS. If it does not support the storage, record it as "not verified".
