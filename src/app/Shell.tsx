@@ -5,7 +5,7 @@ import { Dialog } from "../common/Dialog";
 import { notify } from "../common/Toast";
 import type { Database } from "../core/database/connection";
 import type { Keys } from "../core/encryption/encryption";
-import { DRIVE_SCOPE, forgetToken, hasPermission, isConfigured } from "../core/google/auth";
+import { DRIVE_SCOPE, forgetToken, hasPermission } from "../core/google/auth";
 import { createDrive } from "../core/google/drive";
 import { Backup } from "../modules/backup/screens/Backup";
 import { createBackupSession } from "../modules/backup/use-cases";
@@ -18,28 +18,10 @@ import { BrandMark } from "../modules/store/screens/BrandMark";
 import { BrandValue } from "../modules/store/screens/BrandValue";
 import { Settings } from "../modules/store/screens/Settings";
 import { loadStore } from "../modules/store/use-cases";
+import { BackupNotices } from "./BackupNotices";
 import { backOr, go, leave, replace } from "./history";
 import { applyUpdate, UpdateNotice } from "./offline";
-
-const SETTINGS = "#configuracion";
-const BACKUP = "#respaldo";
-const PATIENT = /^#paciente\/([0-9a-f-]{36})(?:\/(editar|examen-nuevo|examen\/([0-9a-f-]{36})))?$/;
-
-type Route = { page: "home" | "new" | "settings" | "backup"; id?: undefined; examId?: undefined } | { page: "record" | "edit" | "exam"; id: string; examId?: string };
-
-function readRoute(): Route {
-  const { hash } = location;
-  if (hash === SETTINGS) return { page: "settings" };
-  if (hash === BACKUP) return { page: "backup" };
-  if (hash === "#paciente-nuevo") return { page: "new" };
-  const patient = PATIENT.exec(hash);
-  if (patient) {
-    const [, id, rest, examId] = patient;
-    return { page: !rest ? "record" : rest === "editar" ? "edit" : "exam", id: id!, examId };
-  }
-  if (hash) history.replaceState(history.state, "", location.pathname);
-  return { page: "home" };
-}
+import { BACKUP, readRoute, SETTINGS } from "./routes";
 
 export function Shell({ database, keys, onKeys, store, onStore, lock }: {
   database: Database;
@@ -50,7 +32,7 @@ export function Shell({ database, keys, onKeys, store, onStore, lock }: {
   lock: () => void;
 }) {
   const [session] = useState(() => createBackupSession({ database, keys, onKeys, drive: createDrive(), permitted: () => hasPermission(DRIVE_SCOPE), forget: forgetToken }));
-  const { newer, overdue, unstored, connected } = useSyncExternalStore(session.subscribe, session.status);
+  const status = useSyncExternalStore(session.subscribe, session.status);
   /** Grows when a backup brought data: what is on screen is read again. */
   const [version, setVersion] = useState(0);
   const [route, setRoute] = useState(readRoute);
@@ -128,25 +110,7 @@ export function Shell({ database, keys, onKeys, store, onStore, lock }: {
         </nav>
       </header>
       <UpdateNotice onUpdate={update} />
-      {overdue && (
-        <div className="shell-warning" role="alert">
-          <p><b>{unstored ? "Tienes cambios sin respaldar." : "Llevas 3 días o más sin respaldar tus cambios."}</b> Si este dispositivo se pierde o se daña, se pierden.</p>
-          {!backup && <Button variant="solid" onClick={() => guard(() => go(BACKUP))}>Respaldar ahora</Button>}
-        </div>
-      )}
-      {newer && !backup && (
-        <div className="shell-notice" role="status">
-          <p>Hay datos más nuevos en tu Drive.</p>
-          <Button onClick={() => guard(() => go(BACKUP))}>Ir a Respaldo</Button>
-        </div>
-      )}
-      {/* Only the most important notice. Asking Google needs a tap, which is in Respaldo. */}
-      {!backup && !overdue && !newer && connected && isConfigured() && !hasPermission(DRIVE_SCOPE) && (
-        <div className="shell-notice" role="status">
-          <p>El permiso de Google terminó: tus cambios ya no se respaldan solos.</p>
-          <Button onClick={() => guard(() => go(BACKUP))}>Buscar cambios</Button>
-        </div>
-      )}
+      <BackupNotices status={status} backup={backup} onBackup={() => guard(() => go(BACKUP))} />
       {route.page === "settings" ? (
         <main className="page">
           <Button variant="text" className="back" onClick={() => guard(home)}>‹ Volver</Button>

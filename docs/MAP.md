@@ -8,6 +8,8 @@ Which file corresponds to each thing. Updated when each stage closes.
 | App entry: opens the database, loading and error states | `src/app/main.tsx`, `src/app/app.css` | `e2e/app.spec.ts` |
 | Access: create, open from a backup (`Restore`), unlock, recover (`AccessGate` holds the open keys) | `src/modules/access/` | `test/access.test.ts`, `browser-tests/access.spec.ts`, `e2e/access.spec.ts` |
 | Header, home and moving between screens (unsaved changes warning) | `src/app/Shell.tsx` | `e2e/store.spec.ts` |
+| Addresses of the pages (`parseRoute`) | `src/app/routes.ts` | `test/routes.test.ts` |
+| Backup notices under the header | `src/app/BackupNotices.tsx` | `e2e/drive.spec.ts` |
 | Store name, WhatsApp, logo and colors; Configuración | `src/modules/store/` | `test/store.test.ts`, `browser-tests/sync.spec.ts`, `e2e/store.spec.ts` |
 | Patients: validation, age, search, creating and editing | `src/modules/patients/` | `test/patients.test.ts`, `browser-tests/patients.spec.ts`, `browser-tests/sync.spec.ts` |
 | Patient screens: list and search (home), record, register and edit; their addresses and history | `src/modules/patients/screens/`, `src/app/Shell.tsx`, `src/app/history.ts` | `e2e/patients.spec.ts` |
