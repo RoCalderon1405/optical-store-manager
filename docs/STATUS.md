@@ -10,7 +10,7 @@ Read at the start of every session and updated at the end.
 
 **Order approved by the owner on 2026-12-24:** a complete prototype first, with a simulated Google; the real Google goes last.
 - **1. Close stage B:** the items of step 4 below, plus voiding an exam. Then one pull request from `backup` into `main`, and a trial on a real Android by cable, without publishing.
-- **2. Foundations, nothing visible changes:** one "changed since you opened it" error and notice; one list of tables for merging, with the two shapes of the design; a common piece for whole tables; routes and notices out of `Shell.tsx`; checks for layers and repeated code; React lint for all of `src`; remove `react-router`; `docs/ARCHITECTURE.md` and a test that fails if a module is missing from `MAP.md`. Done on branch `foundations`: the single stale error and notice, React lint, `react-router` removed, the single list of tables for merging, the common piece for whole tables, and routes and backup notices out of `Shell.tsx` (2026-12-25). Next: checks for layers and repeated code, and the `MAP.md` test.
+- **2. Foundations, nothing visible changes:** one "changed since you opened it" error and notice; one list of tables for merging, with the two shapes of the design; a common piece for whole tables; routes and notices out of `Shell.tsx`; checks for layers and repeated code; React lint for all of `src`; remove `react-router`; `docs/ARCHITECTURE.md` and a test that fails if a module is missing from `MAP.md`. Done on branch `foundations`: the single stale error and notice, React lint, `react-router` removed, the single list of tables for merging, the common piece for whole tables, routes and backup notices out of `Shell.tsx`, checks for layers and repeated code, `ARCHITECTURE.md` and the `MAP.md` test (2026-12-25). Next: the closing review of this step.
 - **3. Features, up to two developers in separate worktrees:** line 1 is inventory and Excel, sales, PDF, closings and dashboard; line 2 is agenda, expenses, invitations. Shared files (migrations, table list, navigation) are integrated one at a time.
 - **4. Close the prototype:** fictional store for development with 5,000 patients, final review of at least 9 of 10, short guide in Spanish for the store.
 - **5. With the owner:** Google Cloud project, real Drive and Calendar, first release. Each needs authorization.
@@ -99,7 +99,7 @@ Its code was removed from the branch `access`. To adapt from the tag when each s
 - **Leaving while a merge runs:** the patient list can be read just before it is applied and look old until it is read again. Data is safe.
 
 - **Backup traffic:** each automatic backup downloads the newest file of every device, and its own again to verify it. Remember what was already read by file id; measure on a real phone.
-- **Layers (step 2):** `access` imports the password envelope from `backup`, and `exams` reads the `patient` table.
+- **Layers (step 2):** `access` imports the password envelope from `backup`, and `exams` reads the `patient` table. `access/domain.ts` imports the database errors (excluded in `fallow-layers.json`).
 
 ## To verify
 - iPhone, Safari and a real Android. Nothing from the technical proof has run there.
@@ -115,7 +115,7 @@ Its code was removed from the branch `access`. To adapt from the tag when each s
 - Connecting Google from the installed app on iPhone may fail; test on a real device before promising it.
 - How long the Google permission lasts and whether it renews without a tap. The documentation says it is requested from a button.
 - Whether creating Calendar events requires verifying the app in order to sell it.
-- Whether `fallow` works on Windows.
+- The hooks of `fallow` inside a real session, and `fallow` on GitHub (Linux). It works on Windows.
 
 ## Learned
 - Playwright uses Edge, already installed (`channel: "msedge"`), to avoid downloading browsers.

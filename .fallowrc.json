@@ -1,0 +1,32 @@
+// Code checks (`npm run check:code`): layers, a single database connection, dead code and repeated code.
+// The layer rules that name files or packages are in fallow-layers.json.
+{
+  "$schema": "./node_modules/fallow/schema.json",
+  "entry": ["disenos/*.tsx"],
+  // An export used in its own file is not dead code.
+  "ignoreExportsUsedInFile": true,
+  // Dead code that already existed when the checks arrived (hides dead code only, not layers or duplicates).
+  "ignoreFindings": [
+    "src/common/Checkbox.tsx", // no screen uses it yet
+    "src/shared/privacy-notice.ts", // text waiting for its screen
+    "src/shared/stale.ts" // `StaleError.code` is never read by name
+  ],
+  "boundaries": {
+    // src/app is in no zone on purpose: it may import any file of a module, screens included.
+    "zones": [
+      { "name": "shared", "patterns": ["src/shared/**"] },
+      { "name": "common", "patterns": ["src/common/**"] },
+      { "name": "core", "patterns": ["src/core/**"] },
+      // Each module is a zone; from another zone only these two files can be imported.
+      { "name": "modules", "patterns": ["src/modules/**"], "autoDiscover": ["src/modules"], "publicFiles": ["use-cases.ts", "domain.ts"] }
+    ],
+    "rules": [
+      { "from": "shared", "allow": [] },
+      { "from": "common", "allow": ["shared"] },
+      { "from": "core", "allow": ["shared"] }
+    ]
+  },
+  "rulePacks": ["fallow-layers.json"],
+  "rules": { "policy-violation": "error" },
+  "duplication": { "ignore": ["test/**", "e2e/**", "browser-tests/**", "disenos/**", ".claude/**"] }
+}

@@ -49,4 +49,6 @@ Which file corresponds to each thing. Updated when each stage closes.
 | Page and tests of the technical base (simulated Drive in `sync.spec.ts`) | `browser-tests/` | `npm run test:browser` |
 | Approved design (Mostrador), light and dark; fictional data in `datos.ts` | `disenos/` | `npm run disenos`, `npm run test:disenos` |
 | Focus hooks: next step on session start, blocked edits | `.claude/hooks/focus.mjs`, `.claude/settings.json` | `npm run test:hooks` |
+| Layers, one database connection, dead and repeated code (`fallow`), also when an agent finishes and before `git push` | `.fallowrc.json`, `fallow-layers.json`, `.claude/hooks/checks.mjs` | `npm run check:code`, `npm run test:hooks` |
+| Every module is in this map | `test/map.test.ts` | `npm test` |
 | Checks on GitHub | `.github/workflows/ci.yml` | |
