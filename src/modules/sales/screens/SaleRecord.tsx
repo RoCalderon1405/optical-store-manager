@@ -6,14 +6,19 @@ import { notify } from "../../../common/Toast";
 import type { Database } from "../../../core/database/connection";
 import { pesos } from "../../../shared/money";
 import { StaleError } from "../../../shared/stale";
+import type { Store } from "../../store/domain";
 import { balanceText, nextStatus, returnable, SaleError, totalOf } from "../domain";
 import { type SaleDetail, updateProgress } from "../use-cases";
+import { Documents } from "./Documents";
 
 const MARK = { "En proceso": "Marcar en proceso", "Listo": "Marcar como listo", "Entregado": "Marcar como entregado" } as Record<string, string>;
 
-export function SaleRecord({ database, detail, patientName, originalFolio, wide, onBack, onChanged, onAction }: {
+export function SaleRecord({ database, detail, store, version, patientName, originalFolio, wide, onBack, onChanged, onAction }: {
   database: Database;
   detail: SaleDetail;
+  store: Store;
+  /** Grows when data came from a backup. */
+  version: number;
   patientName?: string;
   originalFolio?: string;
   wide: boolean;
@@ -167,6 +172,8 @@ export function SaleRecord({ database, detail, patientName, originalFolio, wide,
           </ul>
         </section>
       )}
+
+      <Documents database={database} version={version} detail={detail} store={store} patientName={patientName} originalFolio={originalFolio} />
     </article>
   );
 }

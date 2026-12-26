@@ -166,6 +166,22 @@ export function overdueOf({ dueDates, duePaid }: Pick<Progress, "dueDates" | "du
 }
 
 /**
+ * What is left of each due date: what was paid since they were set covers the earliest first, and together they
+ * never ask for more than is owed.
+ */
+export function pendingDues({ dueDates, duePaid }: Pick<Progress, "dueDates" | "duePaid">, { owed, paid }: Balance): Due[] {
+  let covered = Math.max(0, paid - duePaid);
+  let left = owed;
+  return dueDates.flatMap(({ date, cents }) => {
+    const used = Math.min(covered, cents);
+    covered -= used;
+    const pending = Math.min(cents - used, left);
+    left -= pending;
+    return pending > 0 ? [{ date, cents: pending }] : [];
+  });
+}
+
+/**
  * `AAMMDD-XXXX`, to read aloud; never a key. The four characters are 20 bits of the id, so two sales of one day
  * share a folio about once in a million pairs: with 20 sales a day, about 2 days in 10,000.
  */

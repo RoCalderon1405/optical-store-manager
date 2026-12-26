@@ -3,6 +3,7 @@ import { type ChangeEvent, useEffect, useRef, useState, useSyncExternalStore } f
 import { Button } from "../../../common/Button";
 import { dateTime, today } from "../../../common/dates";
 import { Dialog } from "../../../common/Dialog";
+import { saveFile } from "../../../common/download";
 import type { Database } from "../../../core/database/connection";
 import { DRIVE_SCOPE, GoogleError, hasPermission, isConfigured, signIn } from "../../../core/google/auth";
 import type { Choices, Conflict, Vector } from "../domain";
@@ -129,13 +130,7 @@ export function Backup({ database, session, views, onMerged, onDirty }: {
     try {
       // Before the file: what gets saved later is not counted as inside it.
       const [covered, time] = [await backupVector(database), new Date()];
-      const url = URL.createObjectURL(new Blob([(await exportFile(database, session.keys())) as Uint8Array<ArrayBuffer>], { type: "application/octet-stream" }));
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `respaldo-gestor-${today()}.gop`;
-      link.click();
-      // Revoking at once can cancel the download in some browsers.
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      saveFile((await exportFile(database, session.keys())) as Uint8Array<ArrayBuffer>, "application/octet-stream", `respaldo-gestor-${today()}.gop`);
       setDownload({ covered, time });
       say("save", "Se inició la descarga. El navegador no avisa si el archivo quedó guardado: revisa que esté en tus descargas.");
     } catch (e) {

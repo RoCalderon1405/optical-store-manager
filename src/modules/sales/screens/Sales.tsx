@@ -8,6 +8,7 @@ import { useListDetail } from "../../../common/useListDetail";
 import type { Database } from "../../../core/database/connection";
 import type { Patient } from "../../patients/domain";
 import { listPatients } from "../../patients/use-cases";
+import type { Store } from "../../store/domain";
 import { inFilter, type SaleFilter, SaleError, searchSales } from "../domain";
 import { listSales, readSale, type SaleDetail, type SaleList, type SaleSummary } from "../use-cases";
 import { CancelForm } from "./CancelForm";
@@ -23,8 +24,10 @@ const NONE = { owed: "No hay ventas con adeudo.", overdue: "No hay ventas vencid
 
 type Page = "sales" | "sale-new" | "sale" | "sale-progress" | "sale-payment" | "sale-refund" | "sale-return" | "sale-cancel" | "warranty";
 
-export function Sales({ database, version, page, id, nav, onDirty }: {
+export function Sales({ database, store, version, page, id, nav, onDirty }: {
   database: Database;
+  /** For the head of the documents. */
+  store: Store;
   /** Grows when data came from a backup. */
   version: number;
   page: Page;
@@ -118,7 +121,7 @@ export function Sales({ database, version, page, id, nav, onDirty }: {
     if (page === "sale-cancel") return <CancelForm {...form} sale={sale} onRead={load} />;
     if (page === "warranty") return <SaleForm {...form} version={version} patients={data.patients} patientId={sale.patientId} original={sale} />;
     return (
-      <SaleRecord key={sale.id} database={database} detail={current.detail} wide={wide} onBack={nav.home} onChanged={load}
+      <SaleRecord key={sale.id} database={database} detail={current.detail} store={store} version={version} wide={wide} onBack={nav.home} onChanged={load}
         patientName={sale.patientId === null ? undefined : people.get(sale.patientId)?.name}
         originalFolio={all.find((s) => s.id === sale.warrantyOf)?.folio}
         onAction={(action) => nav.go(`#venta/${sale.id}/${action}`)} />

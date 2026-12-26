@@ -59,6 +59,8 @@
 .dues legend, .restock legend { margin-bottom: var(--s1); font-weight: 700; }
 .due { display: flex; flex-wrap: wrap; align-items: flex-start; column-gap: var(--s3); border-bottom: 1px solid var(--linea); padding-bottom: var(--s3); }
 .due > .ui-field { flex: 1 1 130px; min-width: 0; }
+/* A date cut short cannot be read: where it does not fit beside the amount, it takes the row. */
+.due > .ui-field:has(input[type="date"]) { flex-basis: 11rem; }
 .due > .ui-button { margin-left: auto; min-height: 44px; }
 .dues > .ui-button { width: 100%; margin-top: var(--s3); }
 .refund-note { margin-top: var(--s4); }
@@ -78,6 +80,12 @@
   .sale-bar .form-actions { margin-top: var(--s1); }
   .sale-bar .ui-button { min-height: 44px; }
 }
+
+.documents h3 { margin-top: var(--s4); font-weight: 700; }
+.documents .ui-select { margin-top: var(--s2); }
+.documents p { margin-top: var(--s2); }
+.document-actions { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s2); }
+.document-actions .ui-button { flex: 1 1 130px; min-height: 44px; }
 
 /* In Configuración, outside the store's form: the same ruled heading as its sections. */
 .fees { margin-top: var(--s6); }

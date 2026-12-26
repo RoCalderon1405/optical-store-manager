@@ -27,6 +27,9 @@ Which file corresponds to each thing. Updated when each stage closes.
 | Sales screens: list and filters, new sale and warranty, record, progress, payment, refund, return and cancel; their addresses | `src/modules/sales/screens/`, `src/app/Shell.tsx`, `src/app/routes.ts` | `e2e/sales.spec.ts`, `test/routes.test.ts`, `test/sales.test.ts` (search, filters, texts and suggested credit) |
 | Sales of a patient inside the record; fees per method in Configuración; `Shell` hands both over | `src/modules/sales/screens/PatientSales.tsx`, `FeeSettings.tsx` | `e2e/sales.spec.ts` |
 | Conflict view of a sale's progress; `Shell` hands it to Respaldo | `src/modules/sales/screens/ProgressValue.tsx` | |
+| PDFs of a sale (note and laboratory order): what each one says, and what never goes in; the small PDF writer, no library | `src/modules/sales/documents.ts`, `pdf.ts` | `test/documents.test.ts` |
+| "Documentos" section of the sale record: exam of the order, share or save | `src/modules/sales/screens/Documents.tsx` | `e2e/documents.spec.ts` |
+| Handing a file to the browser's downloads | `src/common/download.ts` | `e2e/backup.spec.ts`, `e2e/documents.spec.ts` |
 | Money: showing whole cents and reading what is typed in pesos | `src/shared/money.ts` | `test/money.test.ts` |
 | List beside its detail (patients, inventory and sales): focus, place in the list, rows drawn, layout | `src/common/useListDetail.ts`, `list-detail.css`, `nav.ts`, `useFocusFirstError.ts` | `e2e/patients.spec.ts`, `e2e/inventory.spec.ts` |
 | Today in the store's time zone and long dates for screens | `src/common/dates.ts` | `e2e/` |

@@ -4,6 +4,9 @@ import { collapse } from "../../shared/validation";
 
 /** Every field is text; '' means absent. */
 export type Eye = { sphere: string; cylinder: string; axis: string; addition: string; acuity: string };
+/** A measurement and the pupillary distance as they are read, on screen and on paper; '' if absent. */
+export const measureText = (eye: Eye, key: keyof Eye) => eye[key] && `${eye[key]}${key === "axis" ? "°" : ""}`;
+export const distanceText = (pupillaryDistance: string) => pupillaryDistance && `${pupillaryDistance} mm`;
 /** `voided`: recorded by mistake. It stays stored and in sight, and there is no way back. */
 export type ExamDraft = { date: string; right: Eye; left: Eye; pupillaryDistance: string; notes: string; voided?: true };
 export type Exam = ExamDraft & { id: string; patientId: string };

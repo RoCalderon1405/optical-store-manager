@@ -151,7 +151,7 @@ export function Shell({ database, keys, onKeys, store, onStore, lock }: {
             }} />
         </main>
       ) : isSalesRoute(route) ? (
-        <Sales database={database} version={version} page={route.page} id={route.id} nav={{ ...nav, home: salesHome }} onDirty={onDirty} />
+        <Sales database={database} store={store} version={version} page={route.page} id={route.id} nav={{ ...nav, home: salesHome }} onDirty={onDirty} />
       ) : route.page === "inventory" || route.page === "import" || route.page === "product-new" || route.page === "product" || route.page === "product-edit" || route.page === "movement" ? (
         <Inventory database={database} version={version} page={route.page} id={route.id} nav={{ ...nav, home: inventoryHome }} onDirty={onDirty} />
       ) : (

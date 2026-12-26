@@ -6,7 +6,7 @@ import { Dialog } from "../../../common/Dialog";
 import { notify } from "../../../common/Toast";
 import type { Database } from "../../../core/database/connection";
 import { StaleError } from "../../../shared/stale";
-import { currentExam, type Exam, type ExamDraft, type Eye, parseExam } from "../domain";
+import { currentExam, distanceText, type Exam, type ExamDraft, type Eye, measureText, parseExam } from "../domain";
 import { listExams, voidExam } from "../use-cases";
 import "./exams.css";
 
@@ -29,12 +29,12 @@ function Measures({ exam }: { exam: ExamDraft }) {
           {([["OD", "Ojo derecho", exam.right], ["OI", "Ojo izquierdo", exam.left]] as const).map(([short, name, eye]) => (
             <tr key={short}>
               <th scope="row"><abbr title={name} aria-hidden="true">{short}</abbr><span className="sr-only">{name}</span></th>
-              {COLUMNS.map(([key]) => <td key={key} className={key}>{eye[key] ? `${eye[key]}${key === "axis" ? "°" : ""}` : absent}</td>)}
+              {COLUMNS.map(([key]) => <td key={key} className={key}>{measureText(eye, key) || absent}</td>)}
             </tr>
           ))}
         </tbody>
       </table>
-      <p>Distancia pupilar: <b>{exam.pupillaryDistance ? `${exam.pupillaryDistance} mm` : absent}</b></p>
+      <p>Distancia pupilar: <b>{distanceText(exam.pupillaryDistance) || absent}</b></p>
       {exam.notes && <p className="exam-notes">{exam.notes}</p>}
     </>
   );

@@ -73,6 +73,7 @@ One row per decision in force. If something changes, add a new row and mark the 
 | 2026-12-25 | The payment schedule remembers what had been paid when it was set (`duePaid`) | Otherwise a down payment would hide a missed installment | Counting every payment against the schedule |
 | 2026-12-25 | The form creates the id of a sale, payment or return | A double tap or a retry cannot charge twice | Only disabling the button |
 | 2026-12-25 | If both devices changed the progress of a sale, the person chooses, even if one cancelled it | Same rule as every other conflict, and the view shows the status; the stock follows the choice | Cancellation always wins |
+| 2026-12-26 | The PDFs are written by our own small writer (`sales/pdf.ts`): Helvetica, WinAnsi, one JPEG logo | It adds about 5 kB gzip with its screen, against well over 100 kB of a library, with no eval, fonts or network. Other alphabets and emoji print as `?` | `pdf-lib`; printing from the browser |
 
 ## To be decided
 - Whether the price includes updates, or they are charged separately.
