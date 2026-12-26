@@ -182,6 +182,8 @@ test("what fails halfway leaves nothing, and its error carries no data", async (
 test("saving twice saves once, and with other data it fails", async ({ launch }) => {
   const page = await open(await withDatabase(await launch()));
   const product = await addProduct(page, 1);
+  // With a fee charged, so that the refund can give some back.
+  await run(page, "saveFees", await run(page, "readFees"), { "Efectivo": 100, "Tarjeta de débito": 0, "Tarjeta de crédito": 0, "Transferencia": 0 });
   const draft = sell(product, { payment: { cents: 1000, method: "Efectivo" }, progress: { dueDates: [{ date: TODAY, cents: 100 }] } });
   // At once, as a double tap: the last unit is sold once.
   const [first, second] = await Promise.all([attempt(page, "createSale", draft, TODAY), attempt(page, "createSale", draft, TODAY)]);
@@ -272,6 +274,28 @@ test("a cancelled sale is final: it owes nothing and only takes refunds", async 
   expect((await run(page, "readSale", sale.id, TODAY)).sale).toMatchObject({ status: "Cancelado", owed: 0, toRefund: 30000 });
   await run(page, "refund", { id: uuid(), saleId: sale.id, cents: 30000, method: "Efectivo" }, TODAY);
   expect((await run(page, "readSale", sale.id, TODAY)).sale).toMatchObject({ owed: 0, toRefund: 0, paid: 0 });
+});
+
+test("a refund gives back no more fee than the sale still carries", async ({ launch }) => {
+  const page = await open(await withDatabase(await launch()));
+  const product = await addProduct(page);
+  await run(page, "saveFees", await run(page, "readFees"), { "Efectivo": 0, "Tarjeta de débito": 0, "Tarjeta de crédito": 350, "Transferencia": 0 });
+  const sale = await run(page, "createSale", sell(product, { payment: { cents: 50000, method: "Tarjeta de crédito" } }), TODAY);
+  await run(page, "cancelSale", sale.id, sale.progress, { restock: [product] }, TODAY);
+  const money = (cents: number, feeReturned: number) => ({ id: uuid(), saleId: sale.id, cents, method: "Efectivo", feeReturned });
+  const refused = async (draft: object) => {
+    const bytes = await fingerprint(page);
+    expect((await attempt(page, "refund", draft, TODAY)).message).toBe("La comisión devuelta es mayor que la cobrada en esta venta; no se guardó nada.");
+    expect(await fingerprint(page)).toBe(bytes);
+  };
+  await refused(money(20000, 1751));
+  await run(page, "refund", money(20000, 1000), TODAY);
+  await refused(money(10000, 751));
+  const last = money(10000, 750);
+  await run(page, "refund", last, TODAY);
+  // Saved twice, when nothing is left to give back.
+  expect(await run(page, "refund", last, TODAY)).toMatchObject({ fee: -750 });
+  await refused(money(1000, 1));
 });
 
 test("a warranty is a sale at zero with its cost, linked to the original", async ({ launch }) => {

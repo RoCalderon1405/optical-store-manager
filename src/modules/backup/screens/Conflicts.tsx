@@ -3,6 +3,7 @@ import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } fr
 import { Button } from "../../../common/Button";
 import type { Database } from "../../../core/database/connection";
 import { listPatients } from "../../patients/use-cases";
+import { parseProgress } from "../../sales/domain";
 import { saleSubjects } from "../../sales/use-cases";
 import type { Choices, Conflict } from "../domain";
 import { patientName, subjectOf, textOf } from "./describe";
@@ -55,10 +56,19 @@ export function Conflicts({ database, conflicts, otherLabel = "En el otro", view
         const options = [...conflict.options].sort((a, b) => Number(b.here) - Number(a.here));
         const others = options.filter((o) => !o.here);
         const rich = (kind === "exam" || kind === "product" || kind === "progress" || kind === "brand") && conflict.options.some((o) => o.value);
+        const cancelled = kind === "progress" ? conflict.options.flatMap((o) => { const p = o.value && parseProgress(o.value); return p ? [!!p.cancelled] : []; }) : [];
+        // Said without amounts: the other device's payments are not merged yet.
+        const warning = new Set(cancelled).size > 1 ? `${id}-${i}-cancel` : undefined;
         return (
           <fieldset key={conflict.id}>
             <legend>{patientId ? patientName(patientId, patients, conflicts) : "Tu óptica"} · {label}</legend>
             {kind === "password" && <p className="ui-hint">La que elijas es la que usarás desde la próxima vez que entres.</p>}
+            {warning && (
+              <p id={warning} className="ui-warning">
+                Una versión cancela esta venta. Si eliges la que no está cancelada, la venta vuelve a contar y lo que ya se haya reembolsado
+                quedará como deuda. Revisa sus pagos después de unir.
+              </p>
+            )}
             <div className="options">
               {options.map((option, j) => {
                 const described = `${id}-${i}-${j}`;
@@ -70,7 +80,7 @@ export function Conflicts({ database, conflicts, otherLabel = "En el otro", view
                   <div key={option.value} className="option">
                     <label>
                       <input type="radio" name={`${id}-${i}`} checked={choices[conflict.id] === option.value} disabled={busy}
-                        aria-describedby={rich ? described : undefined} onChange={() => setChoices((c) => ({ ...c, [conflict.id]: option.value }))} />
+                        aria-describedby={[warning, rich && described].filter(Boolean).join(" ") || undefined} onChange={() => setChoices((c) => ({ ...c, [conflict.id]: option.value }))} />
                       <span>
                         {who}
                         {!rich && kind !== "password" && <b>{textOf(kind, option.value)}</b>}

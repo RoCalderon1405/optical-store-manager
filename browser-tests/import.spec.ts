@@ -136,6 +136,17 @@ test("imports with its initial stock, and again adds nothing", async ({ launch }
   expect(await list(page)).toHaveLength(5);
 });
 
+test("a row like a product captured without SKU is imported only by choice", async ({ launch }) => {
+  const page = await open(await withDatabase(await launch()));
+  await page.evaluate((today) => window.testApi.inventory.createProduct(window.database,
+    { sku: "", category: "Armazón", description: "Armazón ficticio", model: "Azul", cost: null, price: null, minimum: 0, active: true }, today, 2), TODAY);
+  const row = chosen((await read(page, fictionalFile(DATA))).entries)[0]!;
+  expect(row).toMatchObject({ row: 4, state: "doubtful", reasons: [{ code: "same-without-sku" }] });
+  expect(await importRows(page, [row])).toEqual({ added: 1, skipped: 0, message: "" });
+  expect((await list(page)).map((p) => p.sku).sort()).toEqual(["", "F-1"]);
+  expect(await importRows(page, [row])).toEqual({ added: 0, skipped: 1, message: "" });
+});
+
 test("what fails halfway imports nothing and keeps the copy of the previous import", async ({ launch }) => {
   const page = await open(await withDatabase(await launch()));
   const rows = chosen((await read(page, fictionalFile(DATA))).entries);

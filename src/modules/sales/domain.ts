@@ -202,6 +202,8 @@ export function parseFees(data: string | undefined): Fees {
 }
 /** Rounded to the nearest cent, halves up. In BigInt: the product may not fit in a number. */
 export const feeOf = (amount: number, basisPoints: number) => Number((BigInt(amount) * BigInt(basisPoints) + 5000n) / 10_000n);
+/** The fee a sale still carries: what was charged less what already came back. A refund returns no more. */
+export const netFee = (payments: readonly { fee: number }[]) => Math.max(0, payments.reduce((sum, p) => sum + p.fee, 0));
 
 /* What is typed. */
 

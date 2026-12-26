@@ -16,6 +16,7 @@ const record = (page: Page) => page.locator(".sale-record");
 const note = (page: Page) => page.getByRole("group", { name: "Nota de venta" });
 const order = (page: Page) => page.getByRole("group", { name: "Orden de laboratorio" });
 const choice = (page: Page) => page.getByRole("combobox", { name: "Receta para la orden" });
+const hint = (page: Page) => page.getByText("Este PDF lleva la receta y sale de la app sin cifrar.");
 
 /** The file a button downloads: its name, bytes and drawn text. */
 async function saved(page: Page, group: ReturnType<typeof note>) {
@@ -84,6 +85,7 @@ test("the note and the order are downloaded, with the chosen exam", async ({ pag
   await addExam(page, patient, "e-void", exam("2026-05-05", "-9.00", true));
   await reopen(page);
   await expect(choice(page)).toContainText("Examen del 4 de marzo de 2026");
+  await expect(hint(page)).toHaveCount(1);
   await expect(record(page)).toContainText("OD: -2.25 / -0.75 / 170° / +1.50 · OI: +3.75 / — / — / — · DP: 62.5 mm");
   await page.getByRole("heading", { name: "Documentos" }).scrollIntoViewIfNeeded();
   await screenshots(page, "documents-1-section");
@@ -111,6 +113,7 @@ test("the note and the order are downloaded, with the chosen exam", async ({ pag
   await choice(page).focus();
   await page.keyboard.press("Enter");
   await page.getByRole("option", { name: "Sin receta" }).click();
+  await expect(hint(page)).toHaveCount(0);
   const without = (await saved(page, order(page))).text;
   expect(without).toContain("Sin receta");
   expect(without).not.toContain("Esfera");
@@ -146,6 +149,7 @@ test("without patient or exams the order says so, and a cancelled sale has none"
   await page.getByRole("textbox", { name: "Precio c/u" }).fill("100");
   await press(page, "Guardar venta");
   await expect(record(page)).toContainText("Venta sin paciente: la orden sale sin receta.");
+  await expect(hint(page)).toHaveCount(0);
   const lab = (await saved(page, order(page))).text;
   expect(lab).toContain("Sin receta");
   expect((await saved(page, note(page))).text).not.toContain("Paciente");

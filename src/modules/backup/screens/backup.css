@@ -25,7 +25,7 @@
 .option input:focus-visible { outline: 3px solid var(--acento); outline-offset: 2px; }
 .option label span { min-width: 0; }
 .option label b { display: block; font-size: var(--t3); }
-.conflicts fieldset > .ui-hint { margin-top: var(--s2); }
+.conflicts fieldset > .ui-hint, .conflicts fieldset > .ui-warning { margin-top: var(--s2); }
 .option .exam-notes { margin-top: var(--s2); }
 .option .rx { margin-top: var(--s2); }
 .product-value { margin-top: var(--s2); }

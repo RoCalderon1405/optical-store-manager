@@ -576,6 +576,41 @@ test("undo the last merge without Drive: cancel, save the file, confirm, and ent
   expect(problems).toEqual([]);
 });
 
+test("conflicts: a sale cancelled on one side only warns before choosing", async ({ page, browser }) => {
+  const problems = await watch(page);
+  await page.reload();
+  await createAccess(page);
+  const agreed = JSON.stringify({ lines: [{ productId: null, description: "Mica ficticia", quantity: 1, unitPrice: 100, unitCost: null }], discount: 0, note: "", warrantyOf: null });
+  const progress = (note: string, cancelled: boolean) => JSON.stringify({
+    status: "Solicitado", laboratory: "", laboratoryCost: null, lens: "", treatments: "", promisedDate: "", dueDates: [], duePaid: 0, note,
+    cancelled: cancelled ? { date: "2026-01-02", restock: [] } : null,
+  });
+  for (const id of ["s-undone", "s-agreed"]) {
+    await write(page, `INSERT INTO sale (id, patient_id, date, data) VALUES ('${id}', NULL, '2026-01-02', '${agreed}')`);
+    await write(page, `INSERT INTO sale_progress (id, data) VALUES ('${id}', '${progress("", false)}')`);
+  }
+  const change = (on: Page, id: string, note: string, cancelled = false) => write(on, `UPDATE sale_progress SET data = '${progress(note, cancelled)}' WHERE id = '${id}'`);
+  const other = await secondDevice(browser, await saveFile(page));
+  await change(other, "s-undone", "Nota del otro");
+  await change(other, "s-agreed", "Nota del otro");
+  const file = await saveFile(other);
+  await change(page, "s-undone", "", true);
+  await change(page, "s-agreed", "Nota de aquí");
+  await toBackup(page);
+  await pick(page, file);
+
+  await expect(page.locator(".conflicts fieldset")).toHaveCount(2);
+  const warned = page.locator(".conflicts fieldset", { has: page.locator(".ui-warning") });
+  await expect(warned).toHaveCount(1);
+  await expect(warned.locator(".ui-warning")).toContainText("Una versión cancela esta venta.");
+  for (const option of await warned.getByRole("radio").all()) await expect(option).toHaveAccessibleDescription(/quedará como deuda/);
+  await warned.scrollIntoViewIfNeeded();
+  await shot(page, "10-cancelled-conflict");
+  await noSidewaysScroll(page, "backup-size-cancelled-conflict");
+  await other.context().close();
+  expect(problems).toEqual([]);
+});
+
 test("conflicts: an exam voided here and corrected on the other says which one is voided", async ({ page, browser }) => {
   const problems = await watch(page);
   await page.reload();

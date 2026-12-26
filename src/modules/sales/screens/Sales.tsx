@@ -116,7 +116,7 @@ export function Sales({ database, store, version, page, id, nav, onDirty }: {
     const { sale } = current.detail;
     const form = { database, onDirty, onSaved: saved, onCancel: cancel };
     if (page === "sale-progress") return <ProgressForm {...form} sale={sale} onRead={load} />;
-    if (page === "sale-payment" || page === "sale-refund") return <PaymentForm {...form} sale={sale} refunding={page === "sale-refund"} />;
+    if (page === "sale-payment" || page === "sale-refund") return <PaymentForm {...form} sale={sale} payments={current.detail.payments} refunding={page === "sale-refund"} />;
     if (page === "sale-return") return <ReturnForm {...form} detail={current.detail} />;
     if (page === "sale-cancel") return <CancelForm {...form} sale={sale} onRead={load} />;
     if (page === "warranty") return <SaleForm {...form} version={version} patients={data.patients} patientId={sale.patientId} original={sale} />;

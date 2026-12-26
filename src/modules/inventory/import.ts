@@ -8,7 +8,7 @@ export const SHEET = "Inventario";
 
 export type Field = "sku" | "category" | "description" | "model" | "cost" | "price" | "stock";
 export type Reason =
-  | { code: "no-sku" | "no-cost" | "no-price" | "stock-computed" | "repeated" | "exists" | "no-description" }
+  | { code: "no-sku" | "no-cost" | "no-price" | "stock-computed" | "repeated" | "exists" | "same-without-sku" | "no-description" }
   | { code: "price-note"; note: string }
   | { code: "stock-mismatch"; stated: number; computed: number }
   | { code: "negative" | "unreadable" | "too-long"; field: Field };
@@ -44,6 +44,7 @@ export function reasonText(reason: Reason | IgnoredRow): string {
     case "stock-mismatch": return `La existencia no cuadra: la hoja dice ${reason.stated} y sus movimientos dan ${reason.computed}. Se usa ${reason.stated}`;
     case "repeated": return "Está repetido en la hoja";
     case "exists": return "Ya está en el inventario: no se cambia";
+    case "same-without-sku": return "Ya tienes uno igual sin SKU; si es el mismo, no lo importes";
     case "no-description": return "Sin descripción";
     case "negative": return `No puede ser negativo: ${FIELD_NAMES[reason.field]}`;
     case "unreadable": return `No se pudo leer ${FIELD_NAMES[reason.field]}; corrígelo en Excel`;
@@ -123,6 +124,8 @@ export function groupRows(entries: readonly ImportEntry[]) {
 export function classify(rows: SheetRow[], existing: readonly ProductDraft[]): ImportEntry[] {
   const header = findHeader(rows);
   const taken = takenKeys(existing);
+  // Captured by hand: a row with SKU may be that same product. With another SKU it is a variant.
+  const withoutSku = new Set(existing.filter((p) => !skuKey(p.sku)).map(sameKey));
   const entries = rows.filter((r) => r.number > header.number).flatMap(({ number, cells }): ImportEntry[] => {
     const cell = (name: Column) => (header.columns[name] === undefined ? undefined : cells.get(header.columns[name]));
     const [sku, category, description, model] = (["sku", "category", "description", "model"] as const).map((n) => textOf(cell(n))) as [string, string, string, string];
@@ -153,7 +156,8 @@ export function classify(rows: SheetRow[], existing: readonly ProductDraft[]): I
     };
     const cost = amount("cost", centsOf(cell("cost")));
     if (note) reasons.push({ code: "price-note", note });
-    const sold = note ? null : amount("price", centsOf(price));
+    // A zero is what a formula leaves for an empty cell: it would sell for nothing.
+    const sold = note ? null : amount("price", centsOf(price) === 0 ? null : centsOf(price));
 
     const parts = SIGNS.map(([name, sign]) => ({ read: unitsOf(cell(name)), sign }));
     const current = unitsOf(cell("current"));
@@ -177,6 +181,7 @@ export function classify(rows: SheetRow[], existing: readonly ProductDraft[]): I
       else if (!(field === "description" && !description)) reasons.push({ code: "unreadable", field });
     }
     if (taken.has(identityKey(draft))) reasons.push({ code: "exists" });
+    else if (skuKey(draft.sku) && withoutSku.has(sameKey(draft))) reasons.push({ code: "same-without-sku" });
     return [{ row: number, state: "ready", importable: true, draft, stock, reasons }];
   });
 

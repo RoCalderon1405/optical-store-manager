@@ -48,7 +48,9 @@ describe("classifying the sheet", () => {
     expect(unpriced).toMatchObject({ state: "doubtful", importable: true, draft: { price: null } });
     expect(onlyLacksPrice(unpriced)).toBe(true);
     expect(onlyLacksPrice(one({ ...good, price: null, sku: null }))).toBe(false);
-    expect(one({ ...good, price: 0 }).draft.price).toBe(0);
+    // A zero is what a formula leaves for an empty cell: no price, so the sale asks for it.
+    for (const price of [0, "$0.00"]) expect(one({ ...good, price })).toMatchObject({ draft: { price: null }, reasons: [{ code: "no-price" }] });
+    expect(one({ ...good, cost: 0 })).toMatchObject({ state: "ready", draft: { cost: 0 } });
   });
 
   it("flags what is missing and still imports it", () => {
@@ -102,6 +104,18 @@ describe("classifying the sheet", () => {
     for (const v of [good, { ...good, sku: "f-1", description: "Otra descripción" }, { ...good, sku: null, description: "armazon FICTICIO" }])
       expect(one(v, [there])).toMatchObject({ importable: false, reasons: expect.arrayContaining([{ code: "exists" }]) });
     expect(one({ ...good, sku: "F-2" }, [there]).importable).toBe(true);
+  });
+
+  it("sends to review, not chosen, a row with SKU that is like a product without one", () => {
+    const hand: ProductDraft = { sku: "", category: "Armazón", description: "armazon FICTICIO", model: "azul", cost: null, price: null, minimum: 0, active: true };
+    for (const price of [100, null]) {
+      const groups = groupRows(classify(sheet(line({ ...good, price })), [hand]));
+      expect([groups.ready.length, groups.review.filter((r) => r.row === 4).map((r) => r.importable)]).toEqual([0, [true]]);
+      expect(groups.review[0]!.reasons).toContainEqual({ code: "same-without-sku" });
+    }
+    // Another SKU is another variant; another model is another product.
+    expect(one(good, [{ ...hand, sku: "F-2" }])).toMatchObject({ state: "ready", reasons: [] });
+    expect(one(good, [{ ...hand, model: "Rojo" }])).toMatchObject({ state: "ready", reasons: [] });
   });
 
   it("groups the report: chosen from the start, to review, blocked, already there and ignored", () => {

@@ -149,6 +149,7 @@ export function Documents({ database, version, detail, store, patientName, origi
                   {!choice && <Button onClick={() => { setPicked("none"); setFailure(undefined); }}>Hacerla sin receta</Button>}
                 </>
               )}
+              {chosen && <p className="ui-hint">Este PDF lleva la receta y sale de la app sin cifrar. Compártelo solo con el laboratorio y bórralo cuando ya no lo necesites.</p>}
               {actions("order", "Orden de laboratorio")}
             </>
           )}

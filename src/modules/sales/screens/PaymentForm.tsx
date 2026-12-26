@@ -7,15 +7,16 @@ import { Field } from "../../../common/Field";
 import { notify } from "../../../common/Toast";
 import type { Database } from "../../../core/database/connection";
 import { pesos, typedPesos } from "../../../shared/money";
-import { type Method, paymentSchema } from "../domain";
+import { type Method, netFee, paymentSchema } from "../domain";
 import { addPayment, refund, type SaleDetail } from "../use-cases";
 import { cents, errorsOf, FormEnd, type Saved, useSave } from "./form";
 import { MethodSelect } from "./MethodSelect";
 import { Nothing } from "./Nothing";
 
-export function PaymentForm({ database, sale, refunding, onDirty, onSaved, onCancel }: {
+export function PaymentForm({ database, sale, payments, refunding, onDirty, onSaved, onCancel }: {
   database: Database;
   sale: SaleDetail["sale"];
+  payments: SaleDetail["payments"];
   refunding: boolean;
   onDirty: (dirty: boolean) => void;
   onSaved: Saved;
@@ -24,6 +25,7 @@ export function PaymentForm({ database, sale, refunding, onDirty, onSaved, onCan
   const [id] = useState(() => crypto.randomUUID());
   // As it was when the form opened: saving changes it, and the form is still here while it leaves.
   const [opened] = useState(sale);
+  const [charged] = useState(() => netFee(payments));
   const limit = refunding ? opened.toRefund : opened.owed;
   const [suggested] = useState(() => (limit ? typedPesos(limit) : ""));
   const [amount, setAmount] = useState(suggested);
@@ -40,6 +42,7 @@ export function PaymentForm({ database, sale, refunding, onDirty, onSaved, onCan
     const found = errorsOf(paymentSchema(today()).safeParse(draft).error);
     if (!found.cents && draft.cents > limit) found.cents = refunding ? `Solo hay ${pesos(limit)} a favor` : `Es más de lo que se debe: ${pesos(limit)}`;
     if (!found.feeReturned && (draft.feeReturned ?? 0) > draft.cents) found.feeReturned = "No puede ser mayor que el reembolso";
+    if (!found.feeReturned && (draft.feeReturned ?? 0) > charged) found.feeReturned = `No puede ser mayor que la comisión cobrada: ${pesos(charged)}`;
     if (Object.keys(found).length) return setErrors(found);
     void run(async () => {
       await (refunding ? refund : addPayment)(database, draft, today());

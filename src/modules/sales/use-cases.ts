@@ -9,7 +9,7 @@ import { NotEnoughStockError } from "../inventory/domain";
 import { readStock } from "../inventory/use-cases";
 import { hasPatient } from "../patients/use-cases";
 import {
-  balanceOf, type Balance, type CancelDraft, cancelSchema, checkDueDates, checkTotal, feeOf, type Fees, feesSchema, folio, lineOf, overdueOf, parseFees,
+  balanceOf, type Balance, type CancelDraft, cancelSchema, checkDueDates, checkTotal, feeOf, type Fees, feesSchema, folio, lineOf, netFee, overdueOf, parseFees,
   parseProgress, parseReturn, parseSale, type Payment, type PaymentDraft, paymentSchema, type Progress, progressData, type ProgressDraft, progressSchema,
   quantities, type RefundDraft, returnData, type ReturnDraft, returnSchema, type Sale, saleData, type SaleDraft, SaleError, type SaleReturn,
   saleSchema, statusOf, totalOf,
@@ -208,11 +208,12 @@ function pay(database: Database, draft: RefundDraft, today: string, sign: 1 | -1
         || (sign < 0 && stored.fee !== 0 - feeReturned)) throw new SaleError(REPEATED);
       return stored as Payment;
     }
-    const { sale } = await openSale(tx, saleId, today);
+    const { sale, payments } = await openSale(tx, saleId, today);
     if (sign > 0 && sale.progress.cancelled) throw new SaleError(CANCELLED);
     if (cents > (sign > 0 ? sale.owed : sale.toRefund))
       throw new SaleError(sign > 0 ? "El pago es mayor que lo que se debe; no se guardó nada." : "No se puede devolver más de lo que hay a favor; no se guardó nada.");
     if (feeReturned > cents) throw new SaleError("La comisión devuelta es mayor que el reembolso; no se guardó nada.");
+    if (sign < 0 && feeReturned > netFee(payments)) throw new SaleError("La comisión devuelta es mayor que la cobrada en esta venta; no se guardó nada.");
     const fee = sign > 0 ? feeOf(cents, parseFees(await readStoredFees(tx))[method]) : 0 - feeReturned;
     const payment: Payment = { id, patientId: sale.patientId, saleId, cents: sign * cents, date: date || today, method, fee };
     await insertPayment(tx, payment);
