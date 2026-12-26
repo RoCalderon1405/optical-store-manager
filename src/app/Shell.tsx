@@ -1,7 +1,8 @@
-/** What is seen once unlocked: the header, the patients, Configuración and Respaldo, each with its address. */
+/** What is seen once unlocked: the header, the patients, the inventory, Configuración and Respaldo, each with its address. */
 import { type MouseEvent, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "../common/Button";
 import { Dialog } from "../common/Dialog";
+import type { Nav } from "../common/nav";
 import { notify } from "../common/Toast";
 import type { Database } from "../core/database/connection";
 import type { Keys } from "../core/encryption/encryption";
@@ -12,7 +13,8 @@ import { createBackupSession } from "../modules/backup/use-cases";
 import { ExamForm } from "../modules/exams/screens/ExamForm";
 import { ExamSection, ExamValue } from "../modules/exams/screens/ExamSection";
 import { registrationLink } from "../modules/patients/registration";
-import { type Nav, Patients } from "../modules/patients/screens/Patients";
+import { Inventory } from "../modules/inventory/screens/Inventory";
+import { Patients } from "../modules/patients/screens/Patients";
 import type { Store } from "../modules/store/domain";
 import { BrandMark } from "../modules/store/screens/BrandMark";
 import { ProductValue } from "../modules/inventory/screens/ProductValue";
@@ -22,7 +24,7 @@ import { loadStore } from "../modules/store/use-cases";
 import { BackupNotices } from "./BackupNotices";
 import { backOr, go, leave, replace } from "./history";
 import { applyUpdate, UpdateNotice } from "./offline";
-import { BACKUP, readRoute, SETTINGS } from "./routes";
+import { BACKUP, INVENTORY, readRoute, SETTINGS } from "./routes";
 
 export function Shell({ database, keys, onKeys, store, onStore, lock }: {
   database: Database;
@@ -56,6 +58,8 @@ export function Shell({ database, keys, onKeys, store, onStore, lock }: {
   const guard = (action: () => void) => (dirty.current ? setLeaving(() => action) : action());
   const home = () => backOr("", go);
   const nav: Nav = { go, replace, leave, guard, home, saved: (hash) => backOr(hash, replace) };
+  const inventoryHome = () => backOr(INVENTORY, go);
+  const inventory = route.page === "inventory" || route.page === "product-new" || route.page === "product" || route.page === "product-edit" || route.page === "movement";
 
   useEffect(() => {
     // The browser has already moved: with unsaved changes, undo the jump and ask.
@@ -104,11 +108,15 @@ export function Shell({ database, keys, onKeys, store, onStore, lock }: {
     <div className="shell">
       <header>
         <a href="." className="shell-brand" onClick={brandHome} aria-label={`${store.name ?? "Gestor óptica"}, inicio`}><BrandMark store={store} /></a>
+        {/* The sections get their own row where they do not fit beside the rest; more will come. */}
         <nav aria-label="Secciones">
-          <button type="button" className="nav-patients" onClick={() => { if (route.page !== "home") guard(home); }} aria-current={settings || backup ? undefined : "page"}>Pacientes</button>
+          <button type="button" onClick={() => { if (route.page !== "home") guard(home); }} aria-current={settings || backup || inventory ? undefined : "page"}>Pacientes</button>
+          <button type="button" onClick={() => { if (route.page !== "inventory") guard(inventoryHome); }} aria-current={inventory ? "page" : undefined}>Inventario</button>
+        </nav>
+        <div className="shell-tools">
           <button type="button" onClick={openSettings} aria-current={settings ? "page" : backup ? "true" : undefined}>Configuración</button>
           <button type="button" onClick={() => guard(lock)}>Bloquear</button>
-        </nav>
+        </div>
       </header>
       <UpdateNotice onUpdate={update} />
       <BackupNotices status={status} backup={backup} onBackup={() => guard(() => go(BACKUP))} />
@@ -130,6 +138,8 @@ export function Shell({ database, keys, onKeys, store, onStore, lock }: {
               loadStore(database).then(onStore, () => {});
             }} />
         </main>
+      ) : route.page === "inventory" || route.page === "product-new" || route.page === "product" || route.page === "product-edit" || route.page === "movement" ? (
+        <Inventory database={database} version={version} page={route.page} id={route.id} nav={{ ...nav, home: inventoryHome }} onDirty={onDirty} />
       ) : (
         <Patients database={database} version={version} page={route.page} id={route.id} examId={route.examId} nav={nav} onDirty={onDirty} invite={invite} onSetup={openSettings} exams={(patient) => {
           const record = `#paciente/${patient.id}`;

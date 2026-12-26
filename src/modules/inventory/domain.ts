@@ -41,6 +41,14 @@ export class NotEnoughStockError extends Error {
   }
 }
 
+export class RepeatedSkuError extends Error {
+  readonly code = "repeated-sku";
+  constructor() {
+    super("Ya hay un producto con ese SKU; no se guardó nada.");
+    this.name = "RepeatedSkuError";
+  }
+}
+
 /** The stored text. The keys are listed so that equal products always give equal text: it is what gets compared and merged. */
 export function productData({ sku, category, description, model, cost, price, minimum, active }: ProductDraft) {
   return JSON.stringify({ sku, category, description, model, cost, price, minimum, active });
@@ -101,8 +109,8 @@ export function movementSchema(today: string) {
 /** A movement from another device may carry a date that cannot be shown. It still counts for the stock. */
 export const readableMovement = (movement: Movement) => isDate(movement.date);
 
-/** Newest first; movements of the same day always in the same order. */
-export const sortMovements = (list: Movement[]) => [...list].sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id));
+/** Newest first; movements of the same day stay in the order they come in. */
+export const sortMovements = (list: Movement[]) => [...list].sort((a, b) => b.date.localeCompare(a.date));
 
 /**
  * Stock of each product: the sum of what came in (positive) and went out (negative). It may be negative.

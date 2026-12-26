@@ -69,6 +69,7 @@ One row per decision in force. If something changes, add a new row and mark the 
 | 2026-12-24 | A new version waits until the person taps Actualizar or closes the app; every file is checked by its hash before installing | Nothing reloads while someone types or backs up, and a deploy cut halfway leaves the previous version working | Updating alone |
 | 2026-12-24 | On iPhone and iPad the first run only explains how to install | The browser and the installed app keep data apart: what is captured before would be left behind | Only warning |
 | 2026-12-25 | `reviewer` on Haiku | Owner's choice, to spend less. The orchestrator checks each finding and reads the delicate parts itself | Sonnet |
+| 2026-12-25 | A product may have no price (`null`, "Sin precio") | In the reference Excel most products have none; a zero would look like a real price. A sale will have to ask for it. Not yet confirmed by the owner | Requiring the price; importing as zero |
 
 ## To be decided
 - Whether the price includes updates, or they are charged separately.

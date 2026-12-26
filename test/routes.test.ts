@@ -13,6 +13,13 @@ test("each address shows its page, and an unknown one shows none", () => {
   expect(parseRoute(`#paciente/${id}/editar`)).toEqual({ page: "edit", id });
   expect(parseRoute(`#paciente/${id}/examen-nuevo`)).toEqual({ page: "exam", id });
   expect(parseRoute(`#paciente/${id}/examen/${examId}`)).toEqual({ page: "exam", id, examId });
+  expect(parseRoute("#inventario")).toEqual({ page: "inventory" });
+  expect(parseRoute("#producto-nuevo")).toEqual({ page: "product-new" });
+  expect(parseRoute(`#producto/${id}`)).toEqual({ page: "product", id });
+  expect(parseRoute(`#producto/${id}/editar`)).toEqual({ page: "product-edit", id });
+  expect(parseRoute(`#producto/${id}/movimiento`)).toEqual({ page: "movement", id });
+  expect(parseRoute("#producto/abc")).toBeUndefined();
+  expect(parseRoute(`#producto/${id}/borrar`)).toBeUndefined();
   expect(parseRoute("#ventas")).toBeUndefined();
   expect(parseRoute("#paciente/abc")).toBeUndefined();
 });

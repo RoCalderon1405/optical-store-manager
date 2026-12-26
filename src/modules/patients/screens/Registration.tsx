@@ -6,7 +6,8 @@ import { today } from "../../../common/dates";
 import { showPhone } from "../../../shared/validation";
 import { isMinor, type PatientDraft, patientSchema } from "../domain";
 import { BLANK, type RegistrationLink, registrationMessage, whatsappLink } from "../registration";
-import { PatientFields, useFocusFirstError } from "./PatientFields";
+import { useFocusFirstError } from "../../../common/useFocusFirstError";
+import { PatientFields } from "./PatientFields";
 import "./registration.css";
 
 const AUTOCOMPLETE: Record<keyof PatientDraft, string> = {

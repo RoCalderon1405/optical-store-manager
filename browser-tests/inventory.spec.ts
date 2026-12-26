@@ -65,6 +65,15 @@ test("creates with its initial stock, moves it and keeps after reopening", async
   expect((await list(page)).products).toEqual(expect.arrayContaining([product, { ...other, stock: 0, low: true }]));
 });
 
+test("movements of the same day come out with the last recorded first", async ({ launch }) => {
+  const page = await open(await withDatabase(await launch()));
+  const { id } = await create(page, draft, 1);
+  const reasons = ["uno", "dos", "tres", "cuatro", "cinco", "seis"];
+  for (const reason of reasons) await attempt(page, { move: { productId: id, kind: "Entrada", quantity: 1, reason } });
+  await attempt(page, { move: { productId: id, kind: "Entrada", quantity: 1, reason: "antes", date: "2026-12-01" } });
+  expect((await read(page, id)).movements.map((m) => m.reason)).toEqual([...reasons].reverse().concat("", "antes"));
+});
+
 test("an exit larger than the stock is recorded only when confirmed", async ({ launch }) => {
   const page = await open(await withDatabase(await launch()));
   const { id } = await create(page, draft, 2);
@@ -85,7 +94,7 @@ test("an edit against an old value, a repeated SKU and an unchanged edit write n
   const { value: newer } = await attempt(page, { opened, draft: { ...draft, price: 60000 } });
   const bytes = await fingerprint(page);
   for (let i = 0; i < 2; i++) expect(await attempt(page, { opened, draft: { ...draft, price: 1 } })).toMatchObject({ code: "stale" });
-  expect((await attempt(page, { create: { ...draft, sku: " ar-01 " }, initial: 4 })).message).toContain("Ya hay un producto con ese SKU");
+  expect(await attempt(page, { create: { ...draft, sku: " ar-01 " }, initial: 4 })).toMatchObject({ code: "repeated-sku", message: "Ya hay un producto con ese SKU; no se guardó nada." });
   expect((await attempt(page, { opened: second, draft: { ...second, sku: "ar-01" } })).message).toContain("Ya hay un producto con ese SKU");
   expect((await attempt(page, { opened: newer as Product, draft: { ...(newer as Product), description: "  Armazón ficticio " } })).message).toBe("");
   expect(await fingerprint(page)).toBe(bytes);

@@ -30,7 +30,7 @@ How the approved features of `PLAN.md` are built. If the code needs something di
 - **Folio**: `AAMMDD-XXXX` from the sale id, so two offline devices do not repeat it.
 - A warranty is another sale at zero price, with its costs, linked to the original.
 - PDF of the sales note and the laboratory order generated on the device. The laboratory order carries no phone; the note carries no prescription.
-- Excel: the "Inventario" sheet is read on the device and shown as a report before saving: ready, doubtful (without SKU, repeated, without cost, stock that does not add up, already existing) and ignored rows. Nothing is imported without confirming; importing twice does not duplicate. Its sales and expenses are not imported.
+- Excel: the "Inventario" sheet is read on the device and shown as a report before saving: ready, doubtful (without SKU, repeated, without cost or price, stock that does not add up, already existing) and ignored rows. A price that is text is not guessed: it stays without price. Nothing is imported without confirming; importing twice does not duplicate. Its sales and expenses are not imported.
 
 ## D. Money and dashboard
 - `expense` (whole): date, category, description, supplier, amount, method, paid date or none, whether it affects the result, `fixedId` or none, voided.

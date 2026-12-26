@@ -1,5 +1,5 @@
 /** The fields of a patient, the same in the app and on the public registration page. */
-import { type InputHTMLAttributes, type ReactNode, type RefObject, useEffect } from "react";
+import { type InputHTMLAttributes, type ReactNode } from "react";
 import { Field } from "../../../common/Field";
 import type { PatientDraft } from "../domain";
 
@@ -21,9 +21,4 @@ export function PatientFields({ bind, guardian, afterPhone, birthWarning }: { bi
       )}
     </>
   );
-}
-
-/** Base UI only focuses errors that are there when submitting; these arrive later. First in page order. */
-export function useFocusFirstError(form: RefObject<HTMLFormElement | null>, errors: Record<string, string>) {
-  useEffect(() => { [...(form.current?.querySelectorAll("input") ?? [])].find((input) => errors[input.name])?.focus(); }, [form, errors]);
 }

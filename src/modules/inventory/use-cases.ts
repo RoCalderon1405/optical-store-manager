@@ -2,7 +2,7 @@
 import type { Database, Transaction } from "../../core/database/connection";
 import {
   initialStockSchema, isLow, type Movement, type MovementDraft, movementSchema, NotEnoughStockError, type Product, productData, type ProductDraft,
-  productSchema, readableMovement, skuKey, sortMovements, stockByProduct,
+  productSchema, readableMovement, RepeatedSkuError, skuKey, sortMovements, stockByProduct,
 } from "./domain";
 import { insertMovement, products, readMovements, readProductRow, readProducts, readQuantities } from "./repository";
 
@@ -33,7 +33,7 @@ export function readProduct(database: Database, id: string): Promise<{ product: 
 async function refuseRepeatedSku(tx: Transaction, sku: string, except?: string) {
   const key = skuKey(sku);
   if (key && (await readProducts(tx)).values.some((p) => p.id !== except && skuKey(p.sku) === key))
-    throw new Error("Ya hay un producto con ese SKU; no se guardó nada.");
+    throw new RepeatedSkuError();
 }
 
 /** With initial stock, both are saved or neither. */

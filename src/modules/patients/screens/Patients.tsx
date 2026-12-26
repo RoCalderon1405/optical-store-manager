@@ -1,6 +1,9 @@
-/** Searching is first. From 980px the list stays beside the detail; below that each one is a page. */
-import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+/** Searching is first. */
+import { type FormEvent, type ReactNode, useEffect, useMemo, useState } from "react";
 import { Button } from "../../../common/Button";
+import "../../../common/list-detail.css";
+import type { Nav } from "../../../common/nav";
+import { useListDetail } from "../../../common/useListDetail";
 import type { Database } from "../../../core/database/connection";
 import { showPhone } from "../../../shared/validation";
 import { type Patient, searchPatients } from "../domain";
@@ -9,26 +12,6 @@ import { PatientForm } from "./PatientForm";
 import { PatientRecord } from "./PatientRecord";
 import type { Invite } from "./RegistrationTools";
 import "./patients.css";
-
-/** How to move between addresses; the app owns the history. */
-export type Nav = {
-  go: (hash: string) => void;
-  replace: (hash: string) => void;
-  leave: (fallback: string) => void;
-  home: () => void;
-  saved: (record: string) => void;
-  guard: (action: () => void) => void;
-};
-
-const wideQuery = window.matchMedia("(min-width: 980px)");
-const onWideChange = (changed: () => void) => {
-  wideQuery.addEventListener("change", changed);
-  return () => wideQuery.removeEventListener("change", changed);
-};
-const useWide = () => useSyncExternalStore(onWideChange, () => wideQuery.matches);
-
-/** Rows drawn at a time: all 5,000 took over a second on a slowed processor. */
-const PAGE = 100;
 
 export function Patients({ database, version, page, id, examId, exams, notice, invite, onSetup, nav, onDirty }: {
   database: Database;
@@ -47,37 +30,26 @@ export function Patients({ database, version, page, id, examId, exams, notice, i
   nav: Nav;
   onDirty: (dirty: boolean) => void;
 }) {
-  const wide = useWide();
   const [list, setList] = useState<Patient[]>();
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [q, setQ] = useState("");
-  const [limit, setLimit] = useState(PAGE);
-  const type = (text: string) => { setQ(text); setLimit(PAGE); };
   /** What a new form starts with; `n` makes each request a clean form. */
   const [seed, setSeed] = useState({ n: 0, name: "", phone: "" });
-  const panel = useRef<HTMLElement>(null);
-  const detail = useRef<HTMLDivElement>(null);
-  const search = useRef<HTMLInputElement>(null);
-  /** Where the list was on a phone, and who was last opened from it. */
-  const place = useRef(0);
-  const opened = useRef<string>(undefined);
 
   useEffect(() => {
     listPatients(database).then(setList, () => setFailed(true));
   }, [database, attempt, version]);
 
-  useEffect(() => {
-    const scrolled = () => { if (!wideQuery.matches && !panel.current?.hidden) place.current = window.scrollY; };
-    addEventListener("scroll", scrolled);
-    return () => removeEventListener("scroll", scrolled);
-  }, []);
-
   const found = useMemo(() => searchPatients(q, list ?? []), [q, list]);
-  // The open person is drawn even if they are further down.
-  const shown = Math.max(limit, found.findIndex((p) => p.id === id) + 1);
+  const form = page === "new" ? `new-${seed.n}` : page === "edit" ? `edit-${id}` : page === "exam" ? `exam-${examId}` : "";
+  const { wide, panel, detail, search, shown, more, restart } = useListDetail({
+    ready: !!list, page, id, form, base: "#paciente/", index: found.findIndex((p) => p.id === id),
+    atList: page === "home", keepsList: page === "home" || page === "record",
+  });
+  const type = (text: string) => { setQ(text); restart(); };
   const rows = useMemo(() => (
-    <ul className="people">
+    <ul className="people rows">
       {found.slice(0, shown).map((p) => (
         <li key={p.id}>
           <a href={`#paciente/${p.id}`} aria-current={p.id === id ? "true" : undefined}>
@@ -88,37 +60,6 @@ export function Patients({ database, version, page, id, examId, exams, notice, i
       ))}
     </ul>
   ), [found, id, shown]);
-
-  const ready = !!list;
-  const form = page === "new" ? `new-${seed.n}` : page === "edit" ? `edit-${id}` : page === "exam" ? `exam-${examId}` : "";
-  // Opening someone further down leaves the list drawn that far, so their row is there to go back to.
-  const view = ready ? `${page}-${id}-${form}` : "";
-  const [drawnFor, setDrawnFor] = useState("");
-  if (view !== drawnFor) {
-    setDrawnFor(view);
-    if (view && id && shown > limit) setLimit(shown);
-  }
-  // Each page change moves the focus to its heading, without taking it from the search or the list.
-  useLayoutEffect(() => {
-    if (!ready) return;
-    const active = document.activeElement;
-    const inList = !!active && !!panel.current?.contains(active) && (active === search.current || active.matches(".people a"));
-    const link = opened.current ? panel.current?.querySelector<HTMLElement>(`a[href="#paciente/${opened.current}"]`) : null;
-    if (id) opened.current = id;
-    // Asked here and not taken from `wide`: resizing is not a page change.
-    const wide = wideQuery.matches;
-    // Opening someone from a link or an address must also show them in the list.
-    if (wide && id) panel.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" });
-    if (wide && inList && (page === "home" || page === "record")) return;
-    if (page === "home") {
-      if (wide) return search.current?.focus();
-      window.scrollTo(0, place.current);
-      (link ?? panel.current?.querySelector<HTMLElement>("h1"))?.focus({ preventScroll: true });
-    } else {
-      window.scrollTo(0, 0);
-      detail.current?.querySelector("h1")?.focus({ preventScroll: true });
-    }
-  }, [ready, page, id, form]);
 
   const register = (name = "", phone = "") => nav.guard(() => {
     setSeed((s) => ({ n: s.n + 1, name, phone }));
@@ -170,7 +111,7 @@ export function Patients({ database, version, page, id, examId, exams, notice, i
   };
 
   return (
-    <main className="patients">
+    <main className="split patients">
       <section className="panel" ref={panel} hidden={!wide && page !== "home"} aria-label="Lista de pacientes">
         {notice}
         <div className="panel-top">
@@ -192,7 +133,7 @@ export function Patients({ database, version, page, id, examId, exams, notice, i
           ) : !list ? <p role="status" className="empty">Cargando…</p> : found.length ? (
             <>
               {rows}
-              {found.length > shown && <Button className="more" onClick={() => setLimit(shown + PAGE)}>Mostrar más</Button>}
+              {found.length > shown && <Button className="more" onClick={more}>Mostrar más</Button>}
             </>
           ) : list.length ? (
             <div className="empty">

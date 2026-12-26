@@ -6,13 +6,14 @@ import { Button } from "../../../common/Button";
 import { longDate, today } from "../../../common/dates";
 import { StaleNotice } from "../../../common/StaleNotice";
 import { notify } from "../../../common/Toast";
+import { useFocusFirstError } from "../../../common/useFocusFirstError";
 import type { Database } from "../../../core/database/connection";
 import { StaleError } from "../../../shared/stale";
 import { birthDate, showPhone } from "../../../shared/validation";
 import { changesOf, isMinor, type Patient, type PatientDraft, samePhone } from "../domain";
 import { BLANK } from "../registration";
 import { createPatient, updatePatient } from "../use-cases";
-import { PatientFields, useFocusFirstError } from "./PatientFields";
+import { PatientFields } from "./PatientFields";
 import { type Invite, RegistrationTools } from "./RegistrationTools";
 
 const EMPTY: Patient = { id: "", ...BLANK };
