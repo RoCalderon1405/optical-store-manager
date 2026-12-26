@@ -1,8 +1,8 @@
-/** Cash: what is valid to store and what there should be in the drawer. No database, network or clock. */
+/** Cash and closings: what is valid to store, what there should be in the drawer and what a period adds up to. No database, network or clock. */
 import { z } from "zod";
 import { collapse, isDate } from "../../shared/validation";
-import type { ExpenseData } from "../expenses/domain";
-import { METHODS, type Method } from "../sales/domain";
+import { type ExpenseData, type FixedData, shareOf } from "../expenses/domain";
+import { type Line, METHODS, type Method, type Payment, type Progress, type SaleReturn, totalOf } from "../sales/domain";
 
 /** Money in whole cents. A negative `cents` was taken out of the drawer. */
 export type CashMovement = { id: string; date: string; cents: number; reason: string };
@@ -21,6 +21,12 @@ const CASH: Method = "Efectivo";
 export const readableMovement = (m: CashMovement) => isDate(m.date) && Number.isSafeInteger(m.cents);
 export const readableCount = (c: CashCount) =>
   isDate(c.date) && z.iso.datetime().safeParse(c.moment).success && Number.isSafeInteger(c.counted) && Number.isSafeInteger(c.expected);
+
+type Paid = Pick<Payment, "cents" | "fee" | "date" | "method">;
+const readablePayment = (p: Paid) =>
+  isDate(p.date) && Number.isSafeInteger(p.cents) && Number.isSafeInteger(p.fee)
+  // '' is a payment that is not of a sale: it says no method.
+  && (p.method === "" || (METHODS as readonly string[]).includes(p.method));
 
 /**
  * What there should be in the drawer at the end of `date`: the last count of an earlier day, plus what came in and
@@ -46,10 +52,7 @@ export function expectedCash(
   const since = (d: string) => d <= date && (!base || d > base.date);
   let cents = base?.counted ?? 0;
   for (const p of rows.payments) {
-    const known = isDate(p.date) && Number.isSafeInteger(p.cents) && Number.isSafeInteger(p.fee)
-      // '' is a payment that is not of a sale: it says no method.
-      && (p.method === "" || (METHODS as readonly string[]).includes(p.method));
-    if (!known) unreadable++;
+    if (!readablePayment(p)) unreadable++;
     else if (p.method === CASH && since(p.date)) cents += p.cents - p.fee;
   }
   for (const e of rows.expenses) if (!e.voided && e.method === CASH && e.paidDate && since(e.paidDate)) cents -= e.amount;
@@ -59,6 +62,149 @@ export function expectedCash(
   }
   return { cents, unreadable };
 }
+
+/* Closings: computed, never stored. */
+
+/** Both days are included. */
+export type Period = { from: string; to: string };
+
+const addDays = (date: string, days: number) => new Date(Date.parse(date) + days * 86_400_000).toISOString().slice(0, 10);
+
+/** Monday to Sunday. */
+export function weekOf(date: string): Period {
+  const from = addDays(date, -((new Date(date).getUTCDay() + 6) % 7));
+  return { from, to: addDays(from, 6) };
+}
+export function monthOf(date: string): Period {
+  const [year, month] = date.split("-").map(Number) as [number, number];
+  return { from: `${date.slice(0, 8)}01`, to: new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10) };
+}
+/** The periods before and after one of `periodOf`. */
+export const beside = (periodOf: (date: string) => Period, { from, to }: Period) =>
+  ({ previous: periodOf(addDays(from, -1)), next: periodOf(addDays(to, 1)) });
+
+/** In BigInt: a partial sum or a quantity times a cost may not fit in a number. */
+const add = (values: readonly (number | bigint)[]) => Number(values.reduce<bigint>((sum, v) => sum + BigInt(v), 0n));
+
+export type ClosingSale = {
+  sale: { date: string; lines: readonly Line[]; discount: number; progress: Pick<Progress, "laboratory" | "laboratoryCost" | "cancelled"> };
+  returns: readonly SaleReturn[];
+};
+
+/**
+ * What the sales put in the result of the days `within` accepts. The returns and the cancellation of a sale are
+ * applied over its whole life, by date and with the cancellation last on its day, each taking only what is left:
+ * two devices can record them independently. Only then are those of the period kept, so periods add up.
+ */
+function salesIn(sales: readonly ClosingSale[], within: (date: string) => boolean) {
+  const lines = { sales: [] as number[], returns: [] as number[], cancellations: [] as number[], productCost: [] as bigint[], costPutBack: [] as bigint[], laboratory: [] as number[] };
+  let linesWithoutCost = 0, salesWithoutLaboratoryCost = 0, unreadableSales = 0, unreadableReturns = 0;
+  for (const { sale, returns } of sales) {
+    const { cancelled, laboratory, laboratoryCost } = sale.progress;
+    if (!isDate(sale.date) || (cancelled && !isDate(cancelled.date))) {
+      unreadableSales++;
+      continue;
+    }
+    let left = totalOf(sale);
+    if (within(sale.date)) {
+      lines.sales.push(left);
+      for (const { quantity, unitCost } of sale.lines) {
+        if (unitCost === null) linesWithoutCost++;
+        else lines.productCost.push(BigInt(quantity) * BigInt(unitCost));
+      }
+      if (laboratoryCost !== null) lines.laboratory.push(laboratoryCost);
+      else if (laboratory) salesWithoutLaboratoryCost++;
+    }
+
+    // `quantity` is what has not been put back yet; the first lines of a product go back first.
+    const out = sale.lines.map((l) => ({ ...l }));
+    const putBack = (productId: string, quantity: number, date: string) => {
+      for (const line of out) {
+        if (line.productId !== productId) continue;
+        const pieces = Math.min(quantity, line.quantity);
+        line.quantity -= pieces;
+        quantity -= pieces;
+        if (within(date)) lines.costPutBack.push(BigInt(pieces) * BigInt(line.unitCost ?? 0));
+      }
+    };
+    const events: { key: string; apply: () => void }[] = [];
+    for (const r of returns) {
+      if (!isDate(r.date) || !Number.isSafeInteger(r.credited) || r.credited < 0) {
+        unreadableReturns++;
+        continue;
+      }
+      events.push({
+        key: `${r.date} 0 ${r.id}`,
+        apply: () => {
+          const credit = Math.min(r.credited, left);
+          left -= credit;
+          if (within(r.date)) lines.returns.push(credit);
+          for (const { productId, quantity } of r.products) putBack(productId, quantity, r.date);
+        },
+      });
+    }
+    if (cancelled) {
+      events.push({
+        key: `${cancelled.date} 1`,
+        apply: () => {
+          if (within(cancelled.date)) lines.cancellations.push(left);
+          left = 0;
+          for (const productId of cancelled.restock) putBack(productId, Infinity, cancelled.date);
+        },
+      });
+    }
+    for (const event of events.sort((a, b) => a.key.localeCompare(b.key))) event.apply();
+  }
+  return {
+    sales: add(lines.sales), returns: add(lines.returns), cancellations: add(lines.cancellations), productCost: add(lines.productCost),
+    costPutBack: add(lines.costPutBack), laboratory: add(lines.laboratory), linesWithoutCost, salesWithoutLaboratoryCost, unreadableSales, unreadableReturns,
+  };
+}
+
+function cashOf(payments: readonly Paid[], expenses: readonly ExpenseData[]) {
+  const received = add(payments.filter((p) => p.cents > 0).map((p) => p.cents));
+  const refunded = add(payments.filter((p) => p.cents < 0).map((p) => -p.cents));
+  const fees = add(payments.map((p) => p.fee));
+  const spent = add(expenses.map((e) => e.amount));
+  return { received, refunded, fees, expenses: spent, net: add([received, -refunded, -fees, -spent]) };
+}
+
+/**
+ * Cash and result of a period, up to `today` if it is still running. Cash goes by payment date; `cash_movement`
+ * rows are not part of it. A period that has not started is all zeros. The unreadable counts are of everything
+ * stored, whatever the period: a row that cannot be read may have no date.
+ */
+export function closingOf(
+  rows: { sales: readonly ClosingSale[]; payments: readonly Paid[]; expenses: readonly ExpenseData[]; fixed: readonly FixedData[] },
+  { from, to }: Period,
+  today: string,
+) {
+  const end = to < today ? to : today;
+  const within = (date: string) => date >= from && date <= end;
+  const payments = rows.payments.filter(readablePayment);
+  const paid = payments.filter((p) => within(p.date));
+  const live = rows.expenses.filter((e) => !e.voided);
+  const spent = live.filter((e) => e.paidDate && within(e.paidDate));
+  const methods: (Method | "")[] = [...METHODS, ...(paid.some((p) => p.method === "") ? [""] as const : [])];
+  const cash = {
+    methods: methods.map((method) => ({ method, ...cashOf(paid.filter((p) => p.method === method), spent.filter((e) => e.method === method)) })),
+    total: cashOf(paid, spent),
+  };
+
+  const { unreadableSales, unreadableReturns, ...sold } = salesIn(rows.sales, within);
+  const fees = cash.total.fees;
+  const expenses = add(live.filter((e) => e.affectsResult && within(e.date)).map((e) => e.amount));
+  const fixed = add(rows.fixed.map((f) => shareOf(f, from, end)));
+  const total = add([sold.sales, -sold.returns, -sold.cancellations, -sold.productCost, sold.costPutBack, -sold.laboratory, -fees, -expenses, -fixed]);
+  return {
+    cash,
+    result: { ...sold, fees, expenses, fixed, total },
+    unreadable: { sales: unreadableSales, returns: unreadableReturns, payments: rows.payments.length - payments.length },
+  };
+}
+
+/** What was collected in the period of a closing, before fees: the dashboard's figure for a day or a week. */
+export const collectedOf = ({ total }: ReturnType<typeof closingOf>["cash"]) => total.received - total.refunded;
 
 /* What is typed. */
 

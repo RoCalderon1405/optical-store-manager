@@ -1,13 +1,14 @@
 /**
- * Money put in or taken out of the drawer, and counting it. Both are only added. Each action is one transaction.
+ * Money put in or taken out of the drawer, counting it, and the closings. The first two are only added. Each action
+ * is one transaction.
  * Saving again with the id and data of the form succeeds without writing, and with other data fails.
  */
 import type { Database, Transaction } from "../../core/database/connection";
-import { readExpenses } from "../expenses/use-cases";
-import { readPayments } from "../sales/use-cases";
+import { readExpenses, readFixedExpenses } from "../expenses/use-cases";
+import { readPayments, readSales } from "../sales/use-cases";
 import {
-  CashError, type CashCount, type CashCountDraft, type CashMovement, type CashMovementDraft, countSchema, expectedCash, movementSchema, readableCount,
-  readableMovement,
+  CashError, type CashCount, type CashCountDraft, type CashMovement, type CashMovementDraft, closingOf, countSchema, expectedCash, movementSchema,
+  type Period, readableCount, readableMovement,
 } from "./domain";
 import { insertCount, insertMovement, readCountRow, readCountRows, readMovementRow, readMovementRows } from "./repository";
 
@@ -22,6 +23,36 @@ async function readExpected(tx: Transaction, date: string) {
   );
   return { cents, unreadable: unreadable + expenses.unreadable };
 }
+
+/**
+ * The closing of a period, computed from everything stored at one moment. `unreadable` counts the rows that could
+ * not be taken into account. The month up to today is the closing of `monthOf(today)`.
+ */
+export const readClosing = (database: Database, { from, to }: Period, today: string) =>
+  database.db.transaction(async (tx) => {
+    const sales = await readSales(tx, today);
+    const found = [...sales.found.values()];
+    const expenses = await readExpenses(tx);
+    const fixed = await readFixedExpenses(tx);
+    const { cash, result, unreadable } = closingOf(
+      { sales: found, payments: await readPayments(tx), expenses: expenses.values, fixed: fixed.values },
+      { from, to },
+      today,
+    );
+    return {
+      from,
+      to,
+      cash,
+      result,
+      unreadable: {
+        sales: sales.unreadable + unreadable.sales,
+        returns: found.reduce((sum, d) => sum + d.unreadableReturns, unreadable.returns),
+        payments: unreadable.payments,
+        expenses: expenses.unreadable,
+        fixedExpenses: fixed.unreadable,
+      },
+    };
+  });
 
 /** Newest first. A row that cannot be read is left out and counted. */
 export const listCash = (database: Database) =>

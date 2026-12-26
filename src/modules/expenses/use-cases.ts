@@ -12,11 +12,12 @@ import { expenses, fixedExpenses, readExpenseRow, readExpenseRows, readFixedRow,
 
 const REPEATED = "Esto ya se había guardado con otros datos; no se guardó nada. Vuelve a abrirlo y revísalo.";
 
-/** For whoever needs the expenses inside its own transaction. */
+/** For whoever needs them inside its own transaction. */
 export const readExpenses = async (tx: Transaction) => expenses.readable(await readExpenseRows(tx));
+export const readFixedExpenses = async (tx: Transaction) => fixedExpenses.readable(await readFixedRows(tx));
 
 export const listExpenses = (database: Database) => database.db.transaction(readExpenses);
-export const listFixedExpenses = (database: Database) => database.db.transaction(async (tx) => fixedExpenses.readable(await readFixedRows(tx)));
+export const listFixedExpenses = (database: Database) => database.db.transaction(readFixedExpenses);
 
 /** Also one that cannot be read: it is there. */
 async function checkFixed(tx: Transaction, id: string | null) {

@@ -23,7 +23,7 @@ There are three pages: the app, `/registro` for patients (never opens the databa
 - Inside a module: screens → use cases → repository → database; all may use `domain.ts`, which has no React and no database.
 - When a screen needs something from another module's screens, `Shell` hands it over as a prop. That is how the patient record shows the exams.
 - Known exceptions: `exams` reads the birth date from the `patient` table, and `inventory` reads `sale`, `sale_progress` and `sale_return` (`readSold`) to compute the stock. It parses them with `sales/domain.ts`; `sales/use-cases.ts` uses `inventory/use-cases.ts`, so asking the sales use cases would be a circle.
-- `closings` computes the expected cash inside its own transaction with `readExpenses` and `readPayments`, exported by the use cases of `expenses` and `sales`.
+- `closings` computes the expected cash and the closings inside its own transaction with `readExpenses`, `readFixedExpenses`, `readPayments` and `readSales`, exported by the use cases of `expenses` and `sales`.
 - `sales` also reads and writes one row of `setting`, `payment-fees`.
 
 ## From opening to saving
@@ -55,6 +55,7 @@ Triggers number every write per device, and merging compares those numbers, neve
 ## Cash
 - `expense` `data` = `{date, category, description, supplier, amount, method, paidDate, affectsResult, fixedId, voided}`; `fixed_expense` `data` = `{category, description, amount, firstDay, lastDay}`. '' is absent.
 - Expected cash (`expectedCash`): the last count of a day stands for the whole of that day, so the next one starts from it and adds only dates strictly after it. What is dated that day and recorded after the count is not added again.
+- Closings (`closingOf`): computed on each read, never stored; a running period goes up to today. Cash is by payment date and method, without `cash_movement`. Result: a sale stays by its date even if cancelled later; the cancellation takes away what was left, on its own date. The laboratory cost goes by the sale date and stays when cancelled, because the laboratory charges anyway. Returns and cancellation of one sale are applied over its whole life before cutting to the period, so periods add up.
 
 ## Adding a table
 1. A new migration at the end of `migrations.ts`, with its triggers, and its mirror in `schema.ts`. Never edit a published one.

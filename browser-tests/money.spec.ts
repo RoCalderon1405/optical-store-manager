@@ -174,3 +174,26 @@ test("expected cash: sales, a refund, expenses, a voided one, movements and the 
   await sqlRun(page, "DROP TRIGGER fails");
   expect(await fingerprint(page)).toBe(bytes);
 });
+
+test("a closing reads everything at once, counts a damaged row and writes nothing", async ({ launch }) => {
+  const page = await opened(launch);
+  const sale = uuid();
+  const line = [{ description: "Mica ficticia", quantity: 1, unitPrice: 50000, unitCost: 10000 }];
+  await run(page, "sales", "createSale", { id: sale, date: "2026-12-10", lines: line, payment: { cents: 20000, method: "Efectivo" }, progress: { laboratoryCost: 5000 } }, TODAY);
+  await run(page, "sales", "cancelSale", sale, (await run(page, "sales", "readSale", sale, TODAY)).sale.progress, { restock: [] }, TODAY);
+  await run(page, "sales", "refund", { id: uuid(), saleId: sale, cents: 5000, method: "Efectivo" }, TODAY);
+  await run(page, "expenses", "createExpense", { ...EXPENSE, id: uuid() }, TODAY);
+  await run(page, "expenses", "createFixedExpense", { ...FIXED, id: uuid(), amount: 31000, firstDay: "2026-12-01" });
+  await sqlRun(page, "INSERT INTO expense VALUES ('damaged', '{}')");
+  await sqlRun(page, "INSERT INTO sale (id, date, data) VALUES ('damaged', '2026-12-10', '{}')");
+
+  const bytes = await fingerprint(page);
+  const closing = await run(page, "closings", "readClosing", { from: "2026-12-01", to: "2026-12-31" }, TODAY);
+  expect(closing.cash.total).toEqual({ received: 20000, refunded: 5000, fees: 0, expenses: 3000, net: 12000 });
+  expect(closing.result).toEqual({
+    sales: 50000, returns: 0, cancellations: 50000, productCost: 10000, costPutBack: 0, laboratory: 5000, fees: 0, expenses: 3000, fixed: 23000,
+    total: -41000, linesWithoutCost: 0, salesWithoutLaboratoryCost: 0,
+  });
+  expect(closing.unreadable).toEqual({ sales: 1, returns: 0, payments: 0, expenses: 1, fixedExpenses: 0 });
+  expect(await fingerprint(page)).toBe(bytes);
+});

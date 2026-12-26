@@ -31,7 +31,8 @@ Which file corresponds to each thing. Updated when each stage closes.
 | "Documentos" section of the sale record: exam of the order, share or save | `src/modules/sales/screens/Documents.tsx` | `e2e/documents.spec.ts` |
 | Handing a file to the browser's downloads | `src/common/download.ts` | `e2e/backup.spec.ts`, `e2e/documents.spec.ts` |
 | Expenses and fixed expenses: rules, share of each day, recording, correcting and changing the amount; their conflict views. No screens yet | `src/modules/expenses/` | `test/money-stage.test.ts`, `browser-tests/money.spec.ts`, `browser-tests/sync.spec.ts` |
-| Cash: movements, counts and what there should be in the drawer (`expectedCash`). No closings or screens yet | `src/modules/closings/` | same |
+| Cash: movements, counts and what there should be in the drawer (`expectedCash`). No screens yet | `src/modules/closings/` | same |
+| Weekly and monthly closings, computed: cash and result of a period (`closingOf`, `readClosing`). No screens yet | `src/modules/closings/domain.ts`, `use-cases.ts` | `test/closings.test.ts`, `browser-tests/money.spec.ts` |
 | Money: showing whole cents and reading what is typed in pesos | `src/shared/money.ts` | `test/money.test.ts` |
 | List beside its detail (patients, inventory and sales): focus, place in the list, rows drawn, layout | `src/common/useListDetail.ts`, `list-detail.css`, `nav.ts`, `useFocusFirstError.ts` | `e2e/patients.spec.ts`, `e2e/inventory.spec.ts` |
 | Today in the store's time zone (set from Configuración; `src/app/main.tsx` hands it over) and long dates for screens | `src/common/dates.ts` | `test/store.test.ts`, `e2e/store.spec.ts` |

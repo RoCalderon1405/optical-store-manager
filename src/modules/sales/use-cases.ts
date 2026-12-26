@@ -46,8 +46,8 @@ function bySale<T extends { saleId: string }>(rows: readonly T[]) {
 /** For whoever computes cash inside its own transaction. */
 export const readPayments = readAllPayments;
 
-/** Every sale that can be read, newest first, with what belongs to it. */
-async function readSales(tx: Transaction, today: string) {
+/** Every sale that can be read, newest first, with what belongs to it. Also for the closings. */
+export async function readSales(tx: Transaction, today: string) {
   const rows = await readRows(tx);
   const progress = new Map(rows.progress.map((p) => [p.id, parseProgress(p.data)]));
   const found = new Map<string, Omit<SaleDetail, "warranties">>();
