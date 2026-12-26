@@ -4,7 +4,9 @@ import { type Database, DatabaseError, openDatabase } from "../src/core/database
 import { patient, payment } from "../src/core/database/schema";
 import { MIGRATIONS } from "../src/core/database/migrations";
 import * as access from "../src/modules/access/use-cases";
+import * as closings from "../src/modules/closings/use-cases";
 import * as exams from "../src/modules/exams/use-cases";
+import * as expenses from "../src/modules/expenses/use-cases";
 import * as inventory from "../src/modules/inventory/use-cases";
 import * as patients from "../src/modules/patients/use-cases";
 import * as sales from "../src/modules/sales/use-cases";
@@ -17,7 +19,7 @@ import { readDeviceState } from "../src/modules/backup/repository";
 import { FIELDS } from "../src/modules/backup/repository";
 
 // Access for the Playwright tests; this page is not published.
-const api = { createDrive, readDeviceState, access, exams, inventory, patients, sales, store, encryption, backup, rules, FIELDS, openDatabase, MIGRATIONS, DatabaseError, patient, payment, eq, sql };
+const api = { createDrive, readDeviceState, access, closings, exams, expenses, inventory, patients, sales, store, encryption, backup, rules, FIELDS, openDatabase, MIGRATIONS, DatabaseError, patient, payment, eq, sql };
 declare global {
   interface Window {
     testApi: typeof api;

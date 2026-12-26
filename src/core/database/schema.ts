@@ -78,3 +78,31 @@ export const stockMovement = sqliteTable("stock_movement", {
   unitCost: integer("unit_cost"),
   reason: text().notNull(),
 });
+
+export const fixedExpense = sqliteTable("fixed_expense", {
+  id: text().primaryKey(),
+  // JSON; merged whole.
+  data: text().notNull(),
+});
+
+export const expense = sqliteTable("expense", {
+  id: text().primaryKey(),
+  // JSON; merged whole.
+  data: text().notNull(),
+});
+
+export const cashMovement = sqliteTable("cash_movement", {
+  id: text().primaryKey(),
+  date: text().notNull(),
+  cents: integer().notNull(),
+  reason: text().notNull(),
+});
+
+export const cashCount = sqliteTable("cash_count", {
+  id: text().primaryKey(),
+  date: text().notNull(),
+  moment: text().notNull(),
+  counted: integer().notNull(),
+  expected: integer().notNull(),
+  note: text().notNull(),
+});

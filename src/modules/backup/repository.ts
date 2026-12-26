@@ -29,6 +29,10 @@ const TABLES: readonly (Whole | AppendOnly)[] = [
   { table: "sale", columns: ["id", "patient_id", "date", "data"], failure: "No se pudieron unir las ventas; no se cambió nada." },
   { table: "sale_progress", failure: "No se pudo unir el avance de las ventas; no se cambió nada." },
   { table: "sale_return", columns: ["id", "sale_id", "date", "credited", "products", "reason"], failure: "No se pudieron unir las devoluciones; no se cambió nada." },
+  { table: "fixed_expense", failure: "No se pudieron unir los gastos fijos; no se cambió nada." },
+  { table: "expense", failure: "No se pudieron unir los gastos; no se cambió nada." },
+  { table: "cash_movement", columns: ["id", "date", "cents", "reason"], failure: "No se pudieron unir los movimientos de caja; no se cambió nada." },
+  { table: "cash_count", columns: ["id", "date", "moment", "counted", "expected", "note"], failure: "No se pudieron unir los cortes de caja; no se cambió nada." },
   { table: "payment", columns: ["id", "patient_id", "cents", "date", "sale_id", "method", "fee"], failure: "No se pudieron unir los pagos; no se cambió nada." },
 ];
 const WHOLE = TABLES.filter((t): t is Whole => !("columns" in t));

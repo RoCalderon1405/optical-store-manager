@@ -2088,3 +2088,73 @@ test("updating from version 6 writes nothing and an old backup still imports", a
   expect((await salesOf(b)).map((s) => s.id)).toEqual([sale.id]);
   expect(await saleRows(b)).toEqual(await saleRows(a));
 });
+
+/** An expense, a fixed one, a movement and a count, each with ids of its own. */
+const moneyOn = (p: Page, id: string, amount = 100) =>
+  p.evaluate(
+    async ({ id, amount }) => {
+      const { expenses, closings } = window.testApi;
+      await expenses.createFixedExpense(window.database, { id, description: "Renta ficticia", amount, firstDay: "2026-01-01" });
+      await expenses.createExpense(window.database, { id, description: "Luz ficticia", amount, method: "Efectivo", paidDate: "2026-12-23", affectsResult: false, fixedId: id }, "2026-12-23");
+      await closings.addCashMovement(window.database, { id, cents: amount * 10, reason: "Fondo ficticio" }, "2026-12-23");
+      await closings.countCash(window.database, { id, counted: amount }, "2026-12-23", new Date(`2026-12-23T1${amount % 10}:00:00.000Z`));
+    },
+    { id, amount },
+  );
+const moneyRows = (p: Page) =>
+  p.evaluate(async () => {
+    const rows = async (c: string) => (await window.database.db.values(window.testApi.sql.raw(c))) as unknown as (string | number)[][];
+    return Promise.all(["fixed_expense", "expense", "cash_movement", "cash_count"].map((t) => rows(`SELECT * FROM ${t} ORDER BY id`)));
+  });
+const editMoney = (p: Page, id: string, description: string) =>
+  p.evaluate(
+    async ({ id, description }) => {
+      const { expenses } = window.testApi;
+      const [expense] = (await expenses.listExpenses(window.database)).values.filter((e) => e.id === id);
+      await expenses.updateExpense(window.database, id, expense!, { ...expense!, description }, "2026-12-23");
+      const [fixed] = (await expenses.listFixedExpenses(window.database)).values.filter((e) => e.id === id);
+      await expenses.updateFixedExpense(window.database, id, fixed!, { ...fixed!, description });
+    },
+    { id, description },
+  );
+
+test("money of two devices merges, both counts of a day stay, and the same edit on both asks", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const [a, b] = (await team(launch, drive, ["phone", "computer"])).pages as [Page, Page];
+  const [one, two] = [crypto.randomUUID(), crypto.randomUUID()];
+  await moneyOn(a, one, 101);
+  await moneyOn(b, two, 202);
+  await syncAll([a, b]);
+  const both = await moneyRows(a);
+  expect(both.map((t) => t.length)).toEqual([2, 2, 2, 2]);
+  expect(await moneyRows(b)).toEqual(both);
+  // The last moment of the day is what the next day starts from: 202 was counted later than 101.
+  const next = await a.evaluate(async () => (await window.testApi.closings.countCash(window.database, { id: crypto.randomUUID(), counted: 0 }, "2026-12-24", new Date("2026-12-24T10:00:00.000Z"))).count.expected);
+  expect(next).toBe(202);
+  await syncAll([a, b]);
+
+  await editMoney(a, one, "Del teléfono ficticio");
+  await editMoney(b, one, "De la computadora ficticia");
+  await sync(a);
+  const before = await moneyRows(b);
+  const { conflicts } = await sync(b);
+  expect(conflicts.map((c) => c.key).sort()).toEqual([`expense/${one}`, `fixed_expense/${one}`]);
+  expect(await moneyRows(b)).toEqual(before);
+  await sync(b, Object.fromEntries(conflicts.map((c) => [c.id, c.options.find((o) => !o.here)!.value])));
+  await syncAll([a, b]);
+  expect(await moneyRows(a)).toEqual(await moneyRows(b));
+  expect(JSON.stringify(await moneyRows(b))).toContain("Del teléfono ficticio");
+
+  await moneyOn(a, crypto.randomUUID(), 303);
+  const file = await exportFrom(a);
+  await b.evaluate(() => window.database.db.run(window.testApi.sql`CREATE TEMP TRIGGER boom BEFORE INSERT ON cash_count BEGIN SELECT RAISE(ABORT, 'boom'); END`));
+  const untouched = await fingerprint(b);
+  // The expenses come before the count that fails: none of it stays.
+  expect(await importInto(b, file)).toHaveProperty("error");
+  expect(await fingerprint(b)).toBe(untouched);
+  await b.evaluate(() => window.database.db.run(window.testApi.sql`DROP TRIGGER boom`));
+  expect(await importInto(b, file)).toEqual({ changed: true, conflicts: [] });
+  const after = await fingerprint(b);
+  expect(await importInto(b, file)).toEqual({ changed: false, conflicts: [] });
+  expect(await fingerprint(b)).toBe(after);
+});

@@ -8,7 +8,7 @@ import { showPhone } from "../../../shared/validation";
 import { METHODS, parseFees } from "../../sales/domain";
 import { type Conflict, RowMismatchError } from "../domain";
 
-export type Kind = "text" | "phone" | "date" | "brand" | "exam" | "product" | "progress" | "fees" | "password" | "unknown";
+export type Kind = "text" | "phone" | "date" | "brand" | "exam" | "product" | "progress" | "expense" | "fixed" | "fees" | "password" | "unknown";
 type Entry = [label: string, kind: Kind];
 
 export const UNREADABLE = "No se puede mostrar";
@@ -44,6 +44,8 @@ export function subjectOf(key: string): { label: string; kind: Kind; patientId?:
   if (table === "exam") return { label: "Examen de la vista", kind: "exam", patientId: id };
   if (table === "product") return { label: "Producto del inventario", kind: "product" };
   if (table === "sale_progress") return { label: "Avance de una venta", kind: "progress" };
+  if (table === "expense") return { label: "Gasto", kind: "expense" };
+  if (table === "fixed_expense") return { label: "Gasto fijo", kind: "fixed" };
   const [label, kind] = (table === "patient" ? PATIENT_FIELDS[field] : SETTINGS[id]) ?? ["Otro dato", "unknown" as const];
   return { label, kind, ...(table === "patient" && { patientId: id }) };
 }

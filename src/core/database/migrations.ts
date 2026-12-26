@@ -47,6 +47,7 @@ export const MIGRATIONS: readonly string[] = [
   exams(),
   inventory(),
   sales(),
+  money(),
 ];
 
 /**
@@ -220,4 +221,44 @@ function sales() {
    ${appendOnly("payment", "Los pagos")}
    CREATE TRIGGER patient_no_delete BEFORE DELETE ON patient WHEN NOT EXISTS (SELECT 1 FROM payment WHERE patient_id = OLD.id)
      BEGIN SELECT RAISE(ABORT, 'Los pacientes no se borran'); END;`;
+}
+
+/**
+ * Version 8: money. An expense and a fixed expense are each one mergeable value. What is put in or taken out of
+ * the drawer and each count of it are only added. Which fixed expense a payment is of goes inside its value, so
+ * the use case checks it: there is no reference.
+ */
+function money() {
+  const whole = (table: string, refusal: string) => {
+    const write = advance + mark(`'${table}/' || NEW.id`);
+    return `
+   CREATE TABLE ${table} (
+     id TEXT PRIMARY KEY NOT NULL,
+     data TEXT NOT NULL CHECK (json_valid(data))
+   ) STRICT;
+   ${trigger(`${table}_new`, `INSERT ON ${table}`, write)}
+   ${trigger(`${table}_data`, `UPDATE OF data ON ${table}`, write, " AND NEW.data IS NOT OLD.data")}
+   CREATE TRIGGER ${table}_same_id BEFORE UPDATE OF id ON ${table} WHEN NEW.id IS NOT OLD.id
+     BEGIN SELECT RAISE(ABORT, 'El identificador no se cambia'); END;
+   -- They would reappear when merging.
+   CREATE TRIGGER ${table}_no_delete BEFORE DELETE ON ${table}
+     BEGIN SELECT RAISE(ABORT, '${refusal}'); END;`;
+  };
+  const addOnly = (table: string, columns: string, plural: string) => `
+   CREATE TABLE ${table} (
+     id TEXT PRIMARY KEY NOT NULL,
+     date TEXT NOT NULL CHECK (date GLOB '????-??-??'),
+     ${columns}
+   ) STRICT;
+   ${trigger(`${table}_new`, `INSERT ON ${table}`, advance)}
+   CREATE TRIGGER ${table}_no_update BEFORE UPDATE ON ${table}
+     BEGIN SELECT RAISE(ABORT, '${plural} no se editan'); END;
+   CREATE TRIGGER ${table}_no_delete BEFORE DELETE ON ${table}
+     BEGIN SELECT RAISE(ABORT, '${plural} no se borran'); END;`;
+  return [
+    whole("fixed_expense", "Los gastos fijos no se borran"),
+    whole("expense", "Los gastos no se borran"),
+    addOnly("cash_movement", "cents INTEGER NOT NULL CHECK (cents <> 0),\n     reason TEXT NOT NULL CHECK (trim(reason) <> '')", "Los movimientos de caja"),
+    addOnly("cash_count", "moment TEXT NOT NULL,\n     counted INTEGER NOT NULL CHECK (counted >= 0),\n     expected INTEGER NOT NULL,\n     note TEXT NOT NULL", "Los cortes de caja"),
+  ].join("");
 }

@@ -14,7 +14,7 @@ import {
   quantities, type RefundDraft, returnData, type ReturnDraft, returnSchema, type Sale, saleData, type SaleDraft, SaleError, type SaleReturn,
   saleSchema, statusOf, totalOf,
 } from "./domain";
-import { insertPayment, insertReturn, insertSale, progresses, readPayment, readReturn, readRows, readStoredFees, writeFees } from "./repository";
+import { insertPayment, insertReturn, insertSale, progresses, readAllPayments, readPayment, readReturn, readRows, readStoredFees, writeFees } from "./repository";
 
 export type SaleSummary = Sale & Balance & { folio: string; status: ReturnType<typeof statusOf>; progress: Progress; overdue: number };
 export type SaleDetail = { sale: SaleSummary; payments: Payment[]; returns: SaleReturn[]; warranties: SaleSummary[]; unreadableReturns: number };
@@ -42,6 +42,9 @@ function bySale<T extends { saleId: string }>(rows: readonly T[]) {
   }
   return by;
 }
+
+/** For whoever computes cash inside its own transaction. */
+export const readPayments = readAllPayments;
 
 /** Every sale that can be read, newest first, with what belongs to it. */
 async function readSales(tx: Transaction, today: string) {

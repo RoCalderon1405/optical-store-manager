@@ -22,6 +22,9 @@ export const readRows = async (tx: Transaction) => ({
   payments: (await tx.select().from(payment).where(sql`sale_id IS NOT NULL`).orderBy(sql`rowid`)) as Payment[],
 });
 
+/** Every payment, also those of a sale that cannot be read: the money moved all the same. */
+export const readAllPayments = async (tx: Transaction) => (await tx.select().from(payment)) as Omit<Payment, "saleId">[];
+
 export async function readPayment(tx: Transaction, id: string) {
   const [row] = await tx.select().from(payment).where(sql`id = ${id}`);
   return row;

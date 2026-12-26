@@ -9,7 +9,7 @@ import type { Choices, Conflict } from "../domain";
 import { patientName, subjectOf, textOf } from "./describe";
 
 /** How the values that belong to other modules are drawn; the app provides them. */
-export type Views = { exam: (value: string) => ReactNode; product: (value: string) => ReactNode; progress: (value: string) => ReactNode; brand: (value: string) => ReactNode };
+export type Views = { exam: (value: string) => ReactNode; product: (value: string) => ReactNode; progress: (value: string) => ReactNode; expense: (value: string) => ReactNode; fixed: (value: string) => ReactNode; brand: (value: string) => ReactNode };
 
 export function Conflicts({ database, conflicts, otherLabel = "En el otro", views, busy, onChoose, onCancel }: {
   database: Database;
@@ -55,7 +55,7 @@ export function Conflicts({ database, conflicts, otherLabel = "En el otro", view
         // This device's is always drawn first: with a changing order it is easy to pick the wrong one.
         const options = [...conflict.options].sort((a, b) => Number(b.here) - Number(a.here));
         const others = options.filter((o) => !o.here);
-        const rich = (kind === "exam" || kind === "product" || kind === "progress" || kind === "brand") && conflict.options.some((o) => o.value);
+        const rich = Object.hasOwn(views, kind) && conflict.options.some((o) => o.value);
         const cancelled = kind === "progress" ? conflict.options.flatMap((o) => { const p = o.value && parseProgress(o.value); return p ? [!!p.cancelled] : []; }) : [];
         // Said without amounts: the other device's payments are not merged yet.
         const warning = new Set(cancelled).size > 1 ? `${id}-${i}-cancel` : undefined;

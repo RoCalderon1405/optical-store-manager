@@ -27,3 +27,13 @@ export function age(birthDate: string, today: string) {
 
 /** A typed count of pieces; NaN, which the rules refuse, if it is not only digits. */
 export const units = (text: string) => (/^\d+$/.test(text.trim()) ? Number(text) : NaN);
+
+/** A business date as it is accepted: YYYY-MM-DD that exists. */
+export const isDate = (date: string) => z.iso.date().safeParse(date).success && date >= "1900-01-01";
+
+/** Reads a stored JSON text: nothing if it cannot be read, since it may come from a file or another device. */
+export function parser<T>(schema: z.ZodType<T>) {
+  return (data: string): T | undefined => {
+    try { return schema.safeParse(JSON.parse(data)).data; } catch { return undefined; }
+  };
+}

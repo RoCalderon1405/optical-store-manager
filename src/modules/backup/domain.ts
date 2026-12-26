@@ -8,7 +8,7 @@ export type Field = { value: string; device: string; number: number };
 export type Row = Record<string, string | number | null>;
 export type State = {
   vector: Vector;
-  /** `patient/<id>/<field>`, `setting/<key>` and, for whole rows, `exam/<patientId>/<examId>`, `product/<id>` and `sale_progress/<saleId>`. */
+  /** `patient/<id>/<field>`, `setting/<key>` and, for whole rows, `exam/<patientId>/<examId>`, `product/<id>`, `sale_progress/<saleId>`, `expense/<id>` and `fixed_expense/<id>`. */
   fields: Record<string, Field>;
   /** Table → id → row, of the append-only tables. */
   rows: Record<string, Record<string, Row>>;
@@ -24,7 +24,7 @@ export type Conflict = {
 export type Choices = Record<string, string>;
 
 /** What one row of each append-only table is called. */
-const ROW_NAMES: Record<string, string> = { payment: "Un mismo pago", stock_movement: "Un mismo movimiento de inventario", sale: "Una misma venta", sale_return: "Una misma devolución" };
+const ROW_NAMES: Record<string, string> = { payment: "Un mismo pago", stock_movement: "Un mismo movimiento de inventario", sale: "Una misma venta", sale_return: "Una misma devolución", cash_movement: "Un mismo movimiento de caja", cash_count: "Un mismo corte de caja" };
 
 export class RowMismatchError extends Error {
   readonly code = "row-mismatch";

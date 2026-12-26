@@ -1,7 +1,7 @@
 /** Sales: what is valid to store, what is owed and what they take from the stock. No database, network or clock. */
 import { z } from "zod";
 import { pesos } from "../../shared/money";
-import { cleanPhone, collapse, plain } from "../../shared/validation";
+import { cleanPhone, collapse, isDate, parser, plain } from "../../shared/validation";
 
 export const METHODS = ["Efectivo", "Tarjeta de débito", "Tarjeta de crédito", "Transferencia"] as const;
 export type Method = (typeof METHODS)[number];
@@ -95,12 +95,6 @@ const storedProgress = z.object({
 });
 const storedReturn = z.array(z.object({ productId: z.string(), quantity: count }));
 
-/** Nothing if the text, which may come from a file or another device, cannot be read. */
-function parser<T>(schema: z.ZodType<T>) {
-  return (data: string): T | undefined => {
-    try { return schema.safeParse(JSON.parse(data)).data; } catch { return undefined; }
-  };
-}
 export const parseSale = parser<SaleData>(storedSale);
 export const parseProgress = parser<Progress>(storedProgress);
 export const parseReturn = parser<ReturnItem[]>(storedReturn);
@@ -213,7 +207,6 @@ const money = z.int("Escribe una cantidad válida").min(0, "No puede ser negativ
 const amount = z.int("Escribe una cantidad válida").min(1, "La cantidad debe ser mayor que cero");
 const units = z.int("Escribe un número entero").min(1, "La cantidad debe ser mayor que cero").max(1_000_000, "Revisa la cantidad");
 const method = z.enum(METHODS, "Elige cómo se pagó");
-const isDate = (date: string) => z.iso.date().safeParse(date).success && date >= "1900-01-01";
 /** '' is today, for whoever saves it. */
 const pastDate = (today: string) =>
   z.string().default("")
