@@ -32,3 +32,19 @@ export const exam = sqliteTable("exam", {
   // JSON; merged whole.
   data: text().notNull(),
 });
+
+export const product = sqliteTable("product", {
+  id: text().primaryKey(),
+  // JSON; merged whole.
+  data: text().notNull(),
+});
+
+export const stockMovement = sqliteTable("stock_movement", {
+  id: text().primaryKey(),
+  productId: text("product_id").notNull(),
+  quantity: integer().notNull(),
+  kind: text().notNull(),
+  date: text().notNull(),
+  unitCost: integer("unit_cost"),
+  reason: text().notNull(),
+});

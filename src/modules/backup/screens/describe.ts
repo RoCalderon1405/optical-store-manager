@@ -5,9 +5,9 @@ import { DatabaseError } from "../../../core/database/errors";
 import { EncryptionError } from "../../../core/encryption/encryption";
 import { GoogleError } from "../../../core/google/auth";
 import { showPhone } from "../../../shared/validation";
-import { type Conflict, PaymentMismatchError } from "../domain";
+import { type Conflict, RowMismatchError } from "../domain";
 
-export type Kind = "text" | "phone" | "date" | "brand" | "exam" | "password" | "unknown";
+export type Kind = "text" | "phone" | "date" | "brand" | "exam" | "product" | "password" | "unknown";
 type Entry = [label: string, kind: Kind];
 
 export const UNREADABLE = "No se puede mostrar";
@@ -32,7 +32,7 @@ const SETTINGS: Record<string, Entry> = {
  * not said that nothing changed: it may have failed after merging.
  */
 export const messageOf = (e: unknown) =>
-  e instanceof EncryptionError || e instanceof PaymentMismatchError || e instanceof GoogleError || (e instanceof DatabaseError && e.code !== "unexpected")
+  e instanceof EncryptionError || e instanceof RowMismatchError || e instanceof GoogleError || (e instanceof DatabaseError && e.code !== "unexpected")
     ? e.message
     : "Algo falló y no se pudo terminar. Recarga la app, revisa tus datos y vuelve a intentar.";
 
@@ -40,11 +40,12 @@ export const messageOf = (e: unknown) =>
 export function subjectOf(key: string): { label: string; kind: Kind; patientId?: string } {
   const [table, id = "", field = ""] = key.split("/");
   if (table === "exam") return { label: "Examen de la vista", kind: "exam", patientId: id };
+  if (table === "product") return { label: "Producto del inventario", kind: "product" };
   const [label, kind] = (table === "patient" ? PATIENT_FIELDS[field] : SETTINGS[id]) ?? ["Otro dato", "unknown" as const];
   return { label, kind, ...(table === "patient" && { patientId: id }) };
 }
 
-/** A value that is read as a line of text. Exams and brands are drawn by their own modules. */
+/** A value that is read as a line of text. Exams, products and brands are drawn by their own modules. */
 export function textOf(kind: Kind, value: string) {
   if (kind === "unknown") return UNREADABLE;
   if (!value) return "Sin dato";
@@ -61,10 +62,11 @@ export function patientName(id: string, patients: { id: string; name: string }[]
 }
 
 /** What was wrong with the backups in Drive, without file names or codes. */
-export function driveWarnings(notices: { code: string }[]) {
+export function driveWarnings(notices: { code: string; message?: string }[]) {
   const codes = new Set(notices.map((n) => n.code));
   const warnings: string[] = [];
-  if (codes.delete("payment-mismatch")) warnings.push(new PaymentMismatchError().message);
+  // Its message says which kind of row it is.
+  if (codes.delete("row-mismatch")) warnings.push(notices.find((n) => n.code === "row-mismatch")!.message!);
   codes.delete("not-deleted"); // an old copy that stayed harms nothing
   if (codes.delete("newer-version")) warnings.push("En tu Drive hay un respaldo de una versión más nueva de la app. Actualízala para poder usarlo.");
   if (codes.size) warnings.push("Algún respaldo de tu Drive no se pudo abrir y se dejó fuera. Los demás sí se usaron.");

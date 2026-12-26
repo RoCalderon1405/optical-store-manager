@@ -28,5 +28,8 @@
 .conflicts fieldset > .ui-hint { margin-top: var(--s2); }
 .option .exam-notes { margin-top: var(--s2); }
 .option .rx { margin-top: var(--s2); }
+.product-value { margin-top: var(--s2); }
+.product-value dt { font-size: 0.85em; }
+.product-value dd { margin: 0 0 var(--s1); font-weight: 700; }
 .conflict-actions { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s4); }
 .conflict-actions > * { flex: 1 1 140px; }

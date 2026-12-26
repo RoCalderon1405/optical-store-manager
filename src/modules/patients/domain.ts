@@ -1,6 +1,6 @@
 /** Patients: what is valid to store, who is a minor and how they are searched. No database, network or clock. */
 import { z } from "zod";
-import { age, birthDate, cleanPhone, collapse, fullName, optionalEmail, phone } from "../../shared/validation";
+import { age, birthDate, cleanPhone, collapse, fullName, optionalEmail, phone, plain } from "../../shared/validation";
 
 export { age };
 
@@ -64,8 +64,6 @@ export function changesOf(patient: Patient, draft: PatientDraft): Partial<Patien
   const keys = Object.keys(CLEAN) as (keyof PatientDraft)[];
   return Object.fromEntries(keys.filter((k) => CLEAN[k](draft[k]) !== CLEAN[k](patient[k])).map((k) => [k, draft[k]]));
 }
-
-const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
 /**
  * Every typed word has to be in the name, in any order. Without letters, the digits are also looked up

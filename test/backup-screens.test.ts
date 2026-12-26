@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Conflict, observe, overdue, PaymentMismatchError, recordBackup } from "../src/modules/backup/domain";
+import { type Conflict, observe, overdue, RowMismatchError, recordBackup } from "../src/modules/backup/domain";
 import { driveWarnings, messageOf, patientName, subjectOf, textOf } from "../src/modules/backup/screens/describe";
 import { examData, parseExam } from "../src/modules/exams/domain";
 import { DatabaseError } from "../src/core/database/errors";
@@ -13,6 +13,7 @@ describe("a conflict put into words", () => {
     ["patient/p1/birth_date", "Fecha de nacimiento", "date", "p1"],
     ["patient/p1/guardian_phone", "Teléfono del tutor", "phone", "p1"],
     ["exam/p1/e1", "Examen de la vista", "exam", "p1"],
+    ["product/x1", "Producto del inventario", "product", undefined],
     ["setting/store-name", "Nombre", "text", undefined],
     ["setting/brand", "Logo y colores", "brand", undefined],
     ["setting/store-phone", "WhatsApp", "phone", undefined],
@@ -48,7 +49,7 @@ describe("what is said when something fails", () => {
   it("passes on the messages written for the person", () => {
     const full = "No se pudo usar el almacenamiento de este dispositivo; no se cambió nada. Puede faltar espacio libre: revísalo y vuelve a intentar.";
     expect(messageOf(new DatabaseError("failure", full))).toBe(full);
-    expect(messageOf(new PaymentMismatchError())).toBe(new PaymentMismatchError().message);
+    expect(messageOf(new RowMismatchError("payment"))).toBe("Un mismo pago aparece con datos distintos; no se cambió nada.");
   });
   it.each([new DatabaseError("unexpected", "SQLITE_CONSTRAINT: CHECK constraint failed"), new Error("Failed query: select"), "texto"])(
     "never shows a technical message nor promises that nothing changed: %s", (e) => {
@@ -90,8 +91,8 @@ describe("three days without a backup", () => {
 
 it("says what was wrong with the backups in Drive without names or codes", () => {
   expect(driveWarnings([{ code: "not-deleted" }])).toEqual([]);
-  const all = driveWarnings([{ code: "invalid-file" }, { code: "other-store" }, { code: "newer-version" }, { code: "payment-mismatch" }]);
+  const all = driveWarnings([{ code: "invalid-file" }, { code: "other-store" }, { code: "newer-version" }, { code: "row-mismatch", message: new RowMismatchError("stock_movement").message }]);
   expect(all).toHaveLength(3);
-  expect(all[0]).toBe(new PaymentMismatchError().message);
+  expect(all[0]).toBe("Un mismo movimiento de inventario aparece con datos distintos; no se cambió nada.");
   expect(all.join(" ")).not.toMatch(/gestor_|\.gop|invalid-file|other-store/);
 });

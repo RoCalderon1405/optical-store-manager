@@ -7,7 +7,7 @@ import type { Choices, Conflict } from "../domain";
 import { patientName, subjectOf, textOf } from "./describe";
 
 /** How the values that belong to other modules are drawn; the app provides them. */
-export type Views = { exam: (value: string) => ReactNode; brand: (value: string) => ReactNode };
+export type Views = { exam: (value: string) => ReactNode; product: (value: string) => ReactNode; brand: (value: string) => ReactNode };
 
 export function Conflicts({ database, conflicts, otherLabel = "En el otro", views, busy, onChoose, onCancel }: {
   database: Database;
@@ -46,7 +46,7 @@ export function Conflicts({ database, conflicts, otherLabel = "En el otro", view
         // This device's is always drawn first: with a changing order it is easy to pick the wrong one.
         const options = [...conflict.options].sort((a, b) => Number(b.here) - Number(a.here));
         const others = options.filter((o) => !o.here);
-        const rich = (kind === "exam" || kind === "brand") && conflict.options.some((o) => o.value);
+        const rich = (kind === "exam" || kind === "product" || kind === "brand") && conflict.options.some((o) => o.value);
         return (
           <fieldset key={conflict.id}>
             <legend>{patientId ? patientName(patientId, patients, conflicts) : "Tu óptica"} · {label}</legend>
@@ -68,7 +68,7 @@ export function Conflicts({ database, conflicts, otherLabel = "En el otro", view
                         {!rich && kind !== "password" && <b>{textOf(kind, option.value)}</b>}
                       </span>
                     </label>
-                    {rich && <div id={described}>{option.value ? views[kind as "exam" | "brand"](option.value) : <b>Sin dato</b>}</div>}
+                    {rich && <div id={described}>{option.value ? views[kind as keyof Views](option.value) : <b>Sin dato</b>}</div>}
                   </div>
                 );
               })}

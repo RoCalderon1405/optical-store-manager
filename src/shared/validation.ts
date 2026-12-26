@@ -2,6 +2,8 @@ import { z } from "zod";
 
 /** A name as it is stored: no spaces at the ends and only one between words. */
 export const collapse = (text: string) => text.trim().replace(/\s+/g, " ");
+/** Without accents or case, for searching. */
+export const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
 export const fullName = z.string().transform(collapse)
   .pipe(z.string().min(3, "Escribe el nombre completo").max(120, "Usa 120 caracteres como máximo"));

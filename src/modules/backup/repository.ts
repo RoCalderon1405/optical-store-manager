@@ -9,8 +9,8 @@ import { type Choices, type Conflict, type DeviceState, merge, type Row, sameSta
 export const FIELDS = ["name", "phone", "email", "birth_date", "guardian_name", "guardian_phone"] as const;
 export const PASSWORD_KEY = "setting/password";
 
-/** Each row is one value, `data`, merged whole. Key `<table>/<parent>/<id>`. */
-type Whole = { table: string; parent: string; failure: string };
+/** Each row is one value, `data`, merged whole. Key `<table>/<id>`, or `<table>/<parent>/<id>` if it belongs to something. */
+type Whole = { table: string; parent?: string; failure: string };
 /** Rows are only added. `columns` are all of them, starting with `id`. */
 type AppendOnly = { table: string; columns: readonly string[]; failure: string };
 
@@ -21,8 +21,14 @@ type AppendOnly = { table: string; columns: readonly string[]; failure: string }
 const TABLES: readonly (Whole | AppendOnly)[] = [
   { table: "exam", parent: "patient_id", failure: "No se pudieron unir los exámenes; no se cambió nada." },
   { table: "payment", columns: ["id", "patient_id", "cents", "date"], failure: "No se pudieron unir los pagos; no se cambió nada." },
+  { table: "product", failure: "No se pudieron unir los productos; no se cambió nada." },
+  {
+    table: "stock_movement",
+    columns: ["id", "product_id", "quantity", "kind", "date", "unit_cost", "reason"],
+    failure: "No se pudieron unir los movimientos de inventario; no se cambió nada.",
+  },
 ];
-const WHOLE = TABLES.filter((t): t is Whole => "parent" in t);
+const WHOLE = TABLES.filter((t): t is Whole => !("columns" in t));
 const APPEND_ONLY = TABLES.filter((t): t is AppendOnly => "columns" in t);
 
 /** The same queries work for the local database and for a file from another device. */
@@ -31,7 +37,7 @@ const QUERIES = [
   `SELECT c.key, c.value, coalesce(m.device, ''), coalesce(m.number, 0) FROM (
      ${FIELDS.map((c) => `SELECT 'patient/' || id || '/${c}' AS key, ${c} AS value FROM patient`).join(" UNION ALL ")}
      UNION ALL SELECT 'setting/' || key, value FROM setting
-     ${WHOLE.map((t) => `UNION ALL SELECT '${t.table}/' || ${t.parent} || '/' || id, data FROM ${t.table}`).join(" ")}
+     ${WHOLE.map((t) => `UNION ALL SELECT '${t.table}/' || ${t.parent ? `${t.parent} || '/' || ` : ""}id, data FROM ${t.table}`).join(" ")}
    ) c LEFT JOIN mark m ON m.key = c.key`,
   ...APPEND_ONLY.map((t) => `SELECT ${t.columns.join(", ")} FROM ${t.table}`),
 ];
@@ -160,12 +166,13 @@ export function apply(database: Database, remotes: State[], choices: Choices): P
     }
     // The patients are already written above. A failed write must not let the row out in its error.
     for (const t of TABLES) {
-      if ("parent" in t) {
+      if (!("columns" in t)) {
         // The whole value is replaced, never a part of it.
         for (const [key, c] of changedFields.filter(([k]) => k.startsWith(`${t.table}/`))) {
-          const [, parent, id] = key.split("/");
+          const ids = key.split("/").slice(1);
+          const columns = t.parent ? [t.parent, "id"] : ["id"];
           await quietWrite(
-            tx.run(sql`INSERT INTO ${sql.raw(t.table)} (id, ${sql.raw(t.parent)}, data) VALUES (${id}, ${parent}, ${c.value})
+            tx.run(sql`INSERT INTO ${sql.raw(t.table)} (${sql.raw(columns.join(", "))}, data) VALUES (${sql.join([...ids, c.value].map((v) => sql`${v}`), sql`, `)})
               ON CONFLICT (id) DO UPDATE SET data = excluded.data`),
             t.failure,
           );

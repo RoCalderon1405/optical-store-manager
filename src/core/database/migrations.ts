@@ -45,6 +45,7 @@ export const MIGRATIONS: readonly string[] = [
    ) STRICT;`,
   patientDetails(),
   exams(),
+  inventory(),
 ];
 
 /**
@@ -117,4 +118,40 @@ function exams() {
    -- They would reappear when merging.
    CREATE TRIGGER exam_no_delete BEFORE DELETE ON exam
      BEGIN SELECT RAISE(ABORT, 'Los exámenes no se borran'); END;`;
+}
+
+/**
+ * Version 6: inventory. A product is a single mergeable value, like an exam. A movement is only added:
+ * the stock is the sum of its quantities and is not stored.
+ */
+function inventory() {
+  const write = advance + mark("'product/' || NEW.id");
+  return `
+   CREATE TABLE product (
+     id TEXT PRIMARY KEY NOT NULL,
+     data TEXT NOT NULL CHECK (json_valid(data))
+   ) STRICT;
+   CREATE TABLE stock_movement (
+     id TEXT PRIMARY KEY NOT NULL,
+     product_id TEXT NOT NULL REFERENCES product (id),
+     quantity INTEGER NOT NULL CHECK (quantity <> 0),
+     kind TEXT NOT NULL CHECK (kind IN ('Inicial', 'Entrada', 'Salida', 'Ajuste')),
+     date TEXT NOT NULL CHECK (date GLOB '????-??-??'),
+     unit_cost INTEGER CHECK (unit_cost >= 0),
+     reason TEXT NOT NULL,
+     CHECK (CASE kind WHEN 'Salida' THEN quantity < 0 WHEN 'Ajuste' THEN 1 ELSE quantity > 0 END)
+   ) STRICT;
+   CREATE INDEX stock_movement_product ON stock_movement (product_id);
+   ${trigger("product_new", "INSERT ON product", write)}
+   ${trigger("product_data", "UPDATE OF data ON product", write, " AND NEW.data IS NOT OLD.data")}
+   CREATE TRIGGER product_same_id BEFORE UPDATE OF id ON product WHEN NEW.id IS NOT OLD.id
+     BEGIN SELECT RAISE(ABORT, 'El identificador no se cambia'); END;
+   -- They would reappear when merging.
+   CREATE TRIGGER product_no_delete BEFORE DELETE ON product
+     BEGIN SELECT RAISE(ABORT, 'Los productos no se borran'); END;
+   ${trigger("stock_movement_new", "INSERT ON stock_movement", advance)}
+   CREATE TRIGGER stock_movement_no_update BEFORE UPDATE ON stock_movement
+     BEGIN SELECT RAISE(ABORT, 'Los movimientos no se editan'); END;
+   CREATE TRIGGER stock_movement_no_delete BEFORE DELETE ON stock_movement
+     BEGIN SELECT RAISE(ABORT, 'Los movimientos no se borran'); END;`;
 }

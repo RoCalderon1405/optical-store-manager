@@ -3,7 +3,7 @@ import { type Database, DatabaseError, type Transaction } from "../../core/datab
 import { changePassword, decrypt, encrypt, EncryptionError, type Keys, type Secret } from "../../core/encryption/encryption";
 import { GoogleError } from "../../core/google/auth";
 import {
-  type Choices, compare, type Comparison, type Conflict, type DeviceState, mergeRemains, mergeVectors, observe, overdue, PaymentMismatchError, recordBackup,
+  type Choices, compare, type Comparison, type Conflict, type DeviceState, mergeRemains, mergeVectors, observe, overdue, RowMismatchError, recordBackup,
   sameState, type State, surplus, type Vector,
 } from "./domain";
 import { apply, mergeCopies, nextUpload, PASSWORD_KEY, readDeviceState, readFile, readLocal, readMergeCopy, readPassword, readVector, savePassword, writeDeviceState } from "./repository";
@@ -167,7 +167,7 @@ export async function sync(context: Context & { choices?: Choices; now?: Date })
   try {
     ({ changed, conflicts } = await apply(database, remotes.map((r) => r.state), choices));
   } catch (e) {
-    if (!(e instanceof PaymentMismatchError)) throw e;
+    if (!(e instanceof RowMismatchError)) throw e;
     mismatch = true;
     notices.push({ file: "", code: e.code, message: e.message });
   }

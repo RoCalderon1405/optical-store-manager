@@ -15,6 +15,7 @@ import { registrationLink } from "../modules/patients/registration";
 import { type Nav, Patients } from "../modules/patients/screens/Patients";
 import type { Store } from "../modules/store/domain";
 import { BrandMark } from "../modules/store/screens/BrandMark";
+import { ProductValue } from "../modules/inventory/screens/ProductValue";
 import { BrandValue } from "../modules/store/screens/BrandValue";
 import { Settings } from "../modules/store/screens/Settings";
 import { loadStore } from "../modules/store/use-cases";
@@ -122,7 +123,7 @@ export function Shell({ database, keys, onKeys, store, onStore, lock }: {
           <Button variant="text" className="back" onClick={() => guard(() => leave(""))}>‹ Volver</Button>
           <h1 ref={heading} tabIndex={-1}>Respaldo</h1>
           <Backup database={database} session={session} onDirty={onDirty}
-            views={{ exam: (value) => <ExamValue value={value} />, brand: (value) => <BrandValue value={value} /> }}
+            views={{ exam: (value) => <ExamValue value={value} />, product: (value) => <ProductValue value={value} />, brand: (value) => <BrandValue value={value} /> }}
             onMerged={() => {
               setVersion((n) => n + 1);
               // Only the looks: if they cannot be read now, the next start shows them.

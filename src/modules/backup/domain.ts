@@ -8,7 +8,7 @@ export type Field = { value: string; device: string; number: number };
 export type Row = Record<string, string | number | null>;
 export type State = {
   vector: Vector;
-  /** `patient/<id>/<field>`, `setting/<key>` and `exam/<patientId>/<examId>` (a whole exam). */
+  /** `patient/<id>/<field>`, `setting/<key>` and, for whole rows, `exam/<patientId>/<examId>` and `product/<id>`. */
   fields: Record<string, Field>;
   /** Table → id → row, of the append-only tables. */
   rows: Record<string, Record<string, Row>>;
@@ -23,11 +23,14 @@ export type Conflict = {
 /** conflict id → chosen value. */
 export type Choices = Record<string, string>;
 
-export class PaymentMismatchError extends Error {
-  readonly code = "payment-mismatch";
-  constructor() {
-    super("Un mismo pago aparece con datos distintos; no se cambió nada.");
-    this.name = "PaymentMismatchError";
+/** What one row of each append-only table is called. */
+const ROW_NAMES: Record<string, string> = { payment: "Un mismo pago", stock_movement: "Un mismo movimiento de inventario" };
+
+export class RowMismatchError extends Error {
+  readonly code = "row-mismatch";
+  constructor(table: string) {
+    super(`${ROW_NAMES[table] ?? "Un mismo registro"} aparece con datos distintos; no se cambió nada.`);
+    this.name = "RowMismatchError";
   }
 }
 
@@ -66,8 +69,7 @@ function mergeRows(states: State[]) {
       const all = (rows[table] ??= {});
       for (const [id, row] of Object.entries(byId)) {
         const other = all[id];
-        // Payments are the only such table, so the message names them.
-        if (other && Object.keys(row).some((column) => row[column] !== other[column])) throw new PaymentMismatchError();
+        if (other && Object.keys(row).some((column) => row[column] !== other[column])) throw new RowMismatchError(table);
         all[id] = row;
       }
     }

@@ -41,7 +41,7 @@ test("migrating from version 2 keeps the data and the password, with no access y
 
   expect(await openDb(page)).toBe("opened");
   const added = ["email", "birth_date", "guardian_name", "guardian_phone"];
-  expect(await readState(page)).toEqual({ ...before, version: "5", columns: [...before.columns, ...added] });
+  expect(await readState(page)).toEqual({ ...before, version: "6", columns: [...before.columns, ...added] });
   expect(await saved(page)).toEqual({ access: 0, settings: 1 });
 });
 
@@ -192,7 +192,7 @@ test("a file of an older version is migrated while opening it", async ({ launch 
   const b = await withDatabase(await launch("b"));
   await openDb(b);
   expect(await openFile(b, file, { password: PASSWORD })).toBe("opened");
-  expect(await readState(b)).toMatchObject({ version: "5", patients: ["Persona Ficticia"] });
+  expect(await readState(b)).toMatchObject({ version: "6", patients: ["Persona Ficticia"] });
   expect(await unlock(b, PASSWORD)).toBe("opened");
 });
 

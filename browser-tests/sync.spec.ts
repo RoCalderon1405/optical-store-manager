@@ -591,8 +591,8 @@ test("the same payment with different data applies nothing", async ({ launch }) 
   await addPayment(b, id, 999, repeated);
   await sync(a);
   const before = await snapshot(b);
-  expect(await importInto(b, await exportFrom(a))).toEqual({ error: "payment-mismatch" });
-  expect(await sync(b)).toMatchObject({ changed: false, notices: ["payment-mismatch"], uploaded: true });
+  expect(await importInto(b, await exportFrom(a))).toEqual({ error: "row-mismatch" });
+  expect(await sync(b)).toMatchObject({ changed: false, notices: ["row-mismatch"], uploaded: true });
   expect(await snapshot(b)).toEqual(before);
 });
 
@@ -618,7 +618,7 @@ test("a payment with the same id and any one column different leaves everything 
     await restore(start);
     await pay(patientId, cents, date);
     const before = await fingerprint(a);
-    expect(await importInto(a, file)).toEqual({ error: "payment-mismatch" });
+    expect(await importInto(a, file)).toEqual({ error: "row-mismatch" });
     expect(await fingerprint(a)).toBe(before);
   }
 });
@@ -1831,3 +1831,109 @@ for (const keeps of ["voided", "corrected"] as const)
     for (const p of [a, b]) expect(await examsOf(p, id)).toEqual([stays]);
     expect(await examRows(a)).toEqual(await examRows(b));
   });
+
+const PRODUCT = { sku: "AR-01", category: "", description: "Armazón ficticio", model: "", cost: null as number | null, price: 50000, minimum: 0, active: true };
+const addProduct = (p: Page, initial = 0, changes: Partial<typeof PRODUCT> = {}) =>
+  p.evaluate(
+    async ({ data, initial }) => (await window.testApi.inventory.createProduct(window.database, data, "2026-12-23", initial)).id,
+    { data: { ...PRODUCT, ...changes }, initial },
+  );
+const editProduct = (p: Page, id: string, price: number) =>
+  p.evaluate(async ({ id, price }) => {
+    const { product } = await window.testApi.inventory.readProduct(window.database, id);
+    await window.testApi.inventory.updateProduct(window.database, id, product, { ...product, price });
+  }, { id, price });
+const enter = (p: Page, productId: string, quantity: number) =>
+  p.evaluate(async (v) => void (await window.testApi.inventory.recordMovement(window.database, { ...v, kind: "Entrada" }, "2026-12-23")), { productId, quantity });
+const stock = async (p: Page) =>
+  (await p.evaluate(() => window.testApi.inventory.listProducts(window.database))).products.map((x) => [x.id, x.price, x.stock]).sort();
+const inventoryRows = (p: Page) =>
+  p.evaluate(async () => {
+    const rows = async (c: string) => (await window.database.db.values(window.testApi.sql.raw(c))) as unknown as (string | number)[][];
+    return { products: await rows("SELECT * FROM product ORDER BY id"), movements: await rows("SELECT * FROM stock_movement ORDER BY id") };
+  });
+
+test("updating from version 5 keeps everything, writes nothing and an old backup still imports", async ({ launch }) => {
+  const [a, b] = await pairAt(launch, 5);
+  const old = await b.evaluate(async () => Array.from(await window.testApi.encryption.encrypt(window.keys, await window.database.exportBytes())));
+  const before = await history(a);
+  await upgrade(a);
+  expect(await history(a)).toEqual(before);
+  expect(await inventoryRows(a)).toEqual({ products: [], movements: [] });
+  const id = await addProduct(a, 2);
+  expect(await importInto(a, old)).toEqual({ changed: false, conflicts: [] });
+  expect(await stock(a)).toEqual([[id, 50000, 2]]);
+});
+
+test("products and movements of two devices are merged, and the same file twice changes nothing", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const [a, b] = (await team(launch, drive, ["phone", "computer"])).pages as [Page, Page];
+  const id = await addProduct(a, 5);
+  await syncAll([a, b]);
+  await enter(a, id, 2);
+  await enter(b, id, 3);
+  const second = await addProduct(b, 1, { sku: "AR-02" });
+  await syncAll([a, b]);
+  for (const p of [a, b]) expect(await stock(p)).toEqual([[id, 50000, 10], [second, 50000, 1]].sort());
+  expect(await inventoryRows(a)).toEqual(await inventoryRows(b));
+
+  await enter(b, id, 1);
+  const file = await exportFrom(b);
+  expect(await importInto(a, file)).toEqual({ changed: true, conflicts: [] });
+  const after = await fingerprint(a);
+  expect(await importInto(a, file)).toEqual({ changed: false, conflicts: [] });
+  expect(await fingerprint(a)).toBe(after);
+  drive.checkPrivacy();
+});
+
+test("two changes to the same product ask which one stays, keeping the movements of both", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const [a, b] = (await team(launch, drive, ["phone", "computer"])).pages as [Page, Page];
+  const id = await addProduct(a, 5);
+  await syncAll([a, b]);
+  await editProduct(a, id, 60000);
+  await editProduct(b, id, 70000);
+  await enter(a, id, 1);
+  await sync(a);
+  const before = await inventoryRows(b);
+  const { conflicts } = await sync(b);
+  expect(conflicts.map((c) => c.key)).toEqual([`product/${id}`]);
+  expect(await inventoryRows(b)).toEqual(before);
+  await sync(b, choose(conflicts, conflicts[0]!.options.find((o) => !o.here)!.value));
+  await syncAll([a, b]);
+  for (const p of [a, b]) expect(await stock(p)).toEqual([[id, 60000, 6]]);
+});
+
+test("a movement that cannot be written, or with the same id and other data, changes nothing", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const [a, b] = (await team(launch, drive, ["phone", "computer"])).pages as [Page, Page];
+  const id = await addProduct(a);
+  await syncAll([a, b]);
+  const move = (p: Page, quantity: number) =>
+    p.evaluate(
+      async (v) => void (await window.database.db.run(window.testApi.sql`INSERT INTO stock_movement VALUES ('same', ${v.id}, ${v.quantity}, 'Entrada', '2026-12-23', NULL, '')`)),
+      { id, quantity },
+    );
+  // The file brings a new product and then the movement: neither gets in.
+  await addProduct(a, 1, { sku: "AR-02" });
+  await move(a, 1);
+  const file = await exportFrom(a);
+  await b.evaluate(() => window.database.db.run(window.testApi.sql`CREATE TEMP TRIGGER boom BEFORE INSERT ON stock_movement BEGIN SELECT RAISE(ABORT, 'boom'); END`));
+  const before = await fingerprint(b);
+  const message = await b.evaluate(
+    (file) => window.testApi.backup.importFile({ database: window.database, keys: window.keys, file: new Uint8Array(file) }).then(() => "ok", (e: Error) => e.message),
+    file,
+  );
+  expect(message).toBe("No se pudieron unir los movimientos de inventario; no se cambió nada.");
+  expect(await fingerprint(b)).toBe(before);
+  await b.evaluate(() => window.database.db.run(window.testApi.sql`DROP TRIGGER boom`));
+
+  await move(b, 2);
+  const unchanged = await fingerprint(b);
+  const mismatch = await b.evaluate(
+    (file) => window.testApi.backup.importFile({ database: window.database, keys: window.keys, file: new Uint8Array(file) }).then(() => "ok", (e: Error) => e.message),
+    file,
+  );
+  expect(mismatch).toBe("Un mismo movimiento de inventario aparece con datos distintos; no se cambió nada.");
+  expect(await fingerprint(b)).toBe(unchanged);
+});
