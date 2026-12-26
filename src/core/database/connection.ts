@@ -23,7 +23,10 @@ export type Database = {
   replace(bytes: Uint8Array): Promise<void>;
   /** Queries another file (validated and migrated apart) without touching the database. */
   read(bytes: Uint8Array, queries: readonly string[]): Promise<unknown[][][]>;
-  /** `db.transaction` with a local copy for undoing: `copy` is called before the first write. */
+  /**
+   * `db.transaction` with a local copy for undoing: `copy` is called before the first write.
+   * The previous copy is deleted only once the transaction is in.
+   */
   withCopy<T>(work: (tx: Transaction, copy: () => Promise<void>) => Promise<T>): Promise<T>;
   /** Local copies made before migrating, replacing or merging. */
   copies(): Promise<string[]>;
@@ -76,19 +79,20 @@ async function create(migrations: readonly string[]): Promise<Database> {
   }
   const query = (sql: string, params: unknown[], method: Method) => request("query", sql, params, method);
   const db = drizzle((sql, params, method) => enqueue(() => query(sql, params, method)));
-  db.transaction = (work, config) =>
-    enqueue(async () => {
-      let alive = true;
-      const own = drizzle(async (sql, params, method) => {
-        if (!alive) throw new DatabaseError("failure", "La transacción ya terminó.");
-        return query(sql, params, method);
-      });
-      try {
-        return await own.transaction(work, config);
-      } finally {
-        alive = false;
-      }
+  /** Only for whoever already has its turn in the queue. */
+  const transact: SqliteRemoteDatabase["transaction"] = async (work, config) => {
+    let alive = true;
+    const own = drizzle(async (sql, params, method) => {
+      if (!alive) throw new DatabaseError("failure", "La transacción ya terminó.");
+      return query(sql, params, method);
     });
+    try {
+      return await own.transaction(work, config);
+    } finally {
+      alive = false;
+    }
+  };
+  db.transaction = (work, config) => enqueue(() => transact(work, config));
 
   try {
     await request("open", migrations);
@@ -106,8 +110,20 @@ async function create(migrations: readonly string[]): Promise<Database> {
     exportBytes: () => enqueue(() => request("exportBytes")),
     replace: (bytes) => enqueue(() => request("replace", bytes)),
     read: (bytes, queries) => enqueue(() => request("read", bytes, queries)),
-    // No queueing: the transaction already has its turn.
-    withCopy: (work) => db.transaction((tx) => work(tx, () => request("copy"))),
+    // One turn for both, so another merge's copy cannot appear before this one is settled.
+    withCopy: (work) =>
+      enqueue(async () => {
+        let copy: string | undefined;
+        let merged = false;
+        try {
+          const result = await transact((tx) => work(tx, async () => void (copy = await request("copy"))));
+          merged = true;
+          return result;
+        } finally {
+          // A failed cleanup leaves an extra copy, never a failed merge.
+          if (copy) await request("settleCopy", copy, merged).catch(() => {});
+        }
+      }),
     copies: () => enqueue(() => request("copies")),
     exportCopy: (name) => enqueue(() => request("exportCopy", name)),
     close: () =>

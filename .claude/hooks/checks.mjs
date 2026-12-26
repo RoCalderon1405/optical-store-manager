@@ -7,14 +7,16 @@ import path from "node:path";
 const root = process.env.CLAUDE_PROJECT_DIR || path.resolve(import.meta.dirname, "../..");
 const fallow = path.resolve(import.meta.dirname, "../../node_modules/fallow/bin/fallow");
 const input = JSON.parse(readFileSync(0, "utf8"));
-// `git push`, also with options before `push` (`git -C dir push`) or after another command.
-const PUSH = /\bgit(?:\.exe)?(?:\s+-[cC]\s+(?:"[^"]*"|'[^']*'|\S+)|\s+--?[\w-]+(?:=\S+)?)*\s+push(?![\w-])/;
+// `git push`, also with options before `push` (`git -C dir push`) or after another command,
+// and with the executable quoted (`& "git.exe" push`).
+const PUSH = /\bgit(?:\.exe)?["']?(?:\s+-[cC]\s+(?:"[^"]*"|'[^']*'|\S+)|\s+--?[\w-]+(?:=\S+)?)*\s+push(?![\w-])/;
 
 switch (input.hook_event_name) {
   case "Stop":
   case "SubagentStop":
     // `stop_hook_active`: this stop already follows a block, so blocking again could loop.
-    if (!input.stop_hook_active && srcChanged()) check();
+    // The reviewer is read-only: it could not fix what blocks it.
+    if (!input.stop_hook_active && input.agent_type !== "reviewer" && srcChanged()) check();
     break;
   case "PreToolUse":
     if (PUSH.test(input.tool_input?.command ?? "")) check();

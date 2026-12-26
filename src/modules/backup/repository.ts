@@ -103,10 +103,11 @@ export async function savePassword(db: Database["db"] | Transaction, value: stri
 
 const MERGE_COPY = /^\/copy-before-merge-(\d{4}-\d\d-\d\dT\d\d)-(\d\d)-(\d\d\.\d{3}Z)\.sqlite3$/;
 
-/** The local copy made before the last merge, with what tells whether that merge is still here. */
-export async function readMergeCopy(database: Database) {
-  const name = (await database.copies()).filter((n) => MERGE_COPY.test(n)).at(-1);
-  if (!name) return;
+/** Newest first. Normally there is one; an interrupted merge can leave more. */
+export const mergeCopies = async (database: Database) => (await database.copies()).filter((n) => MERGE_COPY.test(n)).reverse();
+
+/** A local copy made before a merge, with what tells whether that merge is still here. */
+export async function readMergeCopy(database: Database, name: string) {
   const [version, local, password] = await database.read(await database.exportCopy(name), [
     QUERIES[0]!, "SELECT device FROM local", "SELECT value FROM setting WHERE key = 'password'",
   ]);

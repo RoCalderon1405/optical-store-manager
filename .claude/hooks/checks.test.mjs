@@ -126,11 +126,11 @@ test("detects dead code", () => {
 
 test("checks before a push, and only then", () => {
   write("src/common/unused.ts", "export const nobody = 1;\n");
-  for (const command of ["git push -u origin x", "npm test && git push", `git -C "a b" push`, "git -c k=v --no-pager push"]) {
+  for (const command of ["git push -u origin x", "npm test && git push", `git -C "a b" push`, "git -c k=v --no-pager push", "& 'git' push", `"git" push`, `& "C:\\Program Files\\Git\\cmd\\git.exe" push`]) {
     assertFails(push(command), /unused/);
     assertFails(push(command, "PowerShell"), /unused/);
   }
-  for (const command of ["git status", "git stash push", "git log --grep push", "npm run push"]) {
+  for (const command of ["git status", "git stash push", "git log --grep push", "npm run push", `git commit -m "push"`, `& "git" status`]) {
     assertPasses(push(command));
   }
 });
@@ -148,4 +148,5 @@ test("on stop, checks only when src/ has changes, and never twice", () => {
   assertFails(stop(), /unused/);
   assertFails(stop({ hook_event_name: "SubagentStop" }), /unused/);
   assertPasses(stop({ stop_hook_active: true }));
+  assertPasses(stop({ hook_event_name: "SubagentStop", agent_type: "reviewer" }));
 });

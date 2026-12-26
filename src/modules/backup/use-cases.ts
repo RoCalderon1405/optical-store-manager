@@ -6,7 +6,7 @@ import {
   type Choices, compare, type Comparison, type Conflict, type DeviceState, mergeRemains, mergeVectors, observe, overdue, PaymentMismatchError, recordBackup,
   sameState, type State, surplus, type Vector,
 } from "./domain";
-import { apply, nextUpload, PASSWORD_KEY, readDeviceState, readFile, readLocal, readMergeCopy, readPassword, readVector, savePassword, writeDeviceState } from "./repository";
+import { apply, mergeCopies, nextUpload, PASSWORD_KEY, readDeviceState, readFile, readLocal, readMergeCopy, readPassword, readVector, savePassword, writeDeviceState } from "./repository";
 
 /** What is used of Drive. It only receives encrypted bytes and names without personal data. */
 export type Drive = {
@@ -195,11 +195,12 @@ export async function importFile({ database, keys, file, choices = {} }: { datab
 
 /** The last merge, while it can be undone. */
 export async function lastMerge(database: Database) {
-  const copy = await readMergeCopy(database);
-  if (!copy) return;
   const { state, device } = await readLocal(database);
-  if (!mergeRemains(copy, { device, vector: state.vector })) return;
-  return { name: copy.name, time: copy.time, password: copy.password, otherPassword: copy.password !== state.fields[PASSWORD_KEY]?.value };
+  for (const name of await mergeCopies(database)) {
+    const copy = await readMergeCopy(database, name);
+    if (mergeRemains(copy, { device, vector: state.vector }))
+      return { name, time: copy.time, password: copy.password, otherPassword: copy.password !== state.fields[PASSWORD_KEY]?.value };
+  }
 }
 export type LastMerge = NonNullable<Awaited<ReturnType<typeof lastMerge>>>;
 

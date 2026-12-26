@@ -1652,7 +1652,7 @@ test("only a merge that is here can be undone: not one that failed, a migration 
   await b.evaluate(() => window.database.db.run(window.testApi.sql`CREATE TEMP TRIGGER boom BEFORE INSERT ON patient BEGIN SELECT RAISE(ABORT, 'boom'); END`));
   expect(await importInto(b, file)).toHaveProperty("error");
   await b.evaluate(() => window.database.db.run(window.testApi.sql`DROP TRIGGER boom`));
-  expect(await copies(b)).toEqual([expect.stringContaining("/copy-before-merge-")]);
+  expect(await copies(b)).toEqual([]);
   expect(await lastMerge(b)).toBeUndefined();
 
   await a.evaluate(async () => window.database.replace(await window.database.exportBytes()));
@@ -1660,6 +1660,84 @@ test("only a merge that is here can be undone: not one that failed, a migration 
   expect(await openDb(a, ["CREATE TABLE extra (id INTEGER) STRICT"])).toBe("opened");
   expect(await copies(a)).toEqual([expect.stringContaining("/copy-before-migrate-"), expect.stringContaining("/copy-before-replace-")]);
   expect(await lastMerge(a)).toBeUndefined();
+});
+
+/** Imports, from now on failing when it writes a patient. */
+const failingImport = async (p: Page, file: number[]) => {
+  await p.evaluate(() => window.database.db.run(window.testApi.sql`CREATE TEMP TRIGGER boom BEFORE INSERT ON patient BEGIN SELECT RAISE(ABORT, 'boom'); END`));
+  expect(await importInto(p, file)).toHaveProperty("error");
+  await p.evaluate(() => window.database.db.run(window.testApi.sql`DROP TRIGGER boom`));
+};
+
+test("a merge that fails halfway does not take away the undo of the previous one", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const [a, b] = (await team(launch, drive, ["phone", "computer"])).pages as [Page, Page];
+  await addPatient(a);
+  await addPatient(b, undefined, "Fulana Ficticia");
+  const before = await snapshot(b);
+  await importInto(b, await exportFrom(a));
+  const { name } = (await lastMerge(b))!;
+
+  await addPatient(a, undefined, "Mengana Ficticia");
+  await failingImport(b, await exportFrom(a));
+  expect(await copies(b)).toEqual([name]);
+  expect((await lastMerge(b))!.name).toBe(name);
+  expect(await undoLast(b, name, false)).toBe("undone");
+  expect(await snapshot(b)).toEqual(before);
+});
+
+test("copies left by interrupted merges do not hide the last one, and the next merge removes them", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const initialTeam = await team(launch, drive, ["phone", "computer"]);
+  const [a, b] = initialTeam.pages as [Page, Page];
+  await addPatient(a);
+  await importInto(b, await exportFrom(a));
+  const { name: first } = (await lastMerge(b))!;
+
+  // Closed after the copy of the next merge and before it got in.
+  await addPatient(a, undefined, "Fulana Ficticia");
+  const file = await exportFrom(a);
+  await b.evaluate((file) => {
+    const slow: typeof window.database = {
+      ...window.database,
+      withCopy: (work) =>
+        window.database.withCopy((tx, copy) =>
+          work(tx, async () => {
+            await copy();
+            window.halfway = true;
+            await new Promise(() => {});
+          })),
+    };
+    void window.testApi.backup.importFile({ database: slow, keys: window.keys, file: new Uint8Array(file) });
+  }, file);
+  await b.waitForFunction(() => window.halfway);
+  await b.context().close();
+  const other = await withDatabase(await launch("computer"));
+  expect(await openDb(other)).toBe("opened");
+  await openKeys(other, initialTeam.file, initialTeam.code);
+  expect(await copies(other)).toHaveLength(2);
+  expect((await lastMerge(other))!.name).toBe(first);
+
+  // The merge gets in but the cleanup after it fails: it still counts, and it is the one to undo.
+  await other.evaluate(() => {
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (this: Worker, message: { op: string }) {
+      post.call(this, message.op === "settleCopy" ? { ...message, op: "broken" } : message);
+    } as typeof post;
+  });
+  expect(await importInto(other, file)).toEqual({ changed: true, conflicts: [] });
+  const left = await copies(other);
+  expect(left).toHaveLength(3);
+  expect((await lastMerge(other))!.name).toBe(left.at(-1));
+
+  await closeDb(other);
+  await other.reload();
+  await other.waitForFunction(() => !!window.testApi);
+  expect(await openDb(other)).toBe("opened");
+  await openKeys(other, initialTeam.file, initialTeam.code);
+  await addPatient(a, undefined, "Mengana Ficticia");
+  expect(await importInto(other, await exportFrom(a))).toEqual({ changed: true, conflicts: [] });
+  expect(await copies(other)).toEqual([(await lastMerge(other))!.name]);
 });
 
 test("undoing a merge that changed the password brings back the previous one", async ({ launch }) => {
