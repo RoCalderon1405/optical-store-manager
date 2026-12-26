@@ -52,7 +52,7 @@ export function ProductRecord({ database, version, product: p, wide, onBack, onE
           {p.active && <StockNote product={p} />}
         </p>
         <dl>
-          <div><dt>Precio</dt><dd>{pesos(p.price)}</dd></div>
+          <div><dt>Precio</dt><dd>{p.price === null ? "Sin precio" : pesos(p.price)}</dd></div>
           <div><dt>Costo</dt><dd>{p.cost === null ? "Sin dato" : pesos(p.cost)}</dd></div>
           <div><dt>Existencia mínima</dt><dd>{p.minimum || "Sin aviso"}</dd></div>
         </dl>

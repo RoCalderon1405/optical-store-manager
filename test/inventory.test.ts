@@ -13,6 +13,13 @@ describe("a product", () => {
     expect(productSchema.parse({ ...draft, sku: "  AR-01 ", description: " Armazón   ficticio ", cost: null })).toEqual({ ...draft, cost: null });
     expect(productSchema.parse({ ...draft, sku: "", category: "", model: "", cost: 0, price: 0 })).toMatchObject({ cost: 0, price: 0 });
   });
+  it("may have no price, which is not zero, and stores and reads it back as such", () => {
+    const unpriced = productSchema.parse({ ...draft, price: null });
+    expect(unpriced.price).toBeNull();
+    expect(parseProduct(productData(unpriced))).toEqual(unpriced);
+    expect(productData(unpriced)).toBe(productData({ ...unpriced }));
+    expect(productData(unpriced)).toContain('"price":null');
+  });
   it("is refused with messages in Spanish", () => {
     expect(messages(productSchema.safeParse({ ...draft, description: "  ", cost: -1, price: 10.5, minimum: -1 }))).toEqual([
       ["description", "Escribe la descripción"],
@@ -20,7 +27,6 @@ describe("a product", () => {
       ["price", "Escribe una cantidad válida"],
       ["minimum", "No puede ser negativo"],
     ]);
-    expect(productSchema.safeParse({ ...draft, price: null }).success).toBe(false);
     expect(messages(productSchema.safeParse({ ...draft, price: NaN }))).toEqual([["price", "Escribe una cantidad válida"]]);
     for (const quantity of [-1, 1.5]) expect(initialStockSchema.safeParse(quantity).success).toBe(false);
   });

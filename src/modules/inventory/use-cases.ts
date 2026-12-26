@@ -1,9 +1,11 @@
-/** Listing, creating and editing products, and moving their stock. Neither is deleted. */
+/** Listing, creating, importing and editing products, and moving their stock. Neither is deleted. */
 import type { Database, Transaction } from "../../core/database/connection";
 import {
   initialStockSchema, isLow, type Movement, type MovementDraft, movementSchema, NotEnoughStockError, type Product, productData, type ProductDraft,
   productSchema, readableMovement, RepeatedSkuError, skuKey, sortMovements, stockByProduct,
 } from "./domain";
+import { readSheet } from "../../shared/xlsx";
+import { classify, identityKey, type ImportEntry, type ImportRow, SHEET, takenKeys } from "./import";
 import { insertMovement, products, readMovements, readProductRow, readProducts, readQuantities } from "./repository";
 
 export type StockedProduct = Product & { stock: number; low: boolean };
@@ -36,17 +38,51 @@ async function refuseRepeatedSku(tx: Transaction, sku: string, except?: string) 
     throw new RepeatedSkuError();
 }
 
+/** The only way a product is added. Whoever calls it checks first that it is not there already. */
+async function addProduct(tx: Transaction, draft: ProductDraft, today: string, initialStock: number): Promise<Product> {
+  const result = productSchema.parse(draft);
+  const quantity = initialStockSchema.parse(initialStock);
+  const id = crypto.randomUUID();
+  await products.insert(tx, { id, data: productData(result) });
+  if (quantity) await insertMovement(tx, { id: crypto.randomUUID(), productId: id, quantity, kind: "Inicial", date: today, unitCost: result.cost, reason: "" });
+  return { id, ...result };
+}
+
 /** With initial stock, both are saved or neither. */
 export function createProduct(database: Database, draft: ProductDraft, today: string, initialStock = 0): Promise<Product> {
   return database.db.transaction(async (tx) => {
-    const result = productSchema.parse(draft);
-    const quantity = initialStockSchema.parse(initialStock);
-    await refuseRepeatedSku(tx, result.sku);
-    const id = crypto.randomUUID();
-    await products.insert(tx, { id, data: productData(result) });
-    if (quantity) await insertMovement(tx, { id: crypto.randomUUID(), productId: id, quantity, kind: "Inicial", date: today, unitCost: result.cost, reason: "" });
-    return { id, ...result };
+    await refuseRepeatedSku(tx, productSchema.parse(draft).sku);
+    return addProduct(tx, draft, today, initialStock);
   });
+}
+
+/** The report of an Excel file against what is stored now. It writes nothing. */
+export async function readImport(database: Database, file: Uint8Array): Promise<ImportEntry[]> {
+  const rows = await readSheet(file, SHEET);
+  return classify(rows, (await listProducts(database)).products);
+}
+
+/**
+ * Adds the chosen rows, all or none, after a local copy. What is there by now (imported before, another tab,
+ * a merge) is skipped, never changed.
+ */
+export function importProducts(database: Database, rows: readonly ImportRow[], today: string): Promise<{ added: number; skipped: number }> {
+  return database.withCopy(async (tx, copy) => {
+    const taken = takenKeys((await readProducts(tx)).values);
+    const fresh: { draft: ProductDraft; stock: number }[] = [];
+    for (const { importable, draft, stock } of rows) {
+      if (!importable || stock === null) throw new Error("Una de las filas elegidas no se puede importar; no se importó nada.");
+      const parsed = productSchema.parse(draft);
+      const key = identityKey(parsed);
+      if (taken.has(key)) continue;
+      taken.add(key);
+      fresh.push({ draft: parsed, stock });
+    }
+    // With nothing to add, the copy of the previous import stays.
+    if (fresh.length) await copy();
+    for (const { draft, stock } of fresh) await addProduct(tx, draft, today, stock);
+    return { added: fresh.length, skipped: rows.length - fresh.length };
+  }, "import");
 }
 
 /** A SKU repeated by a merge does not stop editing the rest of the product: only a change of SKU is checked. */

@@ -7,15 +7,17 @@ const DATABASE_FILE = "/database.sqlite3";
 const INCOMING_FILE = "/incoming.sqlite3";
 
 export type Method = "run" | "all" | "values" | "get";
+/** Before what a copy is made whose previous one is kept until the work is in. */
+export type CopyReason = "merge" | "import";
 export type Operations = {
   open: (migrations: readonly string[]) => void;
   query: (sql: string, params: unknown[], method: Method) => { rows: unknown[] };
   exportBytes: () => Uint8Array;
   replace: (bytes: Uint8Array) => void;
   read: (bytes: Uint8Array, queries: readonly string[]) => unknown[][][];
-  copy: () => string;
-  /** After a merge: keeps only its copy if it got in; otherwise removes only that one. */
-  settleCopy: (name: string, merged: boolean) => void;
+  copy: (reason: CopyReason) => string;
+  /** After a merge or an import: of its kind, keeps only this copy if it got in; otherwise removes only this one. */
+  settleCopy: (name: string, done: boolean) => void;
   copies: () => string[];
   exportCopy: (name: string) => Uint8Array;
   close: () => void;
@@ -108,18 +110,19 @@ const copiesFor = (reason: string) => pool!.getFileNames().filter((n) => n.start
 
 /**
  * Writes the new copy before deleting the previous one: if interrupted, a good one remains.
- * The previous merge copy stays until `settleCopy`: the merge may still fail.
+ * The previous merge or import copy stays until `settleCopy`: the work may still fail.
  */
-function saveCopy(reason: "migrate" | "replace" | "merge") {
+function saveCopy(reason: "migrate" | "replace" | CopyReason) {
   const previous = copiesFor(reason);
   const name = `/copy-before-${reason}-${new Date().toISOString().replaceAll(":", "-")}.sqlite3`;
   pool!.importDb(name, pool!.exportFile(DATABASE_FILE));
-  if (reason !== "merge") for (const n of previous) if (n !== name) pool!.unlink(n);
+  if (reason === "migrate" || reason === "replace") for (const n of previous) if (n !== name) pool!.unlink(n);
   return name;
 }
 
-function settleCopy(name: string, merged: boolean) {
-  for (const n of merged ? copiesFor("merge").filter((n) => n !== name) : [name]) pool!.unlink(n);
+function settleCopy(name: string, done: boolean) {
+  const reason = name.startsWith("/copy-before-merge-") ? "merge" : "import";
+  for (const n of done ? copiesFor(reason).filter((n) => n !== name) : [name]) pool!.unlink(n);
 }
 
 function discardIncoming() {
@@ -235,7 +238,7 @@ const operations = {
   exportBytes: () => pool!.exportFile(DATABASE_FILE),
   replace,
   read,
-  copy: () => saveCopy("merge"),
+  copy: saveCopy,
   settleCopy,
   copies: () => pool!.getFileNames().filter((n) => n.startsWith("/copy-")).sort(),
   exportCopy: (name: string) => pool!.exportFile(name),

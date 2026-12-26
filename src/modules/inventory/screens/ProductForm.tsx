@@ -22,12 +22,12 @@ type Typed = { sku: string; category: string; description: string; model: string
 
 const BLANK: Typed = { sku: "", category: "", description: "", model: "", cost: "", price: "", minimum: "0", active: true };
 const typed = ({ sku, category, description, model, cost, price, minimum, active }: ProductDraft): Typed =>
-  ({ sku, category, description, model, cost: cost === null ? "" : typedPesos(cost), price: typedPesos(price), minimum: String(minimum), active });
+  ({ sku, category, description, model, cost: cost === null ? "" : typedPesos(cost), price: price === null ? "" : typedPesos(price), minimum: String(minimum), active });
 /** What cannot be read as money or a number goes as NaN, which the rules refuse at its field. */
 const draftOf = (t: Typed): ProductDraft => ({
   ...t,
   cost: t.cost.trim() ? parsePesos(t.cost) ?? NaN : null,
-  price: parsePesos(t.price) ?? NaN,
+  price: t.price.trim() ? parsePesos(t.price) ?? NaN : null,
   minimum: t.minimum.trim() ? units(t.minimum) : 0,
 });
 
@@ -79,7 +79,6 @@ export function ProductForm({ database, product, list, onDirty, onSaved, onRead,
     const result = productSchema.safeParse(data);
     // Reversed so that the first message of each field is the one that stays.
     for (const issue of [...(result.error?.issues ?? [])].reverse()) found[String(issue.path[0])] = issue.message;
-    if (!draft.price.trim()) found.price = "Escribe el precio";
     const stock = opened ? undefined : initialStockSchema.safeParse(initial.trim() ? units(initial) : 0).error;
     if (stock) found.initial = stock.issues[0]!.message;
     return found;
@@ -134,7 +133,7 @@ export function ProductForm({ database, product, list, onDirty, onSaved, onRead,
       <datalist id="product-categories">{categories.map((c) => <option key={c} value={c} />)}</datalist>
       <Field {...bind("model")} label="Modelo (opcional)" />
       <Field {...bind("cost")} label="Costo en pesos" hint="Déjalo vacío si no lo sabes" inputMode="decimal" />
-      <Field {...bind("price")} label="Precio en pesos" hint="Por ejemplo: 1,250.50" inputMode="decimal" />
+      <Field {...bind("price")} label="Precio en pesos" hint="Déjalo vacío si no lo sabes. Por ejemplo: 1,250.50" inputMode="decimal" />
       <Field {...bind("minimum")} label="Existencia mínima" hint="0 = sin aviso" inputMode="numeric" />
       {!opened && (
         <Field name="initial" label="Existencia inicial (opcional)" hint="Cuántos tienes hoy" inputMode="numeric" autoComplete="off"

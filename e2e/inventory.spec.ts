@@ -69,7 +69,9 @@ test("create, move and edit; money in cents, one movement per tap and the histor
   await press(page, "Guardar producto");
   await expect(field(page, "Descripción")).toBeFocused();
   await expect(field(page, "Descripción")).toHaveAccessibleDescription("Escribe la descripción");
-  await expect(field(page, "Precio en pesos")).toHaveAccessibleDescription(/Escribe el precio/);
+  // The price may be left empty.
+  await expect(field(page, "Precio en pesos")).toHaveAccessibleDescription(/Déjalo vacío si no lo sabes.*1,250\.50/);
+  await expect(field(page, "Precio en pesos")).not.toHaveAttribute("aria-invalid", "true");
   for (const name of ["Costo en pesos", "Precio en pesos"]) await expect(field(page, name)).toHaveAttribute("inputmode", "decimal");
   for (const name of ["Existencia mínima", "Existencia inicial (opcional)"]) await expect(field(page, name)).toHaveAttribute("inputmode", "numeric");
   await fill(page, "Armazón Ficticio Azul", { sku: "AR-01", category: "Armazón", model: "F-100", price: "1,5", cost: "10.555", initial: "1.5" });
@@ -402,4 +404,24 @@ test("a product changed on both devices is chosen reading both", async ({ page, 
   await expect(item(page, "Azul")).toContainText("$950.00");
   await other.context().close();
   expect(problems).toEqual([]);
+});
+
+test("a product without price says so, and a price of zero is shown as money", async ({ page }) => {
+  await toInventory(page);
+  await newProduct(page, "Mica Ficticia", { price: "" });
+  await expect(page.locator(".stock dl")).toContainText("Sin precio");
+  await expect(page.locator(".stock dl")).not.toContainText("$0.00");
+  expect(await write(page, "SELECT json_extract(data, '$.price') FROM product", "values")).toEqual([[null]]);
+  await shot(page, "no-price");
+  await toProducts(page);
+  await expect(item(page, "Mica Ficticia")).toContainText("Sin precio");
+  await expect(item(page, "Mica Ficticia")).not.toContainText("$");
+  await noSidewaysScroll(page, "no-price");
+
+  await item(page, "Mica Ficticia").click();
+  await press(page, "Editar");
+  await expect(field(page, "Precio en pesos")).toHaveValue("");
+  await field(page, "Precio en pesos").fill("0");
+  await press(page, "Guardar cambios");
+  await expect(page.locator(".stock dl")).toContainText("$0.00");
 });

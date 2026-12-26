@@ -66,7 +66,7 @@ export function Inventory({ database, version, page, id, nav, onDirty }: {
               <StockNote product={p} />
             </span>
             <span className="product-figures">
-              <b><span className="sr-only">Precio </span>{pesos(p.price)}</b>
+              <b>{p.price === null ? "Sin precio" : <><span className="sr-only">Precio </span>{pesos(p.price)}</>}</b>
               <span>Existencia: {p.stock}</span>
             </span>
           </a>

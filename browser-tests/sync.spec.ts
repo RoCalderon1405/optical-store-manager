@@ -1937,3 +1937,44 @@ test("a movement that cannot be written, or with the same id and other data, cha
   expect(mismatch).toBe("Un mismo movimiento de inventario aparece con datos distintos; no se cambió nada.");
   expect(await fingerprint(b)).toBe(unchanged);
 });
+
+const importOf = (p: Page, skus: string[]) =>
+  p.evaluate(async (skus) => {
+    const rows = skus.map((sku, i) => ({
+      row: i + 4, state: "doubtful" as const, importable: true, stock: 2, reasons: [],
+      draft: { sku, category: "", description: `Producto ficticio ${sku}`, model: "", cost: null, price: null, minimum: 0, active: true },
+    }));
+    return window.testApi.inventory.importProducts(window.database, rows, "2026-12-23");
+  }, skus);
+
+test("what was imported reaches the other device once, and importing it there adds nothing", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const [a, b] = (await team(launch, drive, ["phone", "computer"])).pages as [Page, Page];
+  expect(await importOf(a, ["F-1", "F-2"])).toEqual({ added: 2, skipped: 0 });
+  await syncAll([a, b]);
+  expect(await importOf(b, ["F-1", "F-2"])).toEqual({ added: 0, skipped: 2 });
+  await syncAll([a, b]);
+  expect((await stock(b)).map((p) => p[2])).toEqual([2, 2]);
+  expect(await inventoryRows(a)).toEqual(await inventoryRows(b));
+  drive.checkPrivacy();
+});
+
+test("an import is not offered as a merge to undo, and leaves the undo of the last merge", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const [a, b] = (await team(launch, drive, ["phone", "computer"])).pages as [Page, Page];
+  await importOf(b, ["F-0"]);
+  expect(await lastMerge(b)).toBeUndefined();
+  await addPatient(a);
+  await importInto(b, await exportFrom(a));
+  const { name } = (await lastMerge(b))!;
+  const before = await inventoryRows(b);
+
+  await importOf(b, ["F-1"]);
+  await importOf(b, ["F-2"]);
+  expect((await lastMerge(b))!.name).toBe(name);
+  expect((await copies(b)).map((n) => n.split("-")[2])).toEqual(["import", "merge"]);
+  expect(await undoLast(b, name, false)).toBe("undone");
+  expect((await snapshot(b)).patients).toEqual([]);
+  // Undoing goes back to before the merge, so what was imported after it goes too.
+  expect(await inventoryRows(b)).toEqual(before);
+});

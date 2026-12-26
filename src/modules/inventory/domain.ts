@@ -2,14 +2,14 @@
 import { z } from "zod";
 import { collapse, plain } from "../../shared/validation";
 
-/** Money in whole cents. `cost` null is unknown, which is not zero; `minimum` 0 is no alert. '' means absent. */
+/** Money in whole cents. `cost` or `price` null is unknown, which is not zero; `minimum` 0 is no alert. '' means absent. */
 export type ProductDraft = {
   sku: string;
   category: string;
   description: string;
   model: string;
   cost: number | null;
-  price: number;
+  price: number | null;
   minimum: number;
   active: boolean;
 };
@@ -57,7 +57,7 @@ export function productData({ sku, category, description, model, cost, price, mi
 const cents = z.int().min(0);
 const stored = z.object({
   sku: z.string(), category: z.string(), description: z.string(), model: z.string(),
-  cost: cents.nullable(), price: cents, minimum: z.int().min(0), active: z.boolean(),
+  cost: cents.nullable(), price: cents.nullable(), minimum: z.int().min(0), active: z.boolean(),
 });
 
 /** For showing a stored text that may be damaged: nothing if it cannot be read as a product. */
@@ -76,7 +76,7 @@ export const productSchema = z.object({
   description: z.string().transform(collapse).pipe(z.string().min(1, "Escribe la descripción").max(200, "Usa 200 caracteres como máximo")),
   model: text(60),
   cost: money.nullable(),
-  price: money,
+  price: money.nullable(),
   minimum: units.min(0, "No puede ser negativo"),
   active: z.boolean(),
 });

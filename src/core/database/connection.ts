@@ -2,7 +2,7 @@
 import { drizzle, type SqliteRemoteDatabase } from "drizzle-orm/sqlite-proxy";
 import { DatabaseError } from "./errors";
 import { MIGRATIONS } from "./migrations";
-import type { Method, Operations, WorkerRequest, WorkerResponse } from "./worker";
+import type { CopyReason, Method, Operations, WorkerRequest, WorkerResponse } from "./worker";
 
 export { DatabaseError } from "./errors";
 
@@ -27,8 +27,8 @@ export type Database = {
    * `db.transaction` with a local copy for undoing: `copy` is called before the first write.
    * The previous copy is deleted only once the transaction is in.
    */
-  withCopy<T>(work: (tx: Transaction, copy: () => Promise<void>) => Promise<T>): Promise<T>;
-  /** Local copies made before migrating, replacing or merging. */
+  withCopy<T>(work: (tx: Transaction, copy: () => Promise<void>) => Promise<T>, reason?: CopyReason): Promise<T>;
+  /** Local copies made before migrating, replacing, merging or importing. */
   copies(): Promise<string[]>;
   exportCopy(name: string): Promise<Uint8Array>;
   close(): Promise<void>;
@@ -111,17 +111,17 @@ async function create(migrations: readonly string[]): Promise<Database> {
     replace: (bytes) => enqueue(() => request("replace", bytes)),
     read: (bytes, queries) => enqueue(() => request("read", bytes, queries)),
     // One turn for both, so another merge's copy cannot appear before this one is settled.
-    withCopy: (work) =>
+    withCopy: (work, reason = "merge") =>
       enqueue(async () => {
         let copy: string | undefined;
-        let merged = false;
+        let done = false;
         try {
-          const result = await transact((tx) => work(tx, async () => void (copy = await request("copy"))));
-          merged = true;
+          const result = await transact((tx) => work(tx, async () => void (copy = await request("copy", reason))));
+          done = true;
           return result;
         } finally {
-          // A failed cleanup leaves an extra copy, never a failed merge.
-          if (copy) await request("settleCopy", copy, merged).catch(() => {});
+          // A failed cleanup leaves an extra copy, never a failed operation.
+          if (copy) await request("settleCopy", copy, done).catch(() => {});
         }
       }),
     copies: () => enqueue(() => request("copies")),

@@ -19,6 +19,8 @@ Which file corresponds to each thing. Updated when each stage closes.
 | Eye exams: rules, recording and correcting; each exam merges whole | `src/modules/exams/` | `test/exams.test.ts`, `browser-tests/exams.spec.ts`, `browser-tests/sync.spec.ts` |
 | Exam screens: section of the patient record and form; `Shell` hands them to the patient screens | `src/modules/exams/screens/`, `src/app/Shell.tsx` | `e2e/exams.spec.ts` |
 | Inventory: products, movements, stock computed from them; product conflicts | `src/modules/inventory/` | `test/inventory.test.ts`, `browser-tests/inventory.spec.ts`, `browser-tests/sync.spec.ts` |
+| Importing the store's Excel: what each row is (ready, doubtful, ignored); `readImport` and `importProducts`. No screen yet | `src/modules/inventory/import.ts`, `use-cases.ts` | `test/import.test.ts`, `browser-tests/import.spec.ts` (builds its files with `xlsx.ts`), `browser-tests/sync.spec.ts` |
+| Reading one sheet of an .xlsx, without a library | `src/shared/xlsx.ts` | `browser-tests/import.spec.ts` |
 | Inventory screens: list, product with its movements, product and movement forms; their addresses | `src/modules/inventory/screens/`, `src/app/Shell.tsx`, `src/app/routes.ts` | `e2e/inventory.spec.ts`, `test/routes.test.ts` |
 | Money: showing whole cents and reading what is typed in pesos | `src/shared/money.ts` | `test/money.test.ts` |
 | List beside its detail (patients and inventory): focus, place in the list, rows drawn, layout | `src/common/useListDetail.ts`, `list-detail.css`, `nav.ts`, `useFocusFirstError.ts` | `e2e/patients.spec.ts`, `e2e/inventory.spec.ts` |

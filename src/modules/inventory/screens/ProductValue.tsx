@@ -9,7 +9,7 @@ export const productRows = ({ sku, category, description, model, cost, price, mi
     ["Categoría", category || "Sin dato"],
     ["Modelo", model || "Sin dato"],
     ["Costo", cost === null ? "Sin costo" : pesos(cost)],
-    ["Precio", pesos(price)],
+    ["Precio", price === null ? "Sin precio" : pesos(price)],
     ["Existencia mínima", minimum || "Sin aviso"],
     ["Estado", active ? "Activo" : "Desactivado"],
   ] as const;
