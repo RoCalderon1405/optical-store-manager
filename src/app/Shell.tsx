@@ -13,6 +13,7 @@ import { createBackupSession } from "../modules/backup/use-cases";
 import { ExamForm } from "../modules/exams/screens/ExamForm";
 import { ExamSection, ExamValue } from "../modules/exams/screens/ExamSection";
 import { registrationLink } from "../modules/patients/registration";
+import { ProgressValue } from "../modules/sales/screens/ProgressValue";
 import { Inventory } from "../modules/inventory/screens/Inventory";
 import { Patients } from "../modules/patients/screens/Patients";
 import type { Store } from "../modules/store/domain";
@@ -131,7 +132,7 @@ export function Shell({ database, keys, onKeys, store, onStore, lock }: {
           <Button variant="text" className="back" onClick={() => guard(() => leave(""))}>‹ Volver</Button>
           <h1 ref={heading} tabIndex={-1}>Respaldo</h1>
           <Backup database={database} session={session} onDirty={onDirty}
-            views={{ exam: (value) => <ExamValue value={value} />, product: (value) => <ProductValue value={value} />, brand: (value) => <BrandValue value={value} /> }}
+            views={{ exam: (value) => <ExamValue value={value} />, product: (value) => <ProductValue value={value} />, progress: (value) => <ProgressValue value={value} />, brand: (value) => <BrandValue value={value} /> }}
             onMerged={() => {
               setVersion((n) => n + 1);
               // Only the looks: if they cannot be read now, the next start shows them.

@@ -2,7 +2,7 @@
 import { eq, sql } from "drizzle-orm";
 import type { Transaction } from "../../core/database/connection";
 import { quietWrite } from "../../core/database/errors";
-import { product, stockMovement } from "../../core/database/schema";
+import { product, sale, saleProgress, saleReturn, stockMovement } from "../../core/database/schema";
 import { wholeTable } from "../../core/database/wholeTable";
 import { type Movement, parseProduct, productData } from "./domain";
 
@@ -24,6 +24,13 @@ export async function readProductRow(tx: Transaction, id: string) {
 /** What changes the stock, of every product. */
 export const readQuantities = (tx: Transaction) =>
   tx.select({ productId: stockMovement.productId, quantity: stockMovement.quantity }).from(stockMovement);
+
+/** What sales take from the stock and give back: the one read of tables that belong to another module. */
+export const readSold = async (tx: Transaction) => ({
+  sales: await tx.select({ id: sale.id, data: sale.data }).from(sale),
+  progress: await tx.select().from(saleProgress),
+  returns: await tx.select({ saleId: saleReturn.saleId, products: saleReturn.products }).from(saleReturn),
+});
 
 /** The last one written in this device first: the ids are random and there is no time of recording. */
 export const readMovements = async (tx: Transaction, productId: string) =>

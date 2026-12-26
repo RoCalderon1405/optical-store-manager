@@ -244,7 +244,7 @@ test("payments are neither edited nor deleted and references are respected", asy
     return [
       await attempt(() => db.update(payment).set({ cents: 1 })),
       await attempt(() => db.delete(payment)),
-      await attempt(() => db.run(sql`INSERT OR REPLACE INTO payment VALUES (${row!.id}, ${row!.patientId}, 1, '2026-12-23')`)),
+      await attempt(() => db.run(sql`INSERT OR REPLACE INTO payment (id, patient_id, cents, date) VALUES (${row!.id}, ${row!.patientId}, 1, '2026-12-23')`)),
       await attempt(() => db.delete(patient)),
       await attempt(() => db.insert(payment).values({ ...row!, id: "otro", patientId: "no-existe" })),
       await attempt(() => db.insert(payment).values({ ...row!, id: "otro", cents: 10.5 })),

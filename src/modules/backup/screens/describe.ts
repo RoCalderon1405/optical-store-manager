@@ -5,9 +5,10 @@ import { DatabaseError } from "../../../core/database/errors";
 import { EncryptionError } from "../../../core/encryption/encryption";
 import { GoogleError } from "../../../core/google/auth";
 import { showPhone } from "../../../shared/validation";
+import { METHODS, parseFees } from "../../sales/domain";
 import { type Conflict, RowMismatchError } from "../domain";
 
-export type Kind = "text" | "phone" | "date" | "brand" | "exam" | "product" | "password" | "unknown";
+export type Kind = "text" | "phone" | "date" | "brand" | "exam" | "product" | "progress" | "fees" | "password" | "unknown";
 type Entry = [label: string, kind: Kind];
 
 export const UNREADABLE = "No se puede mostrar";
@@ -25,6 +26,7 @@ const SETTINGS: Record<string, Entry> = {
   brand: ["Logo y colores", "brand"],
   "store-phone": ["WhatsApp", "phone"],
   password: ["Contraseña", "password"],
+  "payment-fees": ["Comisiones por método de pago", "fees"],
 };
 
 /**
@@ -41,16 +43,21 @@ export function subjectOf(key: string): { label: string; kind: Kind; patientId?:
   const [table, id = "", field = ""] = key.split("/");
   if (table === "exam") return { label: "Examen de la vista", kind: "exam", patientId: id };
   if (table === "product") return { label: "Producto del inventario", kind: "product" };
+  if (table === "sale_progress") return { label: "Avance de una venta", kind: "progress" };
   const [label, kind] = (table === "patient" ? PATIENT_FIELDS[field] : SETTINGS[id]) ?? ["Otro dato", "unknown" as const];
   return { label, kind, ...(table === "patient" && { patientId: id }) };
 }
 
-/** A value that is read as a line of text. Exams, products and brands are drawn by their own modules. */
+/** A value that is read as a line of text. Exams, products, sales and brands are drawn by their own modules. */
 export function textOf(kind: Kind, value: string) {
   if (kind === "unknown") return UNREADABLE;
   if (!value) return "Sin dato";
   if (kind === "phone") return showPhone(value);
   if (kind === "date") return z.iso.date().safeParse(value).success ? longDate(value) : UNREADABLE;
+  if (kind === "fees") {
+    const fees = parseFees(value);
+    return METHODS.map((method) => `${method}: ${fees[method] / 100} %`).join(" · ");
+  }
   return value;
 }
 

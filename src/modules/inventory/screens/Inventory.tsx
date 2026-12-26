@@ -7,7 +7,7 @@ import { useListDetail } from "../../../common/useListDetail";
 import type { Database } from "../../../core/database/connection";
 import { pesos } from "../../../shared/money";
 import { type MovementDraft, repeatedSkus, searchProducts } from "../domain";
-import { listProducts, type StockedProduct } from "../use-cases";
+import { listProducts } from "../use-cases";
 import { ImportScreen } from "./ImportScreen";
 import { MovementForm } from "./MovementForm";
 import { ProductForm } from "./ProductForm";
@@ -25,7 +25,7 @@ export function Inventory({ database, version, page, id, nav, onDirty }: {
   nav: Nav;
   onDirty: (dirty: boolean) => void;
 }) {
-  const [data, setData] = useState<{ products: StockedProduct[]; unreadable: number }>();
+  const [data, setData] = useState<Awaited<ReturnType<typeof listProducts>>>();
   const [failed, setFailed] = useState(false);
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<Filter>();
@@ -172,6 +172,11 @@ export function Inventory({ database, version, page, id, nav, onDirty }: {
                 <p role="alert" className="ui-warning list-notice">
                   {data.unreadable === 1 ? "No se pudo leer un producto. No se borró: sigue guardado."
                     : `No se pudieron leer ${data.unreadable} productos. No se borraron: siguen guardados.`}
+                </p>
+              )}
+              {data.unreadableSales > 0 && (
+                <p role="alert" className="ui-warning list-notice">
+                  No se pudo leer por completo alguna venta: revisa las existencias. Las ventas siguen guardadas.
                 </p>
               )}
               {groups.length > 0 && (

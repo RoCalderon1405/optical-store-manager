@@ -70,6 +70,9 @@ One row per decision in force. If something changes, add a new row and mark the 
 | 2026-12-24 | On iPhone and iPad the first run only explains how to install | The browser and the installed app keep data apart: what is captured before would be left behind | Only warning |
 | 2026-12-25 | `reviewer` on Haiku | Owner's choice, to spend less. The orchestrator checks each finding and reads the delicate parts itself | Sonnet |
 | 2026-12-25 | A product may have no price (`null`, "Sin precio") | In the reference Excel most products have none; a zero would look like a real price. A sale will have to ask for it. Not yet confirmed by the owner | Requiring the price; importing as zero |
+| 2026-12-25 | The payment schedule remembers what had been paid when it was set (`duePaid`) | Otherwise a down payment would hide a missed installment | Counting every payment against the schedule |
+| 2026-12-25 | The form creates the id of a sale, payment or return | A double tap or a retry cannot charge twice | Only disabling the button |
+| 2026-12-25 | If both devices changed the progress of a sale, the person chooses, even if one cancelled it | Same rule as every other conflict, and the view shows the status; the stock follows the choice | Cancellation always wins |
 
 ## To be decided
 - Whether the price includes updates, or they are charged separately.

@@ -14,9 +14,39 @@ export const patient = sqliteTable("patient", {
 
 export const payment = sqliteTable("payment", {
   id: text().primaryKey(),
-  patientId: text("patient_id").notNull(),
+  // Null only in the payment of a sale without patient.
+  patientId: text("patient_id"),
   cents: integer().notNull(),
   date: text().notNull(),
+  saleId: text("sale_id"),
+  // '' in the payments that are not of a sale.
+  method: text().notNull().default(""),
+  fee: integer().notNull().default(0),
+});
+
+export const sale = sqliteTable("sale", {
+  id: text().primaryKey(),
+  patientId: text("patient_id"),
+  date: text().notNull(),
+  // JSON; what was agreed, never edited.
+  data: text().notNull(),
+});
+
+export const saleProgress = sqliteTable("sale_progress", {
+  // The id of its sale.
+  id: text().primaryKey(),
+  // JSON; merged whole.
+  data: text().notNull(),
+});
+
+export const saleReturn = sqliteTable("sale_return", {
+  id: text().primaryKey(),
+  saleId: text("sale_id").notNull(),
+  date: text().notNull(),
+  credited: integer().notNull(),
+  // JSON list.
+  products: text().notNull(),
+  reason: text().notNull(),
 });
 
 export const access = sqliteTable("access", {

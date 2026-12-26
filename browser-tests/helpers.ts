@@ -53,11 +53,11 @@ export const openDb = (p: Page, extra: string[] = []) =>
 export const closeDb = (p: Page) => p.evaluate(() => window.database.close());
 export const seed = (p: Page, name = "Persona Ficticia") =>
   p.evaluate(async (name) => {
-    const { payment, sql } = window.testApi;
+    const { sql } = window.testApi;
     const id = crypto.randomUUID();
     // Raw SQL: it also seeds older versions, which lack columns that the Drizzle mirror names.
     await window.database.db.run(sql`INSERT INTO patient (id, name, phone) VALUES (${id}, ${name}, '449')`);
-    await window.database.db.insert(payment).values({ id: crypto.randomUUID(), patientId: id, cents: 15050, date: "2026-12-23" });
+    await window.database.db.run(sql`INSERT INTO payment (id, patient_id, cents, date) VALUES (${crypto.randomUUID()}, ${id}, 15050, '2026-12-23')`);
   }, name);
 export const readState = (p: Page) =>
   p.evaluate(async () => {

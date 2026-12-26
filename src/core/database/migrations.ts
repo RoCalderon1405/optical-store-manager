@@ -46,6 +46,7 @@ export const MIGRATIONS: readonly string[] = [
   patientDetails(),
   exams(),
   inventory(),
+  sales(),
 ];
 
 /**
@@ -154,4 +155,69 @@ function inventory() {
      BEGIN SELECT RAISE(ABORT, 'Los movimientos no se editan'); END;
    CREATE TRIGGER stock_movement_no_delete BEFORE DELETE ON stock_movement
      BEGIN SELECT RAISE(ABORT, 'Los movimientos no se borran'); END;`;
+}
+
+/**
+ * Version 7: sales. What was agreed (`sale`) and what was returned are only added; what changes about a sale is
+ * one mergeable value, `sale_progress`. `payment` is rebuilt, since SQLite cannot make a column optional: every
+ * row keeps its rowid, and it is copied before the triggers exist, so nothing counts as a write.
+ * The methods are not listed in a CHECK: adding one would need another rebuild. A fee can only be negative in a refund.
+ */
+function sales() {
+  const write = advance + mark("'sale_progress/' || NEW.id");
+  const appendOnly = (table: string, plural: string) => `${trigger(`${table}_new`, `INSERT ON ${table}`, advance)}
+   CREATE TRIGGER ${table}_no_update BEFORE UPDATE ON ${table}
+     BEGIN SELECT RAISE(ABORT, '${plural} no se editan'); END;
+   CREATE TRIGGER ${table}_no_delete BEFORE DELETE ON ${table}
+     BEGIN SELECT RAISE(ABORT, '${plural} no se borran'); END;`;
+  return `
+   CREATE TABLE sale (
+     id TEXT PRIMARY KEY NOT NULL,
+     patient_id TEXT REFERENCES patient (id),
+     date TEXT NOT NULL CHECK (date GLOB '????-??-??'),
+     data TEXT NOT NULL CHECK (json_valid(data))
+   ) STRICT;
+   CREATE INDEX sale_patient ON sale (patient_id);
+   ${appendOnly("sale", "Las ventas")}
+   CREATE TABLE sale_progress (
+     id TEXT PRIMARY KEY NOT NULL REFERENCES sale (id),
+     data TEXT NOT NULL CHECK (json_valid(data))
+   ) STRICT;
+   ${trigger("sale_progress_new", "INSERT ON sale_progress", write)}
+   ${trigger("sale_progress_data", "UPDATE OF data ON sale_progress", write, " AND NEW.data IS NOT OLD.data")}
+   CREATE TRIGGER sale_progress_same_id BEFORE UPDATE OF id ON sale_progress WHEN NEW.id IS NOT OLD.id
+     BEGIN SELECT RAISE(ABORT, 'El identificador no se cambia'); END;
+   -- They would reappear when merging.
+   CREATE TRIGGER sale_progress_no_delete BEFORE DELETE ON sale_progress
+     BEGIN SELECT RAISE(ABORT, 'El avance de una venta no se borra'); END;
+   CREATE TABLE sale_return (
+     id TEXT PRIMARY KEY NOT NULL,
+     sale_id TEXT NOT NULL REFERENCES sale (id),
+     date TEXT NOT NULL CHECK (date GLOB '????-??-??'),
+     credited INTEGER NOT NULL CHECK (credited >= 0),
+     products TEXT NOT NULL CHECK (json_valid(products)),
+     reason TEXT NOT NULL
+   ) STRICT;
+   CREATE INDEX sale_return_sale ON sale_return (sale_id);
+   ${appendOnly("sale_return", "Las devoluciones")}
+
+   -- It names payment, which would stop the rename; it is created again as it was.
+   DROP TRIGGER patient_no_delete;
+   CREATE TABLE payment_v7 (
+     id TEXT PRIMARY KEY NOT NULL,
+     patient_id TEXT REFERENCES patient (id),
+     cents INTEGER NOT NULL CHECK (cents <> 0),
+     date TEXT NOT NULL CHECK (date GLOB '????-??-??'),
+     sale_id TEXT REFERENCES sale (id),
+     method TEXT NOT NULL DEFAULT '',
+     fee INTEGER NOT NULL DEFAULT 0 CHECK (fee >= 0 OR cents < 0),
+     CHECK (patient_id IS NOT NULL OR sale_id IS NOT NULL)
+   ) STRICT;
+   INSERT INTO payment_v7 (rowid, id, patient_id, cents, date) SELECT rowid, id, patient_id, cents, date FROM payment;
+   DROP TABLE payment;
+   ALTER TABLE payment_v7 RENAME TO payment;
+   CREATE INDEX payment_sale ON payment (sale_id);
+   ${appendOnly("payment", "Los pagos")}
+   CREATE TRIGGER patient_no_delete BEFORE DELETE ON patient WHEN NOT EXISTS (SELECT 1 FROM payment WHERE patient_id = OLD.id)
+     BEGIN SELECT RAISE(ABORT, 'Los pacientes no se borran'); END;`;
 }

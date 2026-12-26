@@ -20,13 +20,16 @@ type AppendOnly = { table: string; columns: readonly string[]; failure: string }
  */
 const TABLES: readonly (Whole | AppendOnly)[] = [
   { table: "exam", parent: "patient_id", failure: "No se pudieron unir los exámenes; no se cambió nada." },
-  { table: "payment", columns: ["id", "patient_id", "cents", "date"], failure: "No se pudieron unir los pagos; no se cambió nada." },
   { table: "product", failure: "No se pudieron unir los productos; no se cambió nada." },
   {
     table: "stock_movement",
     columns: ["id", "product_id", "quantity", "kind", "date", "unit_cost", "reason"],
     failure: "No se pudieron unir los movimientos de inventario; no se cambió nada.",
   },
+  { table: "sale", columns: ["id", "patient_id", "date", "data"], failure: "No se pudieron unir las ventas; no se cambió nada." },
+  { table: "sale_progress", failure: "No se pudo unir el avance de las ventas; no se cambió nada." },
+  { table: "sale_return", columns: ["id", "sale_id", "date", "credited", "products", "reason"], failure: "No se pudieron unir las devoluciones; no se cambió nada." },
+  { table: "payment", columns: ["id", "patient_id", "cents", "date", "sale_id", "method", "fee"], failure: "No se pudieron unir los pagos; no se cambió nada." },
 ];
 const WHOLE = TABLES.filter((t): t is Whole => !("columns" in t));
 const APPEND_ONLY = TABLES.filter((t): t is AppendOnly => "columns" in t);

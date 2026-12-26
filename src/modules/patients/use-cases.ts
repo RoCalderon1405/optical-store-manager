@@ -1,10 +1,13 @@
 /** Listing, registering and editing patients. They are not deleted. */
-import type { Database } from "../../core/database/connection";
+import type { Database, Transaction } from "../../core/database/connection";
 import { StaleError } from "../../shared/stale";
 import { type Patient, type PatientDraft, patientSchema } from "./domain";
 import { insertPatient, readPatient, readPatients, writePatient } from "./repository";
 
 export const listPatients = (database: Database): Promise<Patient[]> => readPatients(database);
+
+/** For whoever refers to a patient inside its own transaction. */
+export const hasPatient = async (tx: Transaction, id: string) => !!(await readPatient(tx, id));
 
 export async function createPatient(database: Database, data: unknown, today: string): Promise<Patient> {
   const patient = { id: crypto.randomUUID(), ...patientSchema(today).parse(data) };

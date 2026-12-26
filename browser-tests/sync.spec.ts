@@ -129,7 +129,8 @@ const addPatient = (p: Page, id: string = crypto.randomUUID(), name = NAME, phon
 const addPayment = (p: Page, patientId: string, cents: number, id: string = crypto.randomUUID()) =>
   p.evaluate(
     async (v) => {
-      await window.database.db.insert(window.testApi.payment).values(v);
+      // Raw SQL, as for the patients: older versions lack columns.
+      await window.database.db.run(window.testApi.sql`INSERT INTO payment (id, patient_id, cents, date) VALUES (${v.id}, ${v.patientId}, ${v.cents}, ${v.date})`);
       return v.id;
     },
     { id, patientId, cents, date: "2026-12-23" },
@@ -604,7 +605,7 @@ test("a payment with the same id and any one column different leaves everything 
   const charge = crypto.randomUUID();
   const pay = (patientId: string, cents: number, date: string) =>
     a.evaluate(
-      async (v) => void (await window.database.db.run(window.testApi.sql`INSERT INTO payment VALUES (${v.charge}, ${v.patientId}, ${v.cents}, ${v.date})`)),
+      async (v) => void (await window.database.db.run(window.testApi.sql`INSERT INTO payment (id, patient_id, cents, date) VALUES (${v.charge}, ${v.patientId}, ${v.cents}, ${v.date})`)),
       { charge, patientId, cents, date },
     );
   const bytes = () => a.evaluate(async () => Array.from(await window.database.exportBytes()));
@@ -1977,4 +1978,113 @@ test("an import is not offered as a merge to undo, and leaves the undo of the la
   expect((await snapshot(b)).patients).toEqual([]);
   // Undoing goes back to before the merge, so what was imported after it goes too.
   expect(await inventoryRows(b)).toEqual(before);
+});
+
+const newSale = (p: Page, productId: string, id: string = crypto.randomUUID(), paid = 0) =>
+  p.evaluate(
+    async ({ productId, id, paid }) =>
+      window.testApi.sales.createSale(window.database, { id, lines: [{ productId, quantity: 1 }], ...(paid && { payment: { cents: paid, method: "Efectivo" as const } }) }, "2026-12-23"),
+    { productId, id, paid },
+  );
+const salesOf = (p: Page) => p.evaluate(async () => (await window.testApi.sales.listSales(window.database, "2026-12-23")).sales);
+const stocks = async (p: Page) => (await stock(p)).map((x) => x[2]);
+const charge = (p: Page, saleId: string, cents: number) =>
+  p.evaluate(async (v) => void (await window.testApi.sales.addPayment(window.database, { id: crypto.randomUUID(), ...v, method: "Efectivo" }, "2026-12-23")), { saleId, cents });
+const work = (p: Page, saleId: string, laboratory: string) =>
+  p.evaluate(async ({ saleId, laboratory }) => {
+    const { sales } = window.testApi;
+    const { sale } = await sales.readSale(window.database, saleId, "2026-12-23");
+    await sales.updateProgress(window.database, saleId, sale.progress, { ...sale.progress, laboratory }, "2026-12-23");
+  }, { saleId, laboratory });
+const saleRows = (p: Page) =>
+  p.evaluate(async () => {
+    const rows = async (c: string) => (await window.database.db.values(window.testApi.sql.raw(c))) as unknown as (string | number)[][];
+    return Promise.all(["sale", "sale_progress", "sale_return", "payment"].map((t) => rows(`SELECT * FROM ${t} ORDER BY id`)));
+  });
+
+test("two devices sell the last unit and both charge: the stock shows -1 and the payments add up", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const [a, b] = (await team(launch, drive, ["phone", "computer"])).pages as [Page, Page];
+  const product = await addProduct(a, 1);
+  const first = await newSale(a, product, crypto.randomUUID(), 100);
+  await syncAll([a, b]);
+  await charge(a, first.id, 1000);
+  await charge(b, first.id, 2000);
+  await syncAll([a, b]);
+  for (const p of [a, b]) expect((await salesOf(p))[0]).toMatchObject({ paid: 3100, owed: 46900 });
+  expect(await saleRows(a)).toEqual(await saleRows(b));
+
+  const other = await addProduct(a, 1, { sku: "AR-02" });
+  await syncAll([a, b]);
+  await newSale(a, other);
+  await newSale(b, other);
+  await syncAll([a, b]);
+  for (const p of [a, b]) {
+    expect((await stock(p)).find((x) => x[0] === other)![2]).toBe(-1);
+    expect(await salesOf(p)).toHaveLength(3);
+  }
+  drive.checkPrivacy();
+});
+
+test("returned on one device and cancelled on the other, the item goes back to stock once", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const [a, b] = (await team(launch, drive, ["phone", "computer"])).pages as [Page, Page];
+  const product = await addProduct(a, 2);
+  const sale = await newSale(a, product, crypto.randomUUID(), 500);
+  await syncAll([a, b]);
+  await a.evaluate(async ({ saleId, productId }) => void (await window.testApi.sales.addReturn(window.database,
+    { id: crypto.randomUUID(), saleId, credited: 50000, products: [{ productId, quantity: 1 }], reason: "Motivo ficticio" }, "2026-12-23")), { saleId: sale.id, productId: product });
+  await b.evaluate(async ({ sale, productId }) => void (await window.testApi.sales.cancelSale(window.database, sale.id, sale.progress, { restock: [productId] }, "2026-12-23")), { sale, productId: product });
+  await syncAll([a, b]);
+  for (const p of [a, b]) {
+    expect(await stocks(p)).toEqual([2]);
+    expect((await salesOf(p))[0]).toMatchObject({ status: "Cancelado", owed: 0, toRefund: 500 });
+  }
+  drive.checkPrivacy();
+});
+
+test("the progress of a sale edited on two devices is one conflict, and the same file twice changes nothing", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const [a, b] = (await team(launch, drive, ["phone", "computer"])).pages as [Page, Page];
+  const sale = await newSale(a, await addProduct(a, 1));
+  await syncAll([a, b]);
+  await work(a, sale.id, "Laboratorio A ficticio");
+  await work(b, sale.id, "Laboratorio B ficticio");
+  await sync(a);
+  const before = await saleRows(b);
+  const { conflicts } = await sync(b);
+  expect(conflicts.map((c) => c.key)).toEqual([`sale_progress/${sale.id}`]);
+  expect(await saleRows(b)).toEqual(before);
+  await sync(b, choose(conflicts, conflicts[0]!.options.find((o) => !o.here)!.value));
+  await syncAll([a, b]);
+  for (const p of [a, b]) expect((await salesOf(p))[0]!.progress.laboratory).toBe("Laboratorio A ficticio");
+
+  await newSale(a, await addProduct(a, 1, { sku: "AR-02" }), crypto.randomUUID(), 100);
+  const file = await exportFrom(a);
+  await b.evaluate(() => window.database.db.run(window.testApi.sql`CREATE TEMP TRIGGER boom BEFORE INSERT ON payment BEGIN SELECT RAISE(ABORT, 'boom'); END`));
+  const untouched = await fingerprint(b);
+  // The sale and its progress come before the payment that fails: none of it stays.
+  expect(await importInto(b, file)).toHaveProperty("error");
+  expect(await fingerprint(b)).toBe(untouched);
+  await b.evaluate(() => window.database.db.run(window.testApi.sql`DROP TRIGGER boom`));
+  expect(await importInto(b, file)).toEqual({ changed: true, conflicts: [] });
+  const after = await fingerprint(b);
+  expect(await importInto(b, file)).toEqual({ changed: false, conflicts: [] });
+  expect(await fingerprint(b)).toBe(after);
+});
+
+test("updating from version 6 writes nothing and an old backup still imports", async ({ launch }) => {
+  const [a, b] = await pairAt(launch, 6);
+  const old = await b.evaluate(async () => Array.from(await window.testApi.encryption.encrypt(window.keys, await window.database.exportBytes())));
+  const before = await history(a);
+  await upgrade(a);
+  expect(await history(a)).toEqual(before);
+  expect(await importInto(a, old)).toEqual({ changed: false, conflicts: [] });
+  const sale = await newSale(a, await addProduct(a, 1), crypto.randomUUID(), 100);
+  expect(await importInto(a, old)).toEqual({ changed: false, conflicts: [] });
+  await upgrade(b);
+  expect(await history(b)).toEqual(before);
+  expect(await importInto(b, await exportFrom(a))).toEqual({ changed: true, conflicts: [] });
+  expect((await salesOf(b)).map((s) => s.id)).toEqual([sale.id]);
+  expect(await saleRows(b)).toEqual(await saleRows(a));
 });

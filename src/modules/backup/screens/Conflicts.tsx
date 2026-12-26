@@ -3,11 +3,12 @@ import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } fr
 import { Button } from "../../../common/Button";
 import type { Database } from "../../../core/database/connection";
 import { listPatients } from "../../patients/use-cases";
+import { saleSubjects } from "../../sales/use-cases";
 import type { Choices, Conflict } from "../domain";
 import { patientName, subjectOf, textOf } from "./describe";
 
 /** How the values that belong to other modules are drawn; the app provides them. */
-export type Views = { exam: (value: string) => ReactNode; product: (value: string) => ReactNode; brand: (value: string) => ReactNode };
+export type Views = { exam: (value: string) => ReactNode; product: (value: string) => ReactNode; progress: (value: string) => ReactNode; brand: (value: string) => ReactNode };
 
 export function Conflicts({ database, conflicts, otherLabel = "En el otro", views, busy, onChoose, onCancel }: {
   database: Database;
@@ -22,12 +23,15 @@ export function Conflicts({ database, conflicts, otherLabel = "En el otro", view
   // Kept by conflict id, which changes with its values: what changed meanwhile has to be chosen again.
   const [choices, setChoices] = useState<Choices>({});
   const [patients, setPatients] = useState<{ id: string; name: string }[]>();
+  /** To say which sale a conflict is about. */
+  const [sales, setSales] = useState<Awaited<ReturnType<typeof saleSubjects>>>([]);
   const heading = useRef<HTMLHeadingElement>(null);
   const id = useId();
   const ready = !!patients;
   const missing = conflicts.filter((c) => choices[c.id] === undefined).length;
 
   useEffect(() => { listPatients(database).then(setPatients, () => setPatients([])); }, [database]);
+  useEffect(() => { saleSubjects(database).then(setSales, () => {}); }, [database]);
   useEffect(() => { heading.current?.focus(); }, [ready, conflicts]);
 
   if (!patients) return <p role="status">Cargando…</p>;
@@ -42,11 +46,15 @@ export function Conflicts({ database, conflicts, otherLabel = "En el otro", view
       <h2 id={`${id}-title`} ref={heading} tabIndex={-1}>Elige con cuál te quedas</h2>
       <p>Los dos dispositivos cambiaron lo mismo. Todavía no se ha unido nada.</p>
       {conflicts.map((conflict, i) => {
-        const { label, kind, patientId } = subjectOf(conflict.key);
+        const subject = subjectOf(conflict.key);
+        const { kind } = subject;
+        const sale = kind === "progress" ? sales.find((s) => `sale_progress/${s.id}` === conflict.key) : undefined;
+        const label = sale ? `${subject.label} (folio ${sale.folio})` : subject.label;
+        const patientId = subject.patientId ?? sale?.patientId;
         // This device's is always drawn first: with a changing order it is easy to pick the wrong one.
         const options = [...conflict.options].sort((a, b) => Number(b.here) - Number(a.here));
         const others = options.filter((o) => !o.here);
-        const rich = (kind === "exam" || kind === "product" || kind === "brand") && conflict.options.some((o) => o.value);
+        const rich = (kind === "exam" || kind === "product" || kind === "progress" || kind === "brand") && conflict.options.some((o) => o.value);
         return (
           <fieldset key={conflict.id}>
             <legend>{patientId ? patientName(patientId, patients, conflicts) : "Tu óptica"} · {label}</legend>

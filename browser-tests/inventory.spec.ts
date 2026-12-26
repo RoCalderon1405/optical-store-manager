@@ -171,7 +171,7 @@ test("unreadable rows are left out and counted, and stay stored", async ({ launc
       await window.database.db.run(sql`INSERT INTO product VALUES (${"damaged" + i}, ${data})`);
     await window.database.db.run(sql`INSERT INTO stock_movement VALUES ('odd', ${id}, 2, 'Entrada', '2026-13-45', NULL, '')`);
   }, good.id);
-  expect(await list(page)).toEqual({ products: [{ ...good, stock: 3, low: false }], unreadable: 3 });
+  expect(await list(page)).toEqual({ products: [{ ...good, stock: 3, low: false }], unreadable: 3, unreadableSales: 0 });
   // A date that cannot be shown is left out of the list of movements, not of the stock.
   expect(await read(page, good.id)).toMatchObject({ product: { stock: 3 }, movements: [{ kind: "Inicial" }], unreadable: 1 });
   await expect(read(page, "damaged0")).rejects.toThrow("No se puede mostrar");

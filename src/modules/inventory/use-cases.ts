@@ -5,19 +5,30 @@ import {
   productSchema, readableMovement, RepeatedSkuError, skuKey, sortMovements, stockByProduct,
 } from "./domain";
 import { readSheet } from "../../shared/xlsx";
+import { soldStock } from "../sales/domain";
 import { classify, identityKey, type ImportEntry, type ImportRow, SHEET, takenKeys } from "./import";
-import { insertMovement, products, readMovements, readProductRow, readProducts, readQuantities } from "./repository";
+import { insertMovement, products, readMovements, readProductRow, readProducts, readQuantities, readSold } from "./repository";
 
 export type StockedProduct = Product & { stock: number; low: boolean };
 
 const stocked = (product: Product, stock: number): StockedProduct => ({ ...product, stock, low: isLow(product, stock) });
 
-export function listProducts(database: Database): Promise<{ products: StockedProduct[]; unreadable: number }> {
-  return database.db.transaction(async (tx) => {
-    const { values, unreadable } = await readProducts(tx);
-    const stock = stockByProduct(await readQuantities(tx));
-    return { products: values.map((p) => stocked(p, stock.get(p.id) ?? 0)), unreadable };
-  });
+/** `unreadableSales` are sales whose effect on the stock cannot be fully known: it may be higher than shown. */
+export type Listing = { products: StockedProduct[]; unreadable: number; unreadableSales: number };
+
+/** For whoever needs the stock inside its own transaction. */
+export async function readStock(tx: Transaction): Promise<Listing> {
+  const { values, unreadable } = await readProducts(tx);
+  const sold = soldStock(await readSold(tx));
+  const stock = stockByProduct([...(await readQuantities(tx)), ...sold.changes]);
+  return { products: values.map((p) => stocked(p, stock.get(p.id) ?? 0)), unreadable, unreadableSales: sold.unreadable };
+}
+
+export const listProducts = (database: Database): Promise<Listing> => database.db.transaction(readStock);
+
+/** The stock of one product, from its movements and what was sold of it. */
+async function stockOf(tx: Transaction, id: string, movements: readonly Movement[]) {
+  return stockByProduct([...movements, ...soldStock(await readSold(tx)).changes]).get(id) ?? 0;
 }
 
 export function readProduct(database: Database, id: string): Promise<{ product: StockedProduct; movements: Movement[]; unreadable: number }> {
@@ -27,7 +38,7 @@ export function readProduct(database: Database, id: string): Promise<{ product: 
     if (!product) throw new Error(row ? "No se puede mostrar ese producto." : "No se encontró ese producto.");
     const movements = await readMovements(tx, id);
     const readable = movements.filter(readableMovement);
-    return { product: stocked(product, stockByProduct(movements).get(id) ?? 0), movements: sortMovements(readable), unreadable: movements.length - readable.length };
+    return { product: stocked(product, await stockOf(tx, id, movements)), movements: sortMovements(readable), unreadable: movements.length - readable.length };
   });
 }
 
@@ -104,7 +115,7 @@ export function recordMovement(database: Database, draft: MovementDraft, today: 
   return database.db.transaction(async (tx) => {
     const { productId, kind, quantity, date, unitCost, reason } = movementSchema(today).parse(draft);
     if (!(await readProductRow(tx, productId))) throw new Error("No se encontró ese producto; no se guardó nada.");
-    const stock = stockByProduct(await readMovements(tx, productId)).get(productId) ?? 0;
+    const stock = await stockOf(tx, productId, await readMovements(tx, productId));
     if (kind === "Salida" && quantity > stock && !allowNegative) throw new NotEnoughStockError(stock);
     const change = kind === "Ajuste" ? quantity - stock : kind === "Salida" ? -quantity : quantity;
     if (!change) return null;

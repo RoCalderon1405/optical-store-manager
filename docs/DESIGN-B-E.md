@@ -26,8 +26,8 @@ How the approved features of `PLAN.md` are built. If the code needs something di
 - `sale_return` (append-only): sale, date, credited amount, products that go back to stock, reason.
 - `payment` gains sale, method and fee, and the patient becomes optional. A refund is a negative payment. The fee is computed and stored when charging, from the percentage of each method in Configuración.
 - **Stock** = movements − lines of sales + what cancellations and returns put back. Selling writes no movement, so two devices that cancel the same sale cannot put the item back twice. Stock can become negative after a merge: it is shown as a warning, never blocked or hidden.
-- **Balance** = total − returns − payments; a cancelled sale owes nothing, and what was paid is to be refunded. Overdue: what the schedule asked for by yesterday and has not been paid.
-- **Folio**: `AAMMDD-XXXX` from the sale id, so two offline devices do not repeat it.
+- **Balance** = total − returns − payments; a cancelled sale owes nothing, and what was paid is to be refunded. Overdue: what the schedule asked for by yesterday and has not been paid since it was set. Due dates schedule what is still owed, so what was paid before (kept as `duePaid`) does not count for them.
+- **Folio**: `AAMMDD-XXXX` from the sale date and 20 bits of its id, so two offline devices practically never repeat it. It is for reading, never a key.
 - A warranty is another sale at zero price, with its costs, linked to the original.
 - PDF of the sales note and the laboratory order generated on the device. The laboratory order carries no phone; the note carries no prescription.
 - Excel: the "Inventario" sheet is read on the device and shown as a report before saving: ready, doubtful (without SKU, repeated, without cost or price, stock that does not add up, already existing) and ignored rows. A price that is text is not guessed: it stays without price. Nothing is imported without confirming; importing twice does not duplicate. Its sales and expenses are not imported.

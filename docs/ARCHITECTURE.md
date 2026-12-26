@@ -22,7 +22,8 @@ There are three pages: the app, `/registro` for patients (never opens the databa
 
 - Inside a module: screens → use cases → repository → database; all may use `domain.ts`, which has no React and no database.
 - When a screen needs something from another module's screens, `Shell` hands it over as a prop. That is how the patient record shows the exams.
-- Known exception: `exams` reads the birth date from the `patient` table.
+- Known exceptions: `exams` reads the birth date from the `patient` table, and `inventory` reads `sale`, `sale_progress` and `sale_return` (`readSold`) to compute the stock. It parses them with `sales/domain.ts`; `sales/use-cases.ts` uses `inventory/use-cases.ts`, so asking the sales use cases would be a circle.
+- `sales` also reads and writes one row of `setting`, `payment-fees`.
 
 ## From opening to saving
 1. `main.tsx` calls `openDatabase`: one connection, with SQLite in a Worker, one tab at a time. Pending migrations run after a local copy.
@@ -36,10 +37,19 @@ There are three pages: the app, `/registro` for patients (never opens the databa
 | Shape | Tables | Merged | Edited |
 |---|---|---|---|
 | By field | `patient`, `setting` | each field apart | only the fields that changed |
-| Whole | `exam` | the whole `data` value | with `wholeTable`, against the value that was opened |
-| Append-only | `payment` | rows are added; the same id with other data stops the merge | never; corrected with another row |
+| Whole | `exam`, `product`, `sale_progress` | the whole `data` value | with `wholeTable`, against the value that was opened |
+| Append-only | `payment`, `stock_movement`, `sale`, `sale_return` | rows are added; the same id with other data stops the merge | never; corrected with another row |
 
 Triggers number every write per device, and merging compares those numbers, never clocks. If what a form opened is no longer what is stored, `StaleError` stops the save and the screen shows the notice.
+
+## Sales
+- `sale`: `patient_id` (or null), `date`, and `data` = `{lines: [{productId, description, quantity, unitPrice, unitCost}], discount, note, warrantyOf}`.
+- `sale_progress`: the id is the sale's. `data` = `{status, laboratory, laboratoryCost, lens, treatments, promisedDate, dueDates: [{date, cents}], duePaid, note, cancelled: null | {date, restock: [productId]}}`. "Cancelado" is `cancelled`, not a status.
+- `sale_return`: `sale_id`, `date`, `credited`, `products` = `[{productId, quantity}]`, `reason`.
+- `payment`: `sale_id`, `method` and `fee` besides what it had; `patient_id` may be null if there is a sale. A refund has negative `cents`. The first payment of `createSale` has the id of the sale.
+- `setting` `payment-fees`: `{"Efectivo": basis points, ...}`.
+- Stock and balances are computed (`soldStock`, `balanceOf`, `overdueOf`); what is put back and what is credited never exceed what was sold, whatever two devices did.
+- Saving twice: whatever adds a row takes the id the form created. Same data: success without writing. Other data: error.
 
 ## Adding a table
 1. A new migration at the end of `migrations.ts`, with its triggers, and its mirror in `schema.ts`. Never edit a published one.

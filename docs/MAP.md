@@ -23,6 +23,8 @@ Which file corresponds to each thing. Updated when each stage closes.
 | Import screen (`#inventario/importar`): choose the file, report, confirm and result | `src/modules/inventory/screens/ImportScreen.tsx` | `e2e/import.spec.ts` |
 | Reading one sheet of an .xlsx, without a library | `src/shared/xlsx.ts` | `browser-tests/import.spec.ts` |
 | Inventory screens: list, product with its movements, product and movement forms; their addresses | `src/modules/inventory/screens/`, `src/app/Shell.tsx`, `src/app/routes.ts` | `e2e/inventory.spec.ts`, `test/routes.test.ts` |
+| Sales: totals, balance, overdue, folio, fees and the stock they take; `createSale`, progress, payments, refunds, returns, cancelling and lists (no screens yet) | `src/modules/sales/` | `test/sales.test.ts`, `browser-tests/sales.spec.ts`, `browser-tests/sync.spec.ts` |
+| Conflict view of a sale's progress; `Shell` hands it to Respaldo | `src/modules/sales/screens/ProgressValue.tsx` | |
 | Money: showing whole cents and reading what is typed in pesos | `src/shared/money.ts` | `test/money.test.ts` |
 | List beside its detail (patients and inventory): focus, place in the list, rows drawn, layout | `src/common/useListDetail.ts`, `list-detail.css`, `nav.ts`, `useFocusFirstError.ts` | `e2e/patients.spec.ts`, `e2e/inventory.spec.ts` |
 | Today in the store's time zone and long dates for screens | `src/common/dates.ts` | `e2e/` |
