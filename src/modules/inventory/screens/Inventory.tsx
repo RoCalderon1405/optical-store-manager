@@ -8,6 +8,7 @@ import type { Database } from "../../../core/database/connection";
 import { pesos } from "../../../shared/money";
 import { type MovementDraft, repeatedSkus, searchProducts } from "../domain";
 import { listProducts, type StockedProduct } from "../use-cases";
+import { ImportScreen } from "./ImportScreen";
 import { MovementForm } from "./MovementForm";
 import { ProductForm } from "./ProductForm";
 import { ProductRecord, StockNote } from "./ProductRecord";
@@ -19,7 +20,7 @@ export function Inventory({ database, version, page, id, nav, onDirty }: {
   database: Database;
   /** Grows when data came from a backup. */
   version: number;
-  page: "inventory" | "product-new" | "product" | "product-edit" | "movement";
+  page: "inventory" | "import" | "product-new" | "product" | "product-edit" | "movement";
   id?: string;
   nav: Nav;
   onDirty: (dirty: boolean) => void;
@@ -76,6 +77,7 @@ export function Inventory({ database, version, page, id, nav, onDirty }: {
   ), [found, id, shown]);
 
   const create = () => nav.guard(() => { if (page !== "product-new") nav.go("#producto-nuevo"); });
+  const toImport = () => nav.guard(() => { if (page !== "import") nav.go("#inventario/importar"); });
   const openFirst = (e: FormEvent) => {
     e.preventDefault();
     if (found[0] && found[0].id !== id) nav.go(`#producto/${found[0].id}`);
@@ -99,9 +101,10 @@ export function Inventory({ database, version, page, id, nav, onDirty }: {
     if (page === "inventory") return (
       <div className="invite">
         <h1 tabIndex={-1}>{all.length ? "Elige un producto" : "Registra tu primer producto"}</h1>
-        <p>{all.length ? "Búscalo o tócalo en la lista." : "Usa el botón «Nuevo producto»."}</p>
+        <p>{all.length ? "Búscalo o tócalo en la lista." : "Usa «Nuevo producto» o «Importar Excel»."}</p>
       </div>
     );
+    if (page === "import") return <ImportScreen database={database} version={version} wide={wide} onDirty={onDirty} onImported={load} onClose={cancel} />;
     if (page !== "product-new" && !product) return (
       <div>
         <h1 tabIndex={-1}>No encontramos ese producto</h1>
@@ -119,7 +122,12 @@ export function Inventory({ database, version, page, id, nav, onDirty }: {
   };
 
   const nothing = () => {
-    if (!all.length) return <p className="empty">Todavía no hay productos. Registra el primero con «Nuevo producto».</p>;
+    if (!all.length) return (
+      <div className="empty">
+        <p>Todavía no hay productos. Registra el primero con «Nuevo producto» o tráelos de tu Excel.</p>
+        <Button className="mt-4" onClick={toImport}>Importar Excel</Button>
+      </div>
+    );
     const [what, hint] = q.trim() ? [`Ningún producto coincide con “${q.trim()}”.`, "Revisa cómo lo escribiste."]
       : filter === "low" ? ["No hay productos con existencia baja.", ""]
       : filter === "off" ? ["No hay productos desactivados.", ""]
@@ -139,7 +147,10 @@ export function Inventory({ database, version, page, id, nav, onDirty }: {
           <form role="search" onSubmit={openFirst}>
             <input ref={search} type="search" spellCheck={false} autoComplete="off" enterKeyHint="go" aria-label="Buscar productos" placeholder="Producto o SKU…" value={q} onChange={(e) => type(e.target.value)} />
           </form>
-          <Button onClick={create}>Nuevo producto</Button>
+          <div className="panel-actions">
+            <Button onClick={create}>Nuevo producto</Button>
+            {all.length > 0 && <Button variant="text" onClick={toImport}>Importar Excel</Button>}
+          </div>
           <div className="filters" role="group" aria-label="Mostrar">
             <button type="button" aria-pressed={filter === "low"} onClick={() => toggle("low")}>Existencia baja <b>{counts.low}</b></button>
             <button type="button" aria-pressed={filter === "off"} onClick={() => toggle("off")}>Desactivados <b>{counts.off}</b></button>

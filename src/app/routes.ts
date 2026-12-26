@@ -7,7 +7,7 @@ const PATIENT = /^#paciente\/([0-9a-f-]{36})(?:\/(editar|examen-nuevo|examen\/([
 const PRODUCT = /^#producto\/([0-9a-f-]{36})(?:\/(editar|movimiento))?$/;
 
 export type Route =
-  | { page: "home" | "new" | "settings" | "backup" | "inventory" | "product-new"; id?: undefined; examId?: undefined }
+  | { page: "home" | "new" | "settings" | "backup" | "inventory" | "import" | "product-new"; id?: undefined; examId?: undefined }
   | { page: "record" | "edit" | "exam" | "product" | "product-edit" | "movement"; id: string; examId?: string };
 
 /** Nothing when the hash is not an address of ours. */
@@ -17,6 +17,7 @@ export function parseRoute(hash: string): Route | undefined {
   if (hash === BACKUP) return { page: "backup" };
   if (hash === "#paciente-nuevo") return { page: "new" };
   if (hash === INVENTORY) return { page: "inventory" };
+  if (hash === "#inventario/importar") return { page: "import" };
   if (hash === "#producto-nuevo") return { page: "product-new" };
   const product = PRODUCT.exec(hash);
   if (product) return { page: !product[2] ? "product" : product[2] === "editar" ? "product-edit" : "movement", id: product[1]! };

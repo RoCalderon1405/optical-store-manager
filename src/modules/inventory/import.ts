@@ -109,6 +109,17 @@ export const identityKey = (p: ProductDraft) => (skuKey(p.sku) ? "sku:" + skuKey
 /** Everything by which a row can turn out to be one that is already there. */
 export const takenKeys = (existing: readonly ProductDraft[]) => new Set(existing.flatMap((p) => [identityKey(p), sameKey(p)]));
 
+/** The report's groups. `ready` comes chosen; `existing` is only kept out by being there already. */
+export function groupRows(entries: readonly ImportEntry[]) {
+  const groups = { ready: [] as ImportRow[], review: [] as ImportRow[], blocked: [] as ImportRow[], existing: [] as ImportRow[], ignored: [] as IgnoredRow[] };
+  for (const entry of entries) {
+    if (entry.state === "ignored") groups.ignored.push(entry);
+    else if (entry.importable) groups[entry.state === "ready" || onlyLacksPrice(entry) ? "ready" : "review"].push(entry);
+    else groups[entry.reasons.every((r) => r.code === "exists" || !BLOCKING.includes(r.code)) ? "existing" : "blocked"].push(entry);
+  }
+  return groups;
+}
+
 export function classify(rows: SheetRow[], existing: readonly ProductDraft[]): ImportEntry[] {
   const header = findHeader(rows);
   const taken = takenKeys(existing);

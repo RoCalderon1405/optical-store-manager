@@ -11,7 +11,7 @@ const onWideChange = (changed: () => void) => {
 };
 
 /** Rows drawn at a time: all 5,000 took over a second on a slowed processor. */
-const PAGE = 100;
+export const PAGE = 100;
 
 export function useListDetail({ ready, page, id, form, atList, keepsList, base, index }: {
   /** The list has been read. */

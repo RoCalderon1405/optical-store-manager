@@ -59,7 +59,7 @@ export function Shell({ database, keys, onKeys, store, onStore, lock }: {
   const home = () => backOr("", go);
   const nav: Nav = { go, replace, leave, guard, home, saved: (hash) => backOr(hash, replace) };
   const inventoryHome = () => backOr(INVENTORY, go);
-  const inventory = route.page === "inventory" || route.page === "product-new" || route.page === "product" || route.page === "product-edit" || route.page === "movement";
+  const inventory = route.page === "inventory" || route.page === "import" || route.page === "product-new" || route.page === "product" || route.page === "product-edit" || route.page === "movement";
 
   useEffect(() => {
     // The browser has already moved: with unsaved changes, undo the jump and ask.
@@ -138,7 +138,7 @@ export function Shell({ database, keys, onKeys, store, onStore, lock }: {
               loadStore(database).then(onStore, () => {});
             }} />
         </main>
-      ) : route.page === "inventory" || route.page === "product-new" || route.page === "product" || route.page === "product-edit" || route.page === "movement" ? (
+      ) : route.page === "inventory" || route.page === "import" || route.page === "product-new" || route.page === "product" || route.page === "product-edit" || route.page === "movement" ? (
         <Inventory database={database} version={version} page={route.page} id={route.id} nav={{ ...nav, home: inventoryHome }} onDirty={onDirty} />
       ) : (
         <Patients database={database} version={version} page={route.page} id={route.id} examId={route.examId} nav={nav} onDirty={onDirty} invite={invite} onSetup={openSettings} exams={(patient) => {

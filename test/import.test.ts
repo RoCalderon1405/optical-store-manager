@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ProductDraft } from "../src/modules/inventory/domain";
-import { centsOf, classify, type ImportRow, onlyLacksPrice, reasonText } from "../src/modules/inventory/import";
+import { centsOf, classify, groupRows, type ImportRow, onlyLacksPrice, reasonText } from "../src/modules/inventory/import";
 import type { Cell, SheetRow } from "../src/shared/xlsx";
 
 const HEADERS = ["SKU", "Categoría", "Descripción", "Modelo / color", "Costo unitario", "Precio venta", "Stock inicial", "Entradas", "Salidas por venta", "Salidas extraordinarias", "Ajustes netos", "Stock actual", "Valor inventario", "Alerta"];
@@ -102,6 +102,19 @@ describe("classifying the sheet", () => {
     for (const v of [good, { ...good, sku: "f-1", description: "Otra descripción" }, { ...good, sku: null, description: "armazon FICTICIO" }])
       expect(one(v, [there])).toMatchObject({ importable: false, reasons: expect.arrayContaining([{ code: "exists" }]) });
     expect(one({ ...good, sku: "F-2" }, [there]).importable).toBe(true);
+  });
+
+  it("groups the report: chosen from the start, to review, blocked, already there and ignored", () => {
+    const there: ProductDraft = { sku: "F-9", category: "", description: "Producto ficticio que ya está", model: "", cost: null, price: null, minimum: 0, active: true };
+    const had: Values = { sku: "F-9", description: "Producto ficticio que ya está", current: 1 };
+    const groups = groupRows(classify(sheet(
+      line(good), line({ ...good, sku: "F-2", price: null }), line({ ...good, sku: "F-3", cost: null }), line({ ...good, sku: "F-4", cost: -1 }),
+      line(had), line({ price: "nota ficticia" }), line({ ...had, current: -1 }),
+    ), [there]));
+    const numbers = Object.fromEntries(Object.entries(groups).map(([name, rows]) => [name, rows.map((r) => r.row)]));
+    // Rows 8 and 10 repeat each other, so being there already is not all that stops them.
+    expect(numbers).toEqual({ ready: [4, 5], review: [6], blocked: [7, 8, 10], existing: [], ignored: [2, 3, 9] });
+    expect(groupRows(classify(sheet(line(had)), [there])).existing.map((r) => r.row)).toEqual([4]);
   });
 
   it("skips the rows with only formulas and lists titles and loose notes", () => {
