@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { subjectOf, textOf } from "../src/modules/backup/screens/describe";
 import {
   balanceOf, checkDueDates, checkTotal, feeOf, folio, lineOf, type Line, NO_FEES, overdueOf, parseFees, parseSale, type Progress, returnSchema, saleData,
-  saleSchema, soldStock, progressData,
+  saleSchema, soldStock, progressData, balanceText, inFilter, nextStatus, returnable, searchSales, suggestedCredit,
 } from "../src/modules/sales/domain";
 
 const TODAY = "2026-12-23";
@@ -145,4 +145,49 @@ test("the messages are in Spanish", () => {
 test("conflicts of sales and fees are read in words", () => {
   expect(subjectOf("sale_progress/abc")).toEqual({ label: "Avance de una venta", kind: "progress" });
   expect(textOf("fees", '{"Tarjeta de crédito":350}')).toContain("Tarjeta de crédito: 3.5 %");
+});
+
+describe("what the screens say and suggest", () => {
+  const listed = (changes: Partial<{ folio: string; patientId: string | null; owed: number; overdue: number; toRefund: number; status: "Solicitado" | "Entregado" | "Cancelado" }> = {}) =>
+    ({ folio: "261223-0A1B", patientId: null, owed: 0, overdue: 0, toRefund: 0, status: "Solicitado" as const, ...changes });
+
+  test("the balance in words", () => {
+    expect(balanceText(listed({ owed: 30000 }))).toBe("Debe $300.00");
+    expect(balanceText(listed())).toBe("Pagada");
+    expect(balanceText(listed({ toRefund: 100 }))).toBe("A favor $1.00");
+    expect(balanceText(listed({ status: "Cancelado" }))).toBe("Cancelada");
+    expect(balanceText(listed({ status: "Cancelado", toRefund: 100 }))).toBe("Cancelada · A favor $1.00");
+  });
+  test("filters", () => {
+    expect([listed({ owed: 1 }), listed()].map((s) => inFilter(s, "owed"))).toEqual([true, false]);
+    expect([listed({ overdue: 1 }), listed({ owed: 1 })].map((s) => inFilter(s, "overdue"))).toEqual([true, false]);
+    expect([listed(), listed({ status: "Entregado" }), listed({ status: "Cancelado" })].map((s) => inFilter(s, "pending"))).toEqual([true, false, false]);
+  });
+  test("search by patient, folio or phone", () => {
+    const people = new Map([["p", { name: "Zoé Ficticia", phone: "4495550101", guardianPhone: "4495550999" }]]);
+    const list = [listed({ patientId: "p" }), listed({ folio: "261224-ZZZZ" })];
+    const found = (q: string) => searchSales(q, list, people).map((s) => s.folio);
+    expect(found("")).toHaveLength(2);
+    expect(found("zoe")).toEqual(["261223-0A1B"]);
+    expect(found("261224-zz")).toEqual(["261224-ZZZZ"]);
+    expect(found("449 555 0101")).toEqual(["261223-0A1B"]);
+    expect(found("5550999")).toEqual(["261223-0A1B"]);
+    expect(found("nadie")).toEqual([]);
+  });
+  test("the next status ends at delivered", () => {
+    expect(nextStatus("Solicitado")).toBe("En proceso");
+    expect(nextStatus("Entregado")).toBeUndefined();
+  });
+  test("what is left to return and the credit suggested from the sold prices", () => {
+    const lines = [line({ quantity: 2, unitPrice: 500 }), line({ quantity: 1, unitPrice: 300 }), line({ productId: null, unitPrice: 900 })];
+    const before = [{ products: [{ productId: "a", quantity: 1 }] }];
+    expect(returnable(lines, before)).toEqual(new Map([["a", 2]]));
+    const picked = (quantity: number) => [{ productId: "a", quantity }];
+    // The first piece of 500 already came back: what is left is one of 500 and one of 300.
+    expect(suggestedCredit(lines, before, picked(1), 10_000)).toBe(500);
+    expect(suggestedCredit(lines, before, picked(2), 10_000)).toBe(800);
+    expect(suggestedCredit(lines, before, picked(9), 10_000)).toBe(800);
+    expect(suggestedCredit(lines, before, picked(2), 700)).toBe(700);
+    expect(suggestedCredit(lines, [], [], 700)).toBe(0);
+  });
 });

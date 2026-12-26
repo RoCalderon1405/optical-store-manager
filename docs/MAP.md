@@ -23,10 +23,12 @@ Which file corresponds to each thing. Updated when each stage closes.
 | Import screen (`#inventario/importar`): choose the file, report, confirm and result | `src/modules/inventory/screens/ImportScreen.tsx` | `e2e/import.spec.ts` |
 | Reading one sheet of an .xlsx, without a library | `src/shared/xlsx.ts` | `browser-tests/import.spec.ts` |
 | Inventory screens: list, product with its movements, product and movement forms; their addresses | `src/modules/inventory/screens/`, `src/app/Shell.tsx`, `src/app/routes.ts` | `e2e/inventory.spec.ts`, `test/routes.test.ts` |
-| Sales: totals, balance, overdue, folio, fees and the stock they take; `createSale`, progress, payments, refunds, returns, cancelling and lists (no screens yet) | `src/modules/sales/` | `test/sales.test.ts`, `browser-tests/sales.spec.ts`, `browser-tests/sync.spec.ts` |
+| Sales: totals, balance, overdue, folio, fees and the stock they take; `createSale`, progress, payments, refunds, returns, cancelling and lists | `src/modules/sales/` | `test/sales.test.ts`, `browser-tests/sales.spec.ts`, `browser-tests/sync.spec.ts` |
+| Sales screens: list and filters, new sale and warranty, record, progress, payment, refund, return and cancel; their addresses | `src/modules/sales/screens/`, `src/app/Shell.tsx`, `src/app/routes.ts` | `e2e/sales.spec.ts`, `test/routes.test.ts`, `test/sales.test.ts` (search, filters, texts and suggested credit) |
+| Sales of a patient inside the record; fees per method in Configuración; `Shell` hands both over | `src/modules/sales/screens/PatientSales.tsx`, `FeeSettings.tsx` | `e2e/sales.spec.ts` |
 | Conflict view of a sale's progress; `Shell` hands it to Respaldo | `src/modules/sales/screens/ProgressValue.tsx` | |
 | Money: showing whole cents and reading what is typed in pesos | `src/shared/money.ts` | `test/money.test.ts` |
-| List beside its detail (patients and inventory): focus, place in the list, rows drawn, layout | `src/common/useListDetail.ts`, `list-detail.css`, `nav.ts`, `useFocusFirstError.ts` | `e2e/patients.spec.ts`, `e2e/inventory.spec.ts` |
+| List beside its detail (patients, inventory and sales): focus, place in the list, rows drawn, layout | `src/common/useListDetail.ts`, `list-detail.css`, `nav.ts`, `useFocusFirstError.ts` | `e2e/patients.spec.ts`, `e2e/inventory.spec.ts` |
 | Today in the store's time zone and long dates for screens | `src/common/dates.ts` | `e2e/` |
 | Failed writes without the typed data in the error (`quietWrite`) | `src/core/database/errors.ts` | `browser-tests/patients.spec.ts`, `browser-tests/exams.spec.ts` |
 | Whole tables `(id, data)`: reading, inserting and editing against what was opened (`wholeTable`); used by exams and inventory | `src/core/database/wholeTable.ts` | `browser-tests/exams.spec.ts` |

@@ -261,12 +261,12 @@ test("search, low stock, repeated SKU, categories and long texts", async ({ page
   await expect(item(page, "Gemelo")).toContainText("Existencia negativa");
   await shot(page, "9-list");
   await noSidewaysScroll(page, "list");
-  // Every section fits in the header of the narrowest phone, with room for the three to come.
+  // Every section fits in the header of the narrowest phone, with room for the two to come.
   const original = page.viewportSize()!;
   await page.setViewportSize({ width: 320, height: 568 });
   await page.evaluate(() => {
     const nav = document.querySelector(".shell nav")!;
-    for (const name of ["Ventas", "Agenda", "Dinero"]) nav.append(Object.assign(document.createElement("button"), { textContent: name }));
+    for (const name of ["Agenda", "Dinero"]) nav.append(Object.assign(document.createElement("button"), { textContent: name }));
   });
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
   expect(new Set(await page.locator(".shell nav button").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().top))).size).toBe(1);

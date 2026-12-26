@@ -10,10 +10,10 @@ import { notify } from "../../../common/Toast";
 import { useFocusFirstError } from "../../../common/useFocusFirstError";
 import type { Database } from "../../../core/database/connection";
 import { parsePesos, pesos } from "../../../shared/money";
+import { units } from "../../../shared/validation";
 import { type MovementDraft, NotEnoughStockError } from "../domain";
 import { recordMovement, type StockedProduct } from "../use-cases";
 import { signed } from "./ProductRecord";
-import { units } from "./units";
 
 const KINDS = [["Entrada", "¿Cuántos entran?"], ["Salida", "¿Cuántos salen?"], ["Ajuste", "¿Cuántos hay?"]] as const;
 

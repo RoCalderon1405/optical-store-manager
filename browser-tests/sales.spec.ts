@@ -315,3 +315,31 @@ test("sales, returns and their progress are not edited or deleted as the tables 
   expect(out).toEqual(Array(9).fill("refused"));
   expect(await fingerprint(page)).toBe(bytes);
 });
+
+test("fees saved against what was opened; a stale value saves nothing", async ({ launch }) => {
+  const page = await open(await withDatabase(await launch()));
+  const none = await run(page, "readFees");
+  const mine = { ...none, "Tarjeta de débito": 250 };
+  await run(page, "saveFees", none, mine);
+  const bytes = await fingerprint(page);
+  // Another form that still shows what was there before.
+  const stale = await attempt(page, "saveFees", none, { ...none, "Transferencia": 100 });
+  expect(stale).toMatchObject({ code: "stale", message: "Las comisiones cambiaron desde que las abriste; no se guardó nada." });
+  // Saving again what is stored is not a change, whatever was opened.
+  await run(page, "saveFees", none, mine);
+  expect(await fingerprint(page)).toBe(bytes);
+  expect(await run(page, "readFees")).toEqual(mine);
+  await run(page, "saveFees", mine, { ...mine, "Transferencia": 100 });
+  expect(await run(page, "readFees")).toEqual({ ...mine, "Transferencia": 100 });
+});
+
+test("each sale of a list gets only its own payments and returns", async ({ launch }) => {
+  const page = await open(await withDatabase(await launch()));
+  const product = await addProduct(page, 5);
+  const one = await run(page, "createSale", sell(product, { payment: { cents: 100, method: "Efectivo" } }), TODAY);
+  const two = await run(page, "createSale", sell(product, { payment: { cents: 200, method: "Efectivo" } }), TODAY);
+  await run(page, "addPayment", { id: uuid(), saleId: one.id, cents: 30, method: "Efectivo" }, TODAY);
+  await run(page, "addReturn", { id: uuid(), saleId: two.id, credited: 7, products: [], reason: "x" }, TODAY);
+  const list = (await run(page, "listSales", TODAY)).sales as { id: string; paid: number; returned: number }[];
+  expect(Object.fromEntries(list.map((s) => [s.id, [s.paid, s.returned]]))).toEqual({ [one.id]: [130, 0], [two.id]: [200, 7] });
+});

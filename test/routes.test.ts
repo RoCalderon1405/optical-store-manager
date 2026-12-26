@@ -22,6 +22,15 @@ test("each address shows its page, and an unknown one shows none", () => {
   expect(parseRoute(`#producto/${id}/movimiento`)).toEqual({ page: "movement", id });
   expect(parseRoute("#producto/abc")).toBeUndefined();
   expect(parseRoute(`#producto/${id}/borrar`)).toBeUndefined();
-  expect(parseRoute("#ventas")).toBeUndefined();
+  expect(parseRoute("#ventas")).toEqual({ page: "sales" });
+  expect(parseRoute("#venta-nueva")).toEqual({ page: "sale-new" });
+  expect(parseRoute(`#venta-nueva/${id}`)).toEqual({ page: "sale-new", id });
+  expect(parseRoute(`#venta/${id}`)).toEqual({ page: "sale", id });
+  for (const [address, page] of [["avance", "sale-progress"], ["pago", "sale-payment"], ["reembolso", "sale-refund"], ["devolucion", "sale-return"], ["cancelar", "sale-cancel"], ["garantia", "warranty"]])
+    expect(parseRoute(`#venta/${id}/${address}`)).toEqual({ page, id });
+  expect(parseRoute("#venta")).toBeUndefined();
+  expect(parseRoute("#venta/abc")).toBeUndefined();
+  expect(parseRoute(`#venta/${id}/borrar`)).toBeUndefined();
+  expect(parseRoute("#venta-nueva/Persona")).toBeUndefined();
   expect(parseRoute("#paciente/abc")).toBeUndefined();
 });

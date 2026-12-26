@@ -24,3 +24,6 @@ export function age(birthDate: string, today: string) {
   const years = Number(today.slice(0, 4)) - Number(birthDate.slice(0, 4));
   return today.slice(5) < birthDate.slice(5) ? years - 1 : years;
 }
+
+/** A typed count of pieces; NaN, which the rules refuse, if it is not only digits. */
+export const units = (text: string) => (/^\d+$/.test(text.trim()) ? Number(text) : NaN);

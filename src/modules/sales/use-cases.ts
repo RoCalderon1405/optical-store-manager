@@ -32,11 +32,25 @@ export class NotEnoughSaleStockError extends NotEnoughStockError {
 const REPEATED = "Esto ya se había guardado con otros datos; no se guardó nada. Vuelve a abrir la venta y revísala.";
 const CANCELLED = "Esta venta está cancelada; no se cambió nada.";
 
+/** The rows of each sale, in the order they come in. */
+function bySale<T extends { saleId: string }>(rows: readonly T[]) {
+  const by = new Map<string, T[]>();
+  for (const row of rows) {
+    const list = by.get(row.saleId);
+    if (list) list.push(row);
+    else by.set(row.saleId, [row]);
+  }
+  return by;
+}
+
 /** Every sale that can be read, newest first, with what belongs to it. */
 async function readSales(tx: Transaction, today: string) {
   const rows = await readRows(tx);
   const progress = new Map(rows.progress.map((p) => [p.id, parseProgress(p.data)]));
   const found = new Map<string, Omit<SaleDetail, "warranties">>();
+  // Once, not for every sale: that was quadratic.
+  const paymentsOf = bySale(rows.payments);
+  const returnsOf = bySale(rows.returns);
   let unreadable = 0;
   for (const { id, patientId, date, data } of rows.sales) {
     const agreed = parseSale(data);
@@ -45,8 +59,8 @@ async function readSales(tx: Transaction, today: string) {
       unreadable++;
       continue;
     }
-    const payments = rows.payments.filter((p) => p.saleId === id);
-    const stored = rows.returns.filter((r) => r.saleId === id);
+    const payments = paymentsOf.get(id) ?? [];
+    const stored = returnsOf.get(id) ?? [];
     const returns = stored.map((r) => ({ ...r, products: parseReturn(r.products) ?? [] }));
     const money = balanceOf({ total: totalOf(agreed), credited: returns.map((r) => r.credited), payments: payments.map((p) => p.cents), cancelled: !!state.cancelled });
     const sale: SaleSummary = {

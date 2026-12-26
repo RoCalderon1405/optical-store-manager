@@ -1,4 +1,4 @@
-/** What is seen once unlocked: the header, the patients, the inventory, Configuración and Respaldo, each with its address. */
+/** What is seen once unlocked: the header, the patients, the sales, the inventory, Configuración and Respaldo, each with its address. */
 import { type MouseEvent, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "../common/Button";
 import { Dialog } from "../common/Dialog";
@@ -13,7 +13,10 @@ import { createBackupSession } from "../modules/backup/use-cases";
 import { ExamForm } from "../modules/exams/screens/ExamForm";
 import { ExamSection, ExamValue } from "../modules/exams/screens/ExamSection";
 import { registrationLink } from "../modules/patients/registration";
+import { FeeSettings } from "../modules/sales/screens/FeeSettings";
+import { PatientSales } from "../modules/sales/screens/PatientSales";
 import { ProgressValue } from "../modules/sales/screens/ProgressValue";
+import { Sales } from "../modules/sales/screens/Sales";
 import { Inventory } from "../modules/inventory/screens/Inventory";
 import { Patients } from "../modules/patients/screens/Patients";
 import type { Store } from "../modules/store/domain";
@@ -25,7 +28,7 @@ import { loadStore } from "../modules/store/use-cases";
 import { BackupNotices } from "./BackupNotices";
 import { backOr, go, leave, replace } from "./history";
 import { applyUpdate, UpdateNotice } from "./offline";
-import { BACKUP, INVENTORY, readRoute, SETTINGS } from "./routes";
+import { BACKUP, INVENTORY, isSalesRoute, readRoute, SALES, SETTINGS } from "./routes";
 
 export function Shell({ database, keys, onKeys, store, onStore, lock }: {
   database: Database;
@@ -43,6 +46,8 @@ export function Shell({ database, keys, onKeys, store, onStore, lock }: {
   /** What to do if the person accepts losing what was not saved. */
   const [leaving, setLeaving] = useState<() => void>();
   const dirty = useRef(false);
+  /** Configuración has two forms: the store's and the fees'. */
+  const feesDirty = useRef(false);
   /** Number of the history entry on screen. */
   const shown = useRef<number>(history.state.i);
   /** While going back to the form to ask before leaving it: the jump that was made. */
@@ -55,18 +60,22 @@ export function Shell({ database, keys, onKeys, store, onStore, lock }: {
   useEffect(() => session.start(), [session]);
 
   const onDirty = useCallback((value: boolean) => { dirty.current = value; }, []);
+  const onFeesDirty = useCallback((value: boolean) => { feesDirty.current = value; }, []);
+  const unsaved = useCallback(() => dirty.current || feesDirty.current, []);
   /** Runs `action` now, or after asking if there are unsaved changes. */
-  const guard = (action: () => void) => (dirty.current ? setLeaving(() => action) : action());
+  const guard = (action: () => void) => (unsaved() ? setLeaving(() => action) : action());
   const home = () => backOr("", go);
   const nav: Nav = { go, replace, leave, guard, home, saved: (hash) => backOr(hash, replace) };
   const inventoryHome = () => backOr(INVENTORY, go);
+  const salesHome = () => backOr(SALES, go);
+  const sales = isSalesRoute(route);
   const inventory = route.page === "inventory" || route.page === "import" || route.page === "product-new" || route.page === "product" || route.page === "product-edit" || route.page === "movement";
 
   useEffect(() => {
     // The browser has already moved: with unsaved changes, undo the jump and ask.
     const moved = () => {
       const to: number = history.state.i;
-      if (dirty.current && to !== shown.current) {
+      if (unsaved() && to !== shown.current) {
         returning.current = to - shown.current;
         history.go(-returning.current);
         return;
@@ -79,11 +88,11 @@ export function Shell({ database, keys, onKeys, store, onStore, lock }: {
       }
       setRoute(readRoute());
     };
-    const unload = (e: BeforeUnloadEvent) => { if (dirty.current) e.preventDefault(); };
+    const unload = (e: BeforeUnloadEvent) => { if (unsaved()) e.preventDefault(); };
     addEventListener("popstate", moved);
     addEventListener("beforeunload", unload);
     return () => { removeEventListener("popstate", moved); removeEventListener("beforeunload", unload); };
-  }, []);
+  }, [unsaved]);
 
   useEffect(() => { if (settings || backup) { heading.current?.focus(); window.scrollTo(0, 0); } }, [settings, backup]);
   // The browser bar follows the header, which only exists here.
@@ -111,7 +120,8 @@ export function Shell({ database, keys, onKeys, store, onStore, lock }: {
         <a href="." className="shell-brand" onClick={brandHome} aria-label={`${store.name ?? "Gestor óptica"}, inicio`}><BrandMark store={store} /></a>
         {/* The sections get their own row where they do not fit beside the rest; more will come. */}
         <nav aria-label="Secciones">
-          <button type="button" onClick={() => { if (route.page !== "home") guard(home); }} aria-current={settings || backup || inventory ? undefined : "page"}>Pacientes</button>
+          <button type="button" onClick={() => { if (route.page !== "home") guard(home); }} aria-current={settings || backup || inventory || sales ? undefined : "page"}>Pacientes</button>
+          <button type="button" onClick={() => { if (route.page !== "sales") guard(salesHome); }} aria-current={sales ? "page" : undefined}>Ventas</button>
           <button type="button" onClick={() => { if (route.page !== "inventory") guard(inventoryHome); }} aria-current={inventory ? "page" : undefined}>Inventario</button>
         </nav>
         <div className="shell-tools">
@@ -126,6 +136,7 @@ export function Shell({ database, keys, onKeys, store, onStore, lock }: {
           <Button variant="text" className="back" onClick={() => guard(home)}>‹ Volver</Button>
           <h1 ref={heading} tabIndex={-1}>Configuración</h1>
           <Settings database={database} store={store} onSaved={onStore} onDirty={onDirty} onBackup={() => guard(() => go(BACKUP))} />
+          <FeeSettings database={database} version={version} onDirty={onFeesDirty} />
         </main>
       ) : route.page === "backup" ? (
         <main className="page">
@@ -139,6 +150,8 @@ export function Shell({ database, keys, onKeys, store, onStore, lock }: {
               loadStore(database).then(onStore, () => {});
             }} />
         </main>
+      ) : isSalesRoute(route) ? (
+        <Sales database={database} version={version} page={route.page} id={route.id} nav={{ ...nav, home: salesHome }} onDirty={onDirty} />
       ) : route.page === "inventory" || route.page === "import" || route.page === "product-new" || route.page === "product" || route.page === "product-edit" || route.page === "movement" ? (
         <Inventory database={database} version={version} page={route.page} id={route.id} nav={{ ...nav, home: inventoryHome }} onDirty={onDirty} />
       ) : (
@@ -150,7 +163,9 @@ export function Shell({ database, keys, onKeys, store, onStore, lock }: {
           ) : (
             <ExamSection key={patient.id} database={database} version={version} patientId={patient.id} onNew={() => go(`${record}/examen-nuevo`)} onEdit={(examId) => go(`${record}/examen/${examId}`)} />
           );
-        }} notice={store.name === null && (
+        }} sales={(patient) => (
+          <PatientSales key={patient.id} database={database} version={version} patientId={patient.id} onNew={() => go(`#venta-nueva/${patient.id}`)} />
+        )} notice={store.name === null && (
           <div className="setup-notice">
             <h2>Configura tu óptica</h2>
             <p>Pon el nombre, el logo y los colores.</p>
@@ -162,7 +177,7 @@ export function Shell({ database, keys, onKeys, store, onStore, lock }: {
         <p>Perderás los cambios que no has guardado.</p>
         <div className="shell-choices">
           <Button onClick={() => setLeaving(undefined)}>Seguir editando</Button>
-          <Button variant="solid" onClick={() => { dirty.current = false; setLeaving(undefined); leaving?.(); }}>Salir sin guardar</Button>
+          <Button variant="solid" onClick={() => { dirty.current = false; feesDirty.current = false; setLeaving(undefined); leaving?.(); }}>Salir sin guardar</Button>
         </div>
       </Dialog>
     </div>

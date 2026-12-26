@@ -13,7 +13,7 @@ import { PatientRecord } from "./PatientRecord";
 import type { Invite } from "./RegistrationTools";
 import "./patients.css";
 
-export function Patients({ database, version, page, id, examId, exams, notice, invite, onSetup, nav, onDirty }: {
+export function Patients({ database, version, page, id, examId, exams, sales, notice, invite, onSetup, nav, onDirty }: {
   database: Database;
   /** Grows when data came from a backup. */
   version: number;
@@ -23,6 +23,8 @@ export function Patients({ database, version, page, id, examId, exams, notice, i
   examId?: string;
   /** The exams of the patient on screen: inside the record, or their form on the "exam" page. */
   exams: (patient: Patient) => ReactNode;
+  /** Their sales, inside the record. */
+  sales: (patient: Patient) => ReactNode;
   notice: ReactNode;
   /** The registration link of the store, offered when registering. */
   invite: Invite;
@@ -101,7 +103,7 @@ export function Patients({ database, version, page, id, examId, exams, notice, i
         <Button className="mt-4" onClick={nav.home}>Ver pacientes</Button>
       </div>
     );
-    if (page === "record") return <PatientRecord patient={patient!} wide={wide} onBack={nav.home} onEdit={() => nav.go(`#paciente/${id}/editar`)}>{exams(patient!)}</PatientRecord>;
+    if (page === "record") return <PatientRecord patient={patient!} wide={wide} onBack={nav.home} onEdit={() => nav.go(`#paciente/${id}/editar`)}>{exams(patient!)}{sales(patient!)}</PatientRecord>;
     if (page === "exam") return exams(patient!);
     return (
       <PatientForm key={form} database={database} patient={page === "edit" ? patient : undefined} seed={seed} invite={invite} onSetup={onSetup} list={list} onDirty={onDirty} onSaved={saved} onRead={keep}

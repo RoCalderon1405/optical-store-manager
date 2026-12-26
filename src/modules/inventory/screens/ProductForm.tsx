@@ -12,10 +12,10 @@ import { useFocusFirstError } from "../../../common/useFocusFirstError";
 import type { Database } from "../../../core/database/connection";
 import { parsePesos, typedPesos } from "../../../shared/money";
 import { StaleError } from "../../../shared/stale";
+import { units } from "../../../shared/validation";
 import { initialStockSchema, type Product, type ProductDraft, productSchema, RepeatedSkuError } from "../domain";
 import { createProduct, listProducts, updateProduct } from "../use-cases";
 import { productRows } from "./ProductValue";
-import { units } from "./units";
 
 /** As it is in the fields. */
 type Typed = { sku: string; category: string; description: string; model: string; cost: string; price: string; minimum: string; active: boolean };

@@ -1,6 +1,7 @@
 /** Sales: what is valid to store, what is owed and what they take from the stock. No database, network or clock. */
 import { z } from "zod";
-import { collapse } from "../../shared/validation";
+import { pesos } from "../../shared/money";
+import { cleanPhone, collapse, plain } from "../../shared/validation";
 
 export const METHODS = ["Efectivo", "Tarjeta de débito", "Tarjeta de crédito", "Transferencia"] as const;
 export type Method = (typeof METHODS)[number];
@@ -285,3 +286,58 @@ export const returnSchema = (today: string) =>
 
 export const cancelSchema = (today: string) =>
   z.object({ restock: z.array(z.string()).transform((ids) => [...new Set(ids)].sort()), date: pastDate(today) });
+
+/* What the screens say and suggest. */
+
+export type SaleFilter = "owed" | "overdue" | "pending";
+type Listed = { folio: string; patientId: string | null; owed: number; overdue: number; status: ReturnType<typeof statusOf> };
+
+export function inFilter({ owed, overdue, status }: Listed, filter: SaleFilter) {
+  if (filter === "owed") return owed > 0;
+  if (filter === "overdue") return overdue > 0;
+  return status !== "Cancelado" && status !== "Entregado";
+}
+
+/** By folio or patient name, every typed word; or by a phone of the patient, if only digits and signs were typed. */
+export function searchSales<T extends Listed>(typed: string, list: T[], patients: ReadonlyMap<string, { name: string; phone: string; guardianPhone: string }>): T[] {
+  const words = plain(typed).split(/\s+/).filter(Boolean);
+  const digits = /\p{L}/u.test(typed) ? "" : cleanPhone(typed).replace(/\D/g, "");
+  return list.filter((sale) => {
+    const patient = sale.patientId === null ? undefined : patients.get(sale.patientId);
+    const all = plain(`${sale.folio} ${patient?.name ?? ""}`);
+    return words.every((w) => all.includes(w)) || (digits !== "" && !!patient && [patient.phone, patient.guardianPhone].some((t) => t.includes(digits)));
+  });
+}
+
+export function balanceText({ owed, toRefund, status }: Pick<Listed, "owed" | "status"> & { toRefund: number }) {
+  if (status === "Cancelado") return toRefund ? `Cancelada · A favor ${pesos(toRefund)}` : "Cancelada";
+  if (owed) return `Debe ${pesos(owed)}`;
+  return toRefund ? `A favor ${pesos(toRefund)}` : "Pagada";
+}
+
+export const nextStatus = (status: Progress["status"]) => STATUSES[STATUSES.indexOf(status) + 1];
+
+/** Of each product, what was sold and has not been returned. */
+export function returnable(lines: readonly Line[], returns: readonly { products: readonly ReturnItem[] }[]) {
+  const back = quantities(returns.flatMap((r) => r.products));
+  return new Map([...quantities(lines)].map(([productId, sold]) => [productId, Math.max(0, sold - (back.get(productId) ?? 0))]));
+}
+
+/**
+ * What to credit for the chosen pieces, at the prices they were sold at, in the order of the lines and after the
+ * ones already returned; never more than what is left of the sale. A suggestion: the discount is not spread.
+ */
+export function suggestedCredit(lines: readonly Line[], returns: readonly { products: readonly ReturnItem[] }[], picked: readonly ReturnItem[], left: number) {
+  const skip = quantities(returns.flatMap((r) => r.products));
+  const take = quantities(picked);
+  let credit = 0;
+  for (const { productId, quantity, unitPrice } of lines) {
+    if (productId === null) continue;
+    const skipped = Math.min(quantity, skip.get(productId) ?? 0);
+    const taken = Math.min(quantity - skipped, take.get(productId) ?? 0);
+    skip.set(productId, (skip.get(productId) ?? 0) - skipped);
+    take.set(productId, (take.get(productId) ?? 0) - taken);
+    credit += taken * unitPrice;
+  }
+  return Math.max(0, Math.min(credit, left));
+}
