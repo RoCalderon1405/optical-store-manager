@@ -32,7 +32,6 @@
 .sale-form { max-width: 560px; }
 .sale-of { margin-top: var(--s2); padding-bottom: var(--s2); border-bottom: 2px solid var(--regla); font-size: var(--t3); }
 .sale-of span { display: block; font-size: var(--t2); color: var(--gris); }
-.sale-form .ui-field .label { font-weight: 700; }
 .sale-form section > input[type="search"] { margin-top: var(--s3); }
 .picked, .line-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
 .picked { margin-top: var(--s2); }

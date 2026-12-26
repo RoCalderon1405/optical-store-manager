@@ -10,7 +10,7 @@ Which file corresponds to each thing. Updated when each stage closes.
 | Header, home and moving between screens (unsaved changes warning) | `src/app/Shell.tsx` | `e2e/store.spec.ts` |
 | Addresses of the pages (`parseRoute`) | `src/app/routes.ts` | `test/routes.test.ts` |
 | Backup notices under the header | `src/app/BackupNotices.tsx` | `e2e/drive.spec.ts` |
-| Store name, WhatsApp, logo and colors; Configuración | `src/modules/store/` | `test/store.test.ts`, `browser-tests/sync.spec.ts`, `e2e/store.spec.ts` |
+| Store name, WhatsApp, time zone, logo and colors; Configuración | `src/modules/store/` | `test/store.test.ts`, `browser-tests/sync.spec.ts`, `e2e/store.spec.ts` |
 | Patients: validation, age, search, creating and editing | `src/modules/patients/` | `test/patients.test.ts`, `browser-tests/patients.spec.ts`, `browser-tests/sync.spec.ts` |
 | Patient screens: list and search (home), record, register and edit; their addresses and history | `src/modules/patients/screens/`, `src/app/Shell.tsx`, `src/app/history.ts` | `e2e/patients.spec.ts` |
 | Registration without a server: link, message and reading it back | `src/modules/patients/registration.ts` | `test/registration.test.ts` |
@@ -34,7 +34,7 @@ Which file corresponds to each thing. Updated when each stage closes.
 | Cash: movements, counts and what there should be in the drawer (`expectedCash`). No closings or screens yet | `src/modules/closings/` | same |
 | Money: showing whole cents and reading what is typed in pesos | `src/shared/money.ts` | `test/money.test.ts` |
 | List beside its detail (patients, inventory and sales): focus, place in the list, rows drawn, layout | `src/common/useListDetail.ts`, `list-detail.css`, `nav.ts`, `useFocusFirstError.ts` | `e2e/patients.spec.ts`, `e2e/inventory.spec.ts` |
-| Today in the store's time zone and long dates for screens | `src/common/dates.ts` | `e2e/` |
+| Today in the store's time zone (set from Configuración; `src/app/main.tsx` hands it over) and long dates for screens | `src/common/dates.ts` | `test/store.test.ts`, `e2e/store.spec.ts` |
 | Failed writes without the typed data in the error (`quietWrite`) | `src/core/database/errors.ts` | `browser-tests/patients.spec.ts`, `browser-tests/exams.spec.ts` |
 | Whole tables `(id, data)`: reading, inserting and editing against what was opened (`wholeTable`); used by exams and inventory | `src/core/database/wholeTable.ts` | `browser-tests/exams.spec.ts` |
 | Shared field rules (name, phone, email, birth date, age) | `src/shared/validation.ts` | `test/patients.test.ts` |

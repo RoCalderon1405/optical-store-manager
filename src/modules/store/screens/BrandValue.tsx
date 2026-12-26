@@ -10,7 +10,7 @@ export function BrandValue({ value }: { value: string }) {
       {([["Principal", brand.primary], ["Acento", brand.accent]] as const).map(([name, color]) => (
         <p key={name}><span aria-hidden="true" style={{ background: color }} />{name} {color}</p>
       ))}
-      {brand.logo ? <BrandMark store={{ name: null, brand, phone: null }} /> : <p>Sin logo</p>}
+      {brand.logo ? <BrandMark store={{ name: null, brand, phone: null, timeZone: null }} /> : <p>Sin logo</p>}
     </div>
   );
 }

@@ -12,13 +12,14 @@ import type { Database } from "../../../core/database/connection";
 import { isReadable, makeReadable, type Palette, READY_PALETTES } from "../../../shared/palette";
 import { StaleError } from "../../../shared/stale";
 import { showPhone } from "../../../shared/validation";
-import { type Brand, changesOf, draftOf, MAX_NAME, type Store, storeChanges } from "../domain";
+import { type Brand, changesOf, draftOf, MAX_NAME, type Store, storeChanges, TIME_ZONES } from "../domain";
 import { saveStore } from "../use-cases";
 import { BrandMark } from "./BrandMark";
 import { BrandValue } from "./BrandValue";
 import { readLogo } from "./image";
 import "./settings.css";
 
+const ZONES = [{ value: "", label: "La de este dispositivo" }, ...TIME_ZONES];
 const COLORS = [["primary", "Color principal"], ["accent", "Color de acento"]] as const;
 
 /** How the store looks in one theme, whatever theme is in use now. */
@@ -63,7 +64,7 @@ export function Settings({ database, store, onSaved, onDirty, onBackup }: {
   const [base, setBase] = useState(store);
   const changes = changesOf(base, draft);
   // A store without a name always has a pending name; an empty one is not something to lose.
-  const dirty = !!changes.brand || changes.phone !== undefined || draft.name.trim() !== draftOf(base).name;
+  const dirty = !!changes.brand || changes.phone !== undefined || changes.timeZone !== undefined || draft.name.trim() !== draftOf(base).name;
   // A merge can change the store with this open: an untouched form takes the new data.
   if (base !== store && !dirty) {
     setBase(store);
@@ -95,7 +96,7 @@ export function Settings({ database, store, onSaved, onDirty, onBackup }: {
     setColorNote(isReadable(color) ? "" : "Oscurecimos ese color para que se lea bien.");
   }
 
-  function type(key: "name" | "phone", value: string) {
+  function type(key: "name" | "phone" | "timeZone", value: string) {
     setDraft((d) => ({ ...d, [key]: value }));
     // The other field keeps its error.
     setErrors(({ [key]: _, ...others }) => others);
@@ -131,7 +132,7 @@ export function Settings({ database, store, onSaved, onDirty, onBackup }: {
     setBusy(false);
   }
 
-  const preview: Store = { name: draft.name.trim() || null, brand: draft.brand, phone: null };
+  const preview: Store = { name: draft.name.trim() || null, brand: draft.brand, phone: null, timeZone: null };
   return (
     <Form errors={errors} onFormSubmit={save}>
       <section aria-labelledby="your-store">
@@ -140,6 +141,11 @@ export function Settings({ database, store, onSaved, onDirty, onBackup }: {
           onChange={(e) => type("name", e.target.value)} />
         <Field name="phone" label="WhatsApp de la óptica (opcional)" hint="10 dígitos. Aquí te llegan los registros de tus pacientes."
           type="tel" autoComplete="tel" value={draft.phone} onChange={(e) => type("phone", e.target.value)} />
+        <div className="ui-field">
+          <span className="label" aria-hidden="true">Zona horaria</span>
+          <Select label="Zona horaria" describedBy="time-zone-hint" value={draft.timeZone} options={ZONES} onValueChange={(v) => type("timeZone", v)} />
+          <p id="time-zone-hint" className="ui-hint">Define en qué día cuenta una venta, un pago o un corte.</p>
+        </div>
       </section>
 
       <section aria-labelledby="look">
@@ -184,6 +190,7 @@ export function Settings({ database, store, onSaved, onDirty, onBackup }: {
         <StaleNotice message={stale.message}>
           {stale.fields.includes("name") && <p>Nombre: <b>{stale.stored.name ?? "Sin dato"}</b></p>}
           {stale.fields.includes("phone") && <p>WhatsApp: <b>{showPhone(stale.stored.phone ?? "") || "Sin dato"}</b></p>}
+          {stale.fields.includes("timeZone") && <p>Zona horaria: <b>{ZONES.find((z) => z.value === (stale.stored.timeZone ?? ""))?.label}</b></p>}
           {stale.fields.includes("brand") && <><p>Logo y colores:</p><BrandValue value={JSON.stringify(stale.stored.brand)} /></>}
         </StaleNotice>
       )}

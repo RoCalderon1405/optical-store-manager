@@ -38,7 +38,7 @@ body { position: relative; }
 .file:focus-within { outline: 3px solid var(--acento); outline-offset: 2px; }
 
 .ui-field { display: flex; flex-direction: column; gap: var(--s1); margin-top: var(--s4); }
-.ui-field label { font-weight: 700; }
+.ui-field label, .ui-field .label { font-weight: 700; }
 .ui-input { box-sizing: border-box; width: 100%; min-width: 0; height: 52px; padding: 0 var(--s3); border: 1.5px solid var(--gris); border-radius: 10px; background: var(--superficie); color: inherit; font: var(--t3) var(--sans); }
 textarea.ui-input { height: auto; padding-block: var(--s2); line-height: 1.4; resize: vertical; }
 .ui-input[aria-invalid="true"] { border: 2px solid var(--alerta); }

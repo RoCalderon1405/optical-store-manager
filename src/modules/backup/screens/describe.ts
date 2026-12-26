@@ -6,9 +6,10 @@ import { EncryptionError } from "../../../core/encryption/encryption";
 import { GoogleError } from "../../../core/google/auth";
 import { showPhone } from "../../../shared/validation";
 import { METHODS, parseFees } from "../../sales/domain";
+import { TIME_ZONES } from "../../store/domain";
 import { type Conflict, RowMismatchError } from "../domain";
 
-export type Kind = "text" | "phone" | "date" | "brand" | "exam" | "product" | "progress" | "expense" | "fixed" | "fees" | "password" | "unknown";
+export type Kind = "text" | "phone" | "date" | "brand" | "exam" | "product" | "progress" | "expense" | "fixed" | "fees" | "timeZone" | "password" | "unknown";
 type Entry = [label: string, kind: Kind];
 
 export const UNREADABLE = "No se puede mostrar";
@@ -25,6 +26,7 @@ const SETTINGS: Record<string, Entry> = {
   "store-name": ["Nombre", "text"],
   brand: ["Logo y colores", "brand"],
   "store-phone": ["WhatsApp", "phone"],
+  "store-time-zone": ["Zona horaria", "timeZone"],
   password: ["Contraseña", "password"],
   "payment-fees": ["Comisiones por método de pago", "fees"],
 };
@@ -53,7 +55,8 @@ export function subjectOf(key: string): { label: string; kind: Kind; patientId?:
 /** A value that is read as a line of text. Exams, products, sales and brands are drawn by their own modules. */
 export function textOf(kind: Kind, value: string) {
   if (kind === "unknown") return UNREADABLE;
-  if (!value) return "Sin dato";
+  if (!value) return kind === "timeZone" ? "La de este dispositivo" : "Sin dato";
+  if (kind === "timeZone") return TIME_ZONES.find((z) => z.value === value)?.label ?? UNREADABLE;
   if (kind === "phone") return showPhone(value);
   if (kind === "date") return z.iso.date().safeParse(value).success ? longDate(value) : UNREADABLE;
   if (kind === "fees") {

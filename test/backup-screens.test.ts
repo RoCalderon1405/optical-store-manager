@@ -18,6 +18,7 @@ describe("a conflict put into words", () => {
     ["setting/brand", "Logo y colores", "brand", undefined],
     ["setting/store-phone", "WhatsApp", "phone", undefined],
     ["setting/password", "Contraseña", "password", undefined],
+    ["setting/store-time-zone", "Zona horaria", "timeZone", undefined],
     ["setting/something-new", "Otro dato", "unknown", undefined],
   ])("names %s", (key, label, kind, patientId) => {
     expect(subjectOf(key)).toEqual({ label, kind, ...(patientId && { patientId }) });
@@ -30,6 +31,12 @@ describe("a conflict put into words", () => {
     expect(textOf("date", "ayer")).toBe("No se puede mostrar");
     expect(textOf("date", "2026-13-45")).toBe("No se puede mostrar");
     expect(textOf("unknown", "secreto")).toBe("No se puede mostrar");
+  });
+
+  it("names a time zone as it is chosen, not by its code", () => {
+    expect(textOf("timeZone", "America/Cancun")).toBe("Quintana Roo");
+    expect(textOf("timeZone", "")).toBe("La de este dispositivo");
+    expect(textOf("timeZone", "Europe/Madrid")).toBe("No se puede mostrar");
   });
 
   it("finds whose data it is", () => {

@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { dateTime, setStoreTimeZone, today } from "../src/common/dates";
 import { type Brand, changesOf, draftOf, EMPTY_STORE, MAX_LOGO, parseStore, storeChanges } from "../src/modules/store/domain";
 
 const png = "iVBORw0KGgoAAAANSUhEUg==";
@@ -22,14 +23,14 @@ describe("name and brand of the store", () => {
     expect(rejected({ accent: "red" })).toBe(true);
   });
   it("reads back what was written", () => {
-    expect(parseStore("Óptica Ficticia", JSON.stringify(brand))).toEqual({ name: "Óptica Ficticia", brand, phone: null });
+    expect(parseStore("Óptica Ficticia", JSON.stringify(brand))).toEqual({ name: "Óptica Ficticia", brand, phone: null, timeZone: null });
   });
   it.each(["", "{", "null", "[]", '"texto"', "{}", JSON.stringify({ ...brand, primary: "#FFFFFF" }), JSON.stringify({ ...brand, logo: { png: "no", tone: "any" } }), JSON.stringify({ primary: "#7A3419" })])(
     "falls back to the default with the damaged brand %j, keeping the name", (value) => {
-      expect(parseStore("Óptica Ficticia", value)).toEqual({ name: "Óptica Ficticia", brand: null, phone: null });
+      expect(parseStore("Óptica Ficticia", value)).toEqual({ name: "Óptica Ficticia", brand: null, phone: null, timeZone: null });
     });
   it("falls back to no name when the stored one is not valid", () => {
-    for (const value of [undefined, "", "  ", "x".repeat(200)]) expect(parseStore(value, JSON.stringify(brand))).toEqual({ name: null, brand, phone: null });
+    for (const value of [undefined, "", "  ", "x".repeat(200)]) expect(parseStore(value, JSON.stringify(brand))).toEqual({ name: null, brand, phone: null, timeZone: null });
   });
   it("takes an optional 10 digit phone", () => {
     expect(storeChanges.parse({ phone: "+52 449-555-0101" })).toEqual({ phone: "4495550101" });
@@ -44,10 +45,10 @@ describe("name and brand of the store", () => {
     expect(changesOf(store, { ...draftOf(store), phone: " 449 555 0101 " })).toEqual({});
     expect(changesOf(store, { ...draftOf(store), phone: "4495550102" })).toEqual({ phone: "4495550102" });
     expect(changesOf(store, { ...draftOf(store), phone: " " })).toEqual({ phone: " " });
-    expect(changesOf({ ...store, phone: null }, { ...draftOf(store), phone: "  " })).toEqual({});
+    expect(changesOf({ ...store, phone: null, timeZone: null }, { ...draftOf(store), phone: "  " })).toEqual({});
   });
   it("sends only what changed", () => {
-    const store = { name: "Óptica Ficticia", brand, phone: null };
+    const store = { name: "Óptica Ficticia", brand, phone: null, timeZone: null };
     expect(changesOf(store, draftOf(store))).toEqual({});
     expect(changesOf(store, { ...draftOf(store), name: " Óptica Ficticia " })).toEqual({});
     expect(changesOf(store, { ...draftOf(store), name: "Otra" })).toEqual({ name: "Otra" });
@@ -55,5 +56,43 @@ describe("name and brand of the store", () => {
     // Without a brand yet, giving only the name does not write the default colours.
     expect(changesOf(EMPTY_STORE, { ...draftOf(EMPTY_STORE), name: "Nueva" })).toEqual({ name: "Nueva" });
     expect(changesOf(EMPTY_STORE, draftOf(EMPTY_STORE))).toEqual({ name: "" });
+  });
+});
+
+describe("the store's time zone", () => {
+  const store = { ...EMPTY_STORE, name: "Óptica Ficticia", timeZone: "America/Tijuana" };
+
+  it("reads a known one; anything else is absent", () => {
+    const read = (zone?: string) => parseStore("Óptica Ficticia", undefined, undefined, zone).timeZone;
+    expect(read("America/Tijuana")).toBe("America/Tijuana");
+    for (const zone of [undefined, "", "Europe/Madrid", "America/Nowhere", "tijuana"]) expect(read(zone)).toBeNull();
+    expect(storeChanges.safeParse({ timeZone: "Europe/Madrid" }).success).toBe(false);
+  });
+
+  it("is sent only if changed, also to clear it", () => {
+    expect(changesOf(store, draftOf(store))).toEqual({});
+    expect(changesOf(store, { ...draftOf(store), timeZone: "America/Cancun" })).toEqual({ timeZone: "America/Cancun" });
+    expect(changesOf(store, { ...draftOf(store), timeZone: "" })).toEqual({ timeZone: "" });
+    expect(storeChanges.parse({ timeZone: "" })).toEqual({ timeZone: "" });
+  });
+
+  afterEach(() => { setStoreTimeZone(null); vi.useRealTimers(); vi.unstubAllEnvs(); });
+
+  it("decides the day of today and the time of a moment; without one, the device does", () => {
+    vi.stubEnv("TZ", "America/Mexico_City");
+    vi.useFakeTimers({ now: new Date("2026-01-15T07:00:00Z") });
+    expect(today()).toBe("2026-01-15");
+    setStoreTimeZone("America/Tijuana");
+    expect(today()).toBe("2026-01-14");
+    expect(dateTime("2026-01-15T07:00:00Z")).toMatch(/^14 de enero de 2026/);
+    setStoreTimeZone(null);
+    expect(today()).toBe("2026-01-15");
+  });
+
+  it("falls back to the device with a zone the browser does not know", () => {
+    vi.stubEnv("TZ", "America/Mexico_City");
+    vi.useFakeTimers({ now: new Date("2026-01-15T07:00:00Z") });
+    setStoreTimeZone("America/Nowhere");
+    expect(today()).toBe("2026-01-15");
   });
 });

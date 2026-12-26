@@ -1,10 +1,10 @@
-/** Reading and saving the name, brand and phone of the store. */
+/** Reading and saving the name, brand, phone and time zone of the store. */
 import type { Database } from "../../core/database/connection";
 import { StaleError } from "../../shared/stale";
 import { parseStore, type Store, storeChanges } from "./domain";
 import { readSettings, writeSettings } from "./repository";
 
-const toStore = (s: Awaited<ReturnType<typeof readSettings>>) => parseStore(s["store-name"], s.brand, s["store-phone"]);
+const toStore = (s: Awaited<ReturnType<typeof readSettings>>) => parseStore(s["store-name"], s.brand, s["store-phone"], s["store-time-zone"]);
 
 export const loadStore = async (database: Database): Promise<Store> => toStore(await readSettings(database.db));
 
@@ -13,19 +13,20 @@ export const loadStore = async (database: Database): Promise<Store> => toStore(a
  * was filled with: if something about to be written is no longer that, nothing is saved.
  */
 export async function saveStore(database: Database, changes: unknown, opened: Store): Promise<Store> {
-  const { name, brand, phone } = storeChanges.parse(changes);
+  const { name, brand, phone, timeZone } = storeChanges.parse(changes);
   await writeSettings(database, (settings) => {
     const stored = toStore(settings);
-    // An empty phone is stored as '' and read as absent.
-    const next = { name, brand, phone: phone === "" ? null : phone };
+    // An empty phone or time zone is stored as '' and read as absent.
+    const next = { name, brand, phone: phone === "" ? null : phone, timeZone: timeZone === "" ? null : timeZone };
     const text = (v: unknown) => JSON.stringify(v);
-    const stale = (["name", "brand", "phone"] as const).filter((k) =>
+    const stale = (["name", "brand", "phone", "timeZone"] as const).filter((k) =>
       next[k] !== undefined && text(stored[k]) !== text(opened[k]) && text(stored[k]) !== text(next[k]));
     if (stale.length) throw new StaleError("Estos datos cambiaron desde que abriste Configuración; no se guardó nada.", stored, stale);
     const values: [string, string][] = [];
     if (name !== undefined) values.push(["store-name", name]);
     if (brand) values.push(["brand", JSON.stringify(brand)]);
     if (phone !== undefined) values.push(["store-phone", phone]);
+    if (timeZone !== undefined) values.push(["store-time-zone", timeZone]);
     return values;
   });
   return loadStore(database);

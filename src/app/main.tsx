@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import "./app.css";
 import "../common/common.css";
 import { Button } from "../common/Button";
+import { setStoreTimeZone } from "../common/dates";
 import "../common/theme";
 import { applyStoreColors } from "../common/storeColors";
 import { Toaster } from "../common/Toast";
@@ -32,6 +33,9 @@ function App() {
       (e: unknown) => setStatus({ error: e instanceof DatabaseError ? e.message : "No se pudo abrir la app. Recárgala." }),
     );
   }, [attempt]);
+
+  // While rendering, not in an effect: the screens below already read today() in this same render.
+  if (store) setStoreTimeZone(store.timeZone);
 
   useLayoutEffect(() => {
     if (!store) return;

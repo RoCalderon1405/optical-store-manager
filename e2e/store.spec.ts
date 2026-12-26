@@ -1,6 +1,6 @@
 /** Name, brand and Configuración under the production headers. Fictional store and logos. */
 import { expect, test, type Page } from "@playwright/test";
-import { captureDatabase, createAccess, field, heading, PASSWORD, press, secret, watch, write } from "./helpers";
+import { captureDatabase, createAccess, field, heading, PASSWORD, press, register, secret, watch, write } from "./helpers";
 
 const NAME = "Óptica Horizonte";
 const COLOR_LOGO = "disenos/public/logos/horizonte-color.svg";
@@ -284,4 +284,59 @@ test("a dark logo without background gets a light plate only on dark surfaces", 
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   expect(await plate(".access-brand")).toBe("rgba(0, 0, 0, 0)");
   await shot(page, "6-dark-logo-lens");
+});
+
+test("the store's time zone decides which day is today, survives locking and can be cleared", async ({ page }) => {
+  // 01:00 on the 15th for this device (Mexico City), 23:00 on the 14th in Baja California.
+  await page.clock.setFixedTime("2026-01-15T07:00:00Z");
+  await page.goto("/");
+  await createAccess(page);
+  await press(page, "Configuración");
+  await field(page, "Nombre").fill(NAME);
+  await save(page);
+  const zone = page.getByRole("combobox", { name: "Zona horaria" });
+  await expect(zone).toHaveText(/La de este dispositivo/);
+  const choose = async (label: string) => {
+    await zone.click();
+    await page.getByRole("option", { name: label, exact: true }).click();
+  };
+  const examDate = async () => {
+    await page.getByRole("link", { name: "Gestor óptica, inicio" }).or(page.getByRole("link", { name: `${NAME}, inicio` })).click();
+    await page.getByRole("link", { name: /Persona Ficticia/ }).click();
+    await press(page, "Nuevo examen");
+    return page.getByLabel("Fecha del examen");
+  };
+  await press(page, "‹ Volver");
+  await register(page, "Persona Ficticia", "4495550101");
+  await expect(await examDate()).toHaveValue("2026-01-15");
+  await press(page, "Cancelar");
+
+  await press(page, "Configuración");
+  await choose("Baja California");
+  // It is a change like any other: leaving without saving is asked about.
+  await page.goBack();
+  await expect(dialog(page)).toBeVisible();
+  await press(page, "Seguir editando");
+  await save(page);
+  await shot(page, "8-time-zone");
+  await noSidewaysScroll(page, "time-zone");
+  await expect(await examDate()).toHaveValue("2026-01-14");
+  await press(page, "Cancelar");
+
+  await press(page, "Bloquear");
+  await unlock(page);
+  await expect(await examDate()).toHaveValue("2026-01-14");
+  await press(page, "Cancelar");
+  await page.reload();
+  await unlock(page);
+  await press(page, "Configuración");
+  await expect(zone).toHaveText(/Baja California/);
+
+  await choose("La de este dispositivo");
+  await save(page);
+  await page.reload();
+  await unlock(page);
+  await press(page, "Configuración");
+  await expect(zone).toHaveText(/La de este dispositivo/);
+  await expect(await examDate()).toHaveValue("2026-01-15");
 });
