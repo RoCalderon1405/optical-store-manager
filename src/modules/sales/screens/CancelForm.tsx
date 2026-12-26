@@ -11,7 +11,8 @@ import { pesos } from "../../../shared/money";
 import { StaleError } from "../../../shared/stale";
 import { quantities } from "../domain";
 import { cancelSale, readSale, type SaleDetail } from "../use-cases";
-import { type Saved, useSave } from "./form";
+import { useSave } from "../../../common/form";
+import type { Saved } from "./saved";
 import { Nothing } from "./Nothing";
 
 export function CancelForm({ database, sale, onDirty, onSaved, onRead, onCancel }: {

@@ -1,10 +1,10 @@
-/** What every form of a sale does: one save at a time, errors at their field and unsaved changes. */
+/** What the forms of sales and money do: one save at a time, errors at their field and unsaved changes. */
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
-import { Button } from "../../../common/Button";
-import { useFocusFirstError } from "../../../common/useFocusFirstError";
-import { parsePesos } from "../../../shared/money";
-import { SaleError } from "../domain";
+import { Button } from "./Button";
+import { useFocusFirstError } from "./useFocusFirstError";
+import { UserError } from "../shared/errors";
+import { parsePesos } from "../shared/money";
 
 /** Nothing typed is null; what cannot be read as money goes as NaN, which the rules refuse at its field. */
 export const cents = (text: string) => (text.trim() ? parsePesos(text) ?? NaN : null);
@@ -44,7 +44,7 @@ export function useSave(form: RefObject<HTMLFormElement | null>, dirty: boolean,
     } catch (e) {
       if (!(await handled?.(e))) {
         if (e instanceof z.ZodError) setErrors(errorsOf(e));
-        else setFailed(e instanceof SaleError ? e.message : "No se pudo guardar y no se cambió nada. Vuelve a intentar.");
+        else setFailed(e instanceof UserError ? e.message : "No se pudo guardar y no se cambió nada. Vuelve a intentar.");
       }
     }
     busy.current = false;
@@ -53,6 +53,10 @@ export function useSave(form: RefObject<HTMLFormElement | null>, dirty: boolean,
 
   return { errors, setErrors, failed, saving, alive, clear, run };
 }
+
+/** After a refused save: what was typed stays; what was not touched takes what is stored now, so saving again does not undo it. */
+export const keepTyped = <T extends object>(typed: T, before: T, now: T): T =>
+  Object.fromEntries(Object.entries(typed).map(([k, v]) => [k, v === before[k as keyof T] ? now[k as keyof T] : v])) as T;
 
 /** What has no field of its own, then the buttons. */
 export function FormEnd({ errors, failed, saving, label, onCancel }: { errors: Record<string, string>; failed: string; saving: boolean; label: string; onCancel: () => void }) {
@@ -67,6 +71,3 @@ export function FormEnd({ errors, failed, saving, label, onCancel }: { errors: R
     </>
   );
 }
-
-/** What a form of one sale tells the list when it has saved. */
-export type Saved = (saleId: string, stillOpen: () => boolean) => Promise<void>;

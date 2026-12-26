@@ -1,5 +1,6 @@
 /** Expenses and fixed expenses: what is valid to store and the share of each day. No database, network or clock. */
 import { z } from "zod";
+import { UserError } from "../../shared/errors";
 import { collapse, isDate, parser } from "../../shared/validation";
 import { METHODS, type Method } from "../sales/domain";
 
@@ -21,8 +22,7 @@ export type Expense = ExpenseData & { id: string };
 export type FixedData = { category: string; description: string; amount: number; firstDay: string; lastDay: string };
 export type FixedExpense = FixedData & { id: string };
 
-/** Its message is for the person and carries no data of anyone. */
-export class ExpenseError extends Error {
+export class ExpenseError extends UserError {
   readonly code = "expense";
 }
 
@@ -86,6 +86,10 @@ export const newId = id;
 export type ExpenseDraft = Omit<ExpenseData, "date" | "category" | "supplier" | "paidDate" | "fixedId" | "voided">
   & Partial<Pick<ExpenseData, "date" | "category" | "supplier" | "paidDate" | "fixedId" | "voided">>;
 export type FixedDraft = Omit<FixedData, "category" | "lastDay"> & Partial<Pick<FixedData, "category" | "lastDay">>;
+
+export const expenseState = (e: ExpenseData) => (e.voided ? "Anulado" : e.paidDate ? "Pagado" : "Por pagar");
+export const hasEnded = (f: Pick<FixedData, "lastDay">, today: string) => !!f.lastDay && f.lastDay < today;
+export const inForce = (f: Pick<FixedData, "firstDay" | "lastDay">, today: string) => f.firstDay <= today && !hasEnded(f, today);
 
 export const dayBefore = (date: string) => new Date(Date.parse(date) - 86_400_000).toISOString().slice(0, 10);
 

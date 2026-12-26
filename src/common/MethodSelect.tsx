@@ -1,5 +1,5 @@
-import { Select } from "../../../common/Select";
-import { type Method, METHODS } from "../domain";
+import { type Method, METHODS } from "../shared/money";
+import { Select } from "./Select";
 
 const OPTIONS = METHODS.map((m) => ({ value: m, label: m }));
 

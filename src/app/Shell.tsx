@@ -1,4 +1,4 @@
-/** What is seen once unlocked: the header, the patients, the sales, the inventory, Configuración and Respaldo, each with its address. */
+/** What is seen once unlocked: the header, the patients, the sales, the inventory, the money, Configuración and Respaldo, each with its address. */
 import { type MouseEvent, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "../common/Button";
 import { Dialog } from "../common/Dialog";
@@ -17,6 +17,7 @@ import { FeeSettings } from "../modules/sales/screens/FeeSettings";
 import { PatientSales } from "../modules/sales/screens/PatientSales";
 import { ProgressValue } from "../modules/sales/screens/ProgressValue";
 import { Sales } from "../modules/sales/screens/Sales";
+import { Money } from "../modules/expenses/screens/Money";
 import { Inventory } from "../modules/inventory/screens/Inventory";
 import { Patients } from "../modules/patients/screens/Patients";
 import type { Store } from "../modules/store/domain";
@@ -29,7 +30,7 @@ import { loadStore } from "../modules/store/use-cases";
 import { BackupNotices } from "./BackupNotices";
 import { backOr, go, leave, replace } from "./history";
 import { applyUpdate, UpdateNotice } from "./offline";
-import { BACKUP, INVENTORY, isSalesRoute, readRoute, SALES, SETTINGS } from "./routes";
+import { BACKUP, INVENTORY, isInventoryRoute, isMoneyRoute, isSalesRoute, MONEY, readRoute, SALES, SETTINGS } from "./routes";
 
 export function Shell({ database, keys, onKeys, store, onStore, lock }: {
   database: Database;
@@ -70,7 +71,8 @@ export function Shell({ database, keys, onKeys, store, onStore, lock }: {
   const inventoryHome = () => backOr(INVENTORY, go);
   const salesHome = () => backOr(SALES, go);
   const sales = isSalesRoute(route);
-  const inventory = route.page === "inventory" || route.page === "import" || route.page === "product-new" || route.page === "product" || route.page === "product-edit" || route.page === "movement";
+  const inventory = isInventoryRoute(route);
+  const money = isMoneyRoute(route);
 
   useEffect(() => {
     // The browser has already moved: with unsaved changes, undo the jump and ask.
@@ -121,9 +123,10 @@ export function Shell({ database, keys, onKeys, store, onStore, lock }: {
         <a href="." className="shell-brand" onClick={brandHome} aria-label={`${store.name ?? "Gestor óptica"}, inicio`}><BrandMark store={store} /></a>
         {/* The sections get their own row where they do not fit beside the rest; more will come. */}
         <nav aria-label="Secciones">
-          <button type="button" onClick={() => { if (route.page !== "home") guard(home); }} aria-current={settings || backup || inventory || sales ? undefined : "page"}>Pacientes</button>
+          <button type="button" onClick={() => { if (route.page !== "home") guard(home); }} aria-current={settings || backup || inventory || sales || money ? undefined : "page"}>Pacientes</button>
           <button type="button" onClick={() => { if (route.page !== "sales") guard(salesHome); }} aria-current={sales ? "page" : undefined}>Ventas</button>
           <button type="button" onClick={() => { if (route.page !== "inventory") guard(inventoryHome); }} aria-current={inventory ? "page" : undefined}>Inventario</button>
+          <button type="button" onClick={() => { if (route.page !== "expenses") guard(() => backOr(MONEY, go)); }} aria-current={money ? "page" : undefined}>Dinero</button>
         </nav>
         <div className="shell-tools">
           <button type="button" onClick={openSettings} aria-current={settings ? "page" : backup ? "true" : undefined}>Configuración</button>
@@ -153,7 +156,9 @@ export function Shell({ database, keys, onKeys, store, onStore, lock }: {
         </main>
       ) : isSalesRoute(route) ? (
         <Sales database={database} store={store} version={version} page={route.page} id={route.id} nav={{ ...nav, home: salesHome }} onDirty={onDirty} />
-      ) : route.page === "inventory" || route.page === "import" || route.page === "product-new" || route.page === "product" || route.page === "product-edit" || route.page === "movement" ? (
+      ) : isMoneyRoute(route) ? (
+        <Money database={database} version={version} page={route.page} id={route.id} nav={{ ...nav, home: () => backOr(route.page.startsWith("fixed") ? `${MONEY}/fijos` : MONEY, go) }} onDirty={onDirty} />
+      ) : isInventoryRoute(route) ? (
         <Inventory database={database} version={version} page={route.page} id={route.id} nav={{ ...nav, home: inventoryHome }} onDirty={onDirty} />
       ) : (
         <Patients database={database} version={version} page={route.page} id={route.id} examId={route.examId} nav={nav} onDirty={onDirty} invite={invite} onSetup={openSettings} exams={(patient) => {

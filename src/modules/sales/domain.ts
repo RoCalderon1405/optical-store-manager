@@ -1,10 +1,10 @@
 /** Sales: what is valid to store, what is owed and what they take from the stock. No database, network or clock. */
 import { z } from "zod";
-import { pesos } from "../../shared/money";
+import { UserError } from "../../shared/errors";
+import { type Method, METHODS, pesos } from "../../shared/money";
 import { cleanPhone, collapse, isDate, parser, plain } from "../../shared/validation";
 
-export const METHODS = ["Efectivo", "Tarjeta de débito", "Tarjeta de crédito", "Transferencia"] as const;
-export type Method = (typeof METHODS)[number];
+export { type Method, METHODS };
 export const STATUSES = ["Solicitado", "En proceso", "Listo", "Entregado"] as const;
 
 /** Money in whole cents. `productId` null is not from the inventory; `unitCost` null is unknown. */
@@ -51,8 +51,7 @@ export type RefundDraft = PaymentDraft & { feeReturned?: number };
 export type ReturnDraft = { id: string; saleId: string; date?: string; credited: number; products: ReturnItem[]; reason: string };
 export type CancelDraft = { restock: string[]; date?: string };
 
-/** Its message is for the person and carries no data of anyone. */
-export class SaleError extends Error {
+export class SaleError extends UserError {
   readonly code = "sale";
 }
 

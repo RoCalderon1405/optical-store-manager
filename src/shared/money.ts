@@ -1,3 +1,7 @@
+/** How money is paid or received. */
+export const METHODS = ["Efectivo", "Tarjeta de débito", "Tarjeta de crédito", "Transferencia"] as const;
+export type Method = (typeof METHODS)[number];
+
 const format = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" });
 /** From whole cents, for showing. */
 export const pesos = (cents: number) => format.format(cents / 100);

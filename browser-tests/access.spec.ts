@@ -21,6 +21,8 @@ const recover = (p: Page, code: string, password: string) =>
     ({ code, password }) => window.testApi.access.recover(window.database, { code, password, repeat: password }).then(() => "opened", (e: Error) => e.message),
     { code, password },
   );
+/** The version after every migration. */
+const latest = (p: Page) => p.evaluate(() => String(window.testApi.MIGRATIONS.length));
 const saved = (p: Page) =>
   p.evaluate(async () => {
     const { sql } = window.testApi;
@@ -41,7 +43,7 @@ test("migrating from version 2 keeps the data and the password, with no access y
 
   expect(await openDb(page)).toBe("opened");
   const added = ["email", "birth_date", "guardian_name", "guardian_phone"];
-  expect(await readState(page)).toEqual({ ...before, version: "6", columns: [...before.columns, ...added] });
+  expect(await readState(page)).toEqual({ ...before, version: await latest(page), columns: [...before.columns, ...added] });
   expect(await saved(page)).toEqual({ access: 0, settings: 1 });
 });
 
@@ -192,7 +194,7 @@ test("a file of an older version is migrated while opening it", async ({ launch 
   const b = await withDatabase(await launch("b"));
   await openDb(b);
   expect(await openFile(b, file, { password: PASSWORD })).toBe("opened");
-  expect(await readState(b)).toMatchObject({ version: "6", patients: ["Persona Ficticia"] });
+  expect(await readState(b)).toMatchObject({ version: await latest(b), patients: ["Persona Ficticia"] });
   expect(await unlock(b, PASSWORD)).toBe("opened");
 });
 

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { parseRoute } from "../src/app/routes";
+import { isInventoryRoute, isMoneyRoute, isSalesRoute, parseRoute } from "../src/app/routes";
 
 const id = "0f8b7c1e-2a3d-4e5f-9a6b-1c2d3e4f5a6b";
 const examId = "7a1b2c3d-4e5f-4a6b-8c9d-0e1f2a3b4c5d";
@@ -33,4 +33,29 @@ test("each address shows its page, and an unknown one shows none", () => {
   expect(parseRoute(`#venta/${id}/borrar`)).toBeUndefined();
   expect(parseRoute("#venta-nueva/Persona")).toBeUndefined();
   expect(parseRoute("#paciente/abc")).toBeUndefined();
+});
+
+test("the money addresses, and which section each one belongs to", () => {
+  expect(parseRoute("#dinero")).toEqual({ page: "expenses" });
+  expect(parseRoute("#dinero/gasto-nuevo")).toEqual({ page: "expense-new" });
+  expect(parseRoute(`#dinero/gasto/${id}`)).toEqual({ page: "expense", id });
+  expect(parseRoute(`#dinero/gasto/${id}/editar`)).toEqual({ page: "expense-edit", id });
+  expect(parseRoute("#dinero/fijos")).toEqual({ page: "fixed-list" });
+  expect(parseRoute("#dinero/fijo-nuevo")).toEqual({ page: "fixed-new" });
+  expect(parseRoute(`#dinero/fijo/${id}`)).toEqual({ page: "fixed", id });
+  for (const [address, page] of [["editar", "fixed-edit"], ["monto", "fixed-amount"], ["pago", "fixed-pay"]])
+    expect(parseRoute(`#dinero/fijo/${id}/${address}`)).toEqual({ page, id });
+  expect(parseRoute("#dinero/caja")).toBeUndefined();
+  expect(parseRoute("#dinero/gasto/abc")).toBeUndefined();
+  expect(parseRoute(`#dinero/gasto/${id}/borrar`)).toBeUndefined();
+
+  const sections = (hash: string) => {
+    const route = parseRoute(hash)!;
+    return [isSalesRoute(route), isInventoryRoute(route), isMoneyRoute(route)];
+  };
+  expect(sections("#venta-nueva")).toEqual([true, false, false]);
+  expect(sections(`#producto/${id}/movimiento`)).toEqual([false, true, false]);
+  expect(sections("#inventario/importar")).toEqual([false, true, false]);
+  expect(sections(`#dinero/fijo/${id}/pago`)).toEqual([false, false, true]);
+  expect(sections(`#paciente/${id}/examen-nuevo`)).toEqual([false, false, false]);
 });

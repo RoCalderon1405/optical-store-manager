@@ -9,7 +9,8 @@ import { pesos, typedPesos } from "../../../shared/money";
 import { units } from "../../../shared/validation";
 import { returnable, returnSchema, suggestedCredit } from "../domain";
 import { addReturn, type SaleDetail } from "../use-cases";
-import { cents, errorsOf, FormEnd, type Saved, useSave } from "./form";
+import { cents, errorsOf, FormEnd, useSave } from "../../../common/form";
+import type { Saved } from "./saved";
 import { Nothing } from "./Nothing";
 
 export function ReturnForm({ database, detail, onDirty, onSaved, onCancel }: {

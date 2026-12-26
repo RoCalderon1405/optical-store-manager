@@ -74,6 +74,9 @@ One row per decision in force. If something changes, add a new row and mark the 
 | 2026-12-25 | The form creates the id of a sale, payment or return | A double tap or a retry cannot charge twice | Only disabling the button |
 | 2026-12-25 | If both devices changed the progress of a sale, the person chooses, even if one cancelled it | Same rule as every other conflict, and the view shows the status; the stock follows the choice | Cancellation always wins |
 | 2026-12-26 | The PDFs are written by our own small writer (`sales/pdf.ts`): Helvetica, WinAnsi, one JPEG logo | It adds about 5 kB gzip with its screen, against well over 100 kB of a library, with no eval, fonts or network. Other alphabets and emoji print as `?` | `pdf-lib`; printing from the browser |
+| 2026-12-26 | The store has its own time zone in Configuración; without one, the device's is used | A phone set to another zone would move sales and closings to another day. Not yet confirmed by the owner | Always the device's zone |
+| 2026-12-26 | A cancellation is subtracted on its own day, and the laboratory cost stays | A closing already seen does not change afterwards, and the laboratory is usually paid anyway. Not yet confirmed by the owner | Rewriting the day of the sale |
+| 2026-12-26 | A product without cost counts as zero in the result, and the closing says how many | Hiding the result would be worse; the count tells how much to trust it | Leaving those sales out |
 
 ## To be decided
 - Whether the price includes updates, or they are charged separately.

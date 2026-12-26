@@ -13,8 +13,9 @@ import { listProducts, type StockedProduct } from "../../inventory/use-cases";
 import { type Patient, searchPatients } from "../../patients/domain";
 import { checkDueDates, type Method, type SaleDraft, SaleError, saleSchema, totalOf } from "../domain";
 import { createSale, NotEnoughSaleStockError, type SaleDetail } from "../use-cases";
-import { cents, errorsOf, FormEnd, type Saved, useSave } from "./form";
-import { MethodSelect } from "./MethodSelect";
+import { cents, errorsOf, FormEnd, useSave } from "../../../common/form";
+import type { Saved } from "./saved";
+import { MethodSelect } from "../../../common/MethodSelect";
 import { BLANK_ORDER, DueDates, duesOf, OrderFields, orderOf, type TypedDue, type TypedOrder } from "./OrderFields";
 
 type TypedLine = { key: string; productId: string | null; description: string; quantity: string; unitPrice: string; unitCost: string };

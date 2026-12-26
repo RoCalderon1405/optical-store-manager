@@ -1,5 +1,6 @@
 /** Cash and closings: what is valid to store, what there should be in the drawer and what a period adds up to. No database, network or clock. */
 import { z } from "zod";
+import { UserError } from "../../shared/errors";
 import { collapse, isDate } from "../../shared/validation";
 import { type ExpenseData, type FixedData, shareOf } from "../expenses/domain";
 import { type Line, METHODS, type Method, type Payment, type Progress, type SaleReturn, totalOf } from "../sales/domain";
@@ -11,8 +12,7 @@ export type CashCount = { id: string; date: string; moment: string; counted: num
 export type CashMovementDraft = { id: string; date?: string; cents: number; reason: string };
 export type CashCountDraft = { id: string; date?: string; counted: number; note?: string };
 
-/** Its message is for the person and carries no data of anyone. */
-export class CashError extends Error {
+export class CashError extends UserError {
   readonly code = "cash";
 }
 

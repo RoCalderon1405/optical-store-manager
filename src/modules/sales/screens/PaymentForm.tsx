@@ -9,8 +9,9 @@ import type { Database } from "../../../core/database/connection";
 import { pesos, typedPesos } from "../../../shared/money";
 import { type Method, netFee, paymentSchema } from "../domain";
 import { addPayment, refund, type SaleDetail } from "../use-cases";
-import { cents, errorsOf, FormEnd, type Saved, useSave } from "./form";
-import { MethodSelect } from "./MethodSelect";
+import { cents, errorsOf, FormEnd, useSave } from "../../../common/form";
+import type { Saved } from "./saved";
+import { MethodSelect } from "../../../common/MethodSelect";
 import { Nothing } from "./Nothing";
 
 export function PaymentForm({ database, sale, payments, refunding, onDirty, onSaved, onCancel }: {

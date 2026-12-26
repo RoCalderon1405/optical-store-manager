@@ -1028,8 +1028,8 @@ test("the name and brand are saved together, only when they change, and survive 
   let context = await launch();
   let p = await withDatabase(context);
   await openDb(p);
-  expect(await loadStore(p)).toEqual({ name: null, brand: null, phone: null });
-  const store = { name: "Óptica Ficticia", brand: brandOf("#7A3419", "dark"), phone: "4495550101" };
+  expect(await loadStore(p)).toEqual({ name: null, brand: null, phone: null, timeZone: null });
+  const store = { name: "Óptica Ficticia", brand: brandOf("#7A3419", "dark"), phone: "4495550101", timeZone: "America/Tijuana" };
   expect(await saveStore(p, store)).toEqual(store);
   const before = await writes(p);
   await saveStore(p, store);
@@ -1050,18 +1050,18 @@ test("the name and brand are saved together, only when they change, and survive 
   // A damaged value, as one from another version could be, reads as no brand.
   await p.evaluate(() => window.database.db.run(window.testApi.sql`DROP TRIGGER boom`));
   await p.evaluate(() => window.database.db.run(window.testApi.sql`UPDATE setting SET value = '{"primary":' WHERE key = 'brand'`));
-  expect(await loadStore(p)).toEqual({ name: store.name, brand: null, phone: store.phone });
+  expect(await loadStore(p)).toEqual({ name: store.name, brand: null, phone: store.phone, timeZone: store.timeZone });
 });
 
 test("Configuración does not overwrite what changed since it was filled", async ({ launch }) => {
   const p = await withDatabase(await launch());
   await openDb(p);
-  const filled = await saveStore(p, { name: "Óptica Ficticia", brand: brandOf("#7A3419", "dark"), phone: "4495550101" });
+  const filled = await saveStore(p, { name: "Óptica Ficticia", brand: brandOf("#7A3419", "dark"), phone: "4495550101", timeZone: "America/Tijuana" });
   // As if it had arrived from another device while the form was open.
-  const arrived = { name: "Óptica Fusionada", brand: brandOf("#1E4D3B", "light"), phone: "4495550199" };
+  const arrived = { name: "Óptica Fusionada", brand: brandOf("#1E4D3B", "light"), phone: "4495550199", timeZone: "America/Cancun" };
   await saveStore(p, arrived);
   const before = await writes(p);
-  for (const changes of [{ name: "Otra" }, { phone: "" }, { phone: "4495550111" }, { brand: brandOf("#5B1A2E", "dark") }])
+  for (const changes of [{ name: "Otra" }, { phone: "" }, { phone: "4495550111" }, { brand: brandOf("#5B1A2E", "dark") }, { timeZone: "" }, { timeZone: "America/Hermosillo" }])
     for (let i = 0; i < 2; i++) await expect(saveStore(p, changes, filled)).rejects.toThrow("cambiaron desde que abriste Configuración");
   expect(await loadStore(p)).toEqual(arrived);
   expect(await writes(p)).toBe(before);
@@ -1077,7 +1077,7 @@ test("the brand reaches the other device, and two changes to it are one conflict
   const [a, b] = (await team(launch, drive, ["phone", "computer"])).pages as [Page, Page];
   await saveStore(a, { name: "Óptica Ficticia", brand: brandOf("#7A3419", "dark"), phone: "449 555 0101" });
   await syncAll([a, b]);
-  expect(await loadStore(b)).toEqual({ name: "Óptica Ficticia", brand: brandOf("#7A3419", "dark"), phone: "4495550101" });
+  expect(await loadStore(b)).toEqual({ name: "Óptica Ficticia", brand: brandOf("#7A3419", "dark"), phone: "4495550101", timeZone: null });
 
   await saveStore(a, { brand: brandOf("#1E4D3B", "light") });
   await saveStore(b, { brand: brandOf("#5B1A2E", "dark") });
@@ -1087,7 +1087,7 @@ test("the brand reaches the other device, and two changes to it are one conflict
   const theirs = conflicts[0]!.options.find((o) => !o.here)!.value;
   await sync(b, choose(conflicts, theirs));
   await syncAll([a, b]);
-  for (const p of [a, b]) expect(await loadStore(p)).toEqual({ name: "Óptica Ficticia", brand: brandOf("#1E4D3B", "light"), phone: "4495550101" });
+  for (const p of [a, b]) expect(await loadStore(p)).toEqual({ name: "Óptica Ficticia", brand: brandOf("#1E4D3B", "light"), phone: "4495550101", timeZone: null });
 });
 
 /** The business data as a version 3 device leaves it: no new columns. */

@@ -261,15 +261,15 @@ test("search, low stock, repeated SKU, categories and long texts", async ({ page
   await expect(item(page, "Gemelo")).toContainText("Existencia negativa");
   await shot(page, "9-list");
   await noSidewaysScroll(page, "list");
-  // Every section fits in the header of the narrowest phone, with room for the two to come.
+  // Every section fits in the header of the narrowest phone, with room for the one to come.
   const original = page.viewportSize()!;
   await page.setViewportSize({ width: 320, height: 568 });
   await page.evaluate(() => {
-    const nav = document.querySelector(".shell nav")!;
-    for (const name of ["Agenda", "Dinero"]) nav.append(Object.assign(document.createElement("button"), { textContent: name }));
+    const nav = document.querySelector(".shell header nav")!;
+    nav.append(Object.assign(document.createElement("button"), { textContent: "Agenda" }));
   });
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
-  expect(new Set(await page.locator(".shell nav button").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().top))).size).toBe(1);
+  expect(new Set(await page.locator(".shell header nav button").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().top))).size).toBe(1);
   await page.screenshot({ path: `test-results/capturas/inventory-header-five-320-${test.info().project.name}.png` });
   await page.setViewportSize(original);
 

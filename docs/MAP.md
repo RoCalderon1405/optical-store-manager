@@ -30,11 +30,13 @@ Which file corresponds to each thing. Updated when each stage closes.
 | PDFs of a sale (note and laboratory order): what each one says, and what never goes in; the small PDF writer, no library | `src/modules/sales/documents.ts`, `pdf.ts` | `test/documents.test.ts` |
 | "Documentos" section of the sale record: exam of the order, share or save | `src/modules/sales/screens/Documents.tsx` | `e2e/documents.spec.ts` |
 | Handing a file to the browser's downloads | `src/common/download.ts` | `e2e/backup.spec.ts`, `e2e/documents.spec.ts` |
-| Expenses and fixed expenses: rules, share of each day, recording, correcting and changing the amount; their conflict views. No screens yet | `src/modules/expenses/` | `test/money-stage.test.ts`, `browser-tests/money.spec.ts`, `browser-tests/sync.spec.ts` |
+| Expenses and fixed expenses: rules, share of each day, recording, correcting and changing the amount; their conflict views | `src/modules/expenses/` | `test/money-stage.test.ts`, `browser-tests/money.spec.ts`, `browser-tests/sync.spec.ts` |
+| "Dinero": expenses and fixed expenses, their lists, forms and addresses (`#dinero`); "Gastos" and "Gastos fijos" switch in `MoneyNav`, where the next views are added | `src/modules/expenses/screens/`, `src/common/MoneyNav.tsx`, `src/app/Shell.tsx`, `src/app/routes.ts` | `e2e/money.spec.ts`, `test/routes.test.ts` |
+| What the forms of sales and money share: one save at a time, errors at their field, unsaved and stale changes; payment method; errors meant for the person (`UserError`) | `src/common/form.tsx`, `MethodSelect.tsx`, `src/shared/errors.ts` | `e2e/sales.spec.ts`, `e2e/money.spec.ts` |
 | Cash: movements, counts and what there should be in the drawer (`expectedCash`). No screens yet | `src/modules/closings/` | same |
 | Weekly and monthly closings, computed: cash and result of a period (`closingOf`, `readClosing`). No screens yet | `src/modules/closings/domain.ts`, `use-cases.ts` | `test/closings.test.ts`, `browser-tests/money.spec.ts` |
-| Money: showing whole cents and reading what is typed in pesos | `src/shared/money.ts` | `test/money.test.ts` |
-| List beside its detail (patients, inventory and sales): focus, place in the list, rows drawn, layout | `src/common/useListDetail.ts`, `list-detail.css`, `nav.ts`, `useFocusFirstError.ts` | `e2e/patients.spec.ts`, `e2e/inventory.spec.ts` |
+| Money: showing whole cents, reading what is typed in pesos and the payment methods | `src/shared/money.ts` | `test/money.test.ts` |
+| List beside its detail (patients, inventory, sales and money): focus, place in the list, rows drawn, layout | `src/common/useListDetail.ts`, `list-detail.css`, `nav.ts`, `useFocusFirstError.ts` | `e2e/patients.spec.ts`, `e2e/inventory.spec.ts` |
 | Today in the store's time zone (set from Configuración; `src/app/main.tsx` hands it over) and long dates for screens | `src/common/dates.ts` | `test/store.test.ts`, `e2e/store.spec.ts` |
 | Failed writes without the typed data in the error (`quietWrite`) | `src/core/database/errors.ts` | `browser-tests/patients.spec.ts`, `browser-tests/exams.spec.ts` |
 | Whole tables `(id, data)`: reading, inserting and editing against what was opened (`wholeTable`); used by exams and inventory | `src/core/database/wholeTable.ts` | `browser-tests/exams.spec.ts` |

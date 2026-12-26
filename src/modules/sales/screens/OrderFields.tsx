@@ -3,7 +3,7 @@ import { Button } from "../../../common/Button";
 import { Field } from "../../../common/Field";
 import { typedPesos } from "../../../shared/money";
 import type { Due, Progress } from "../domain";
-import { cents } from "./form";
+import { cents } from "../../../common/form";
 
 export type TypedOrder = { laboratory: string; laboratoryCost: string; lens: string; treatments: string; promisedDate: string };
 export type TypedDue = { key: string; date: string; amount: string };

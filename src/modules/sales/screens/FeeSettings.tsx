@@ -10,7 +10,7 @@ import { typedPesos } from "../../../shared/money";
 import { StaleError } from "../../../shared/stale";
 import { type Fees, feesSchema, METHODS } from "../domain";
 import { readFees, saveFees } from "../use-cases";
-import { cents, errorsOf, useSave } from "./form";
+import { cents, errorsOf, useSave } from "../../../common/form";
 import "./sales.css";
 
 /** A percentage with two decimals is written like money: 2.5 is 250 basis points. */
