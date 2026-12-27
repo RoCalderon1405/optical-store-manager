@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "name": "layers",
+  "rules": [
+    {"id": "never-app", "kind": "banned-import", "specifiers": ["../app/*", "../../app/*", "../../../app/*"], "files": ["src/shared/**", "src/common/**", "src/core/**", "src/modules/**"], "message": "Dependencies point inwards: only src/app imports src/app."},
+    {"id": "one-database", "kind": "banned-import", "specifiers": ["@sqlite.org/sqlite-wasm"], "files": ["src/**"], "exclude": ["src/core/database/**"], "message": "Only src/core/database opens the database."},
+    {"id": "domain-is-pure", "kind": "banned-import", "specifiers": ["./repository", "./use-cases", "./screens/*", "react", "react-dom", "../../core/database/connection", "../../core/database/migrations", "../../core/database/schema", "../../core/database/wholeTable", "../../core/database/worker"], "files": ["src/modules/*/domain.ts"], "message": "domain.ts holds pure rules: no repository, use-cases, screens, React or database."},
+    {"id": "domain-database-errors", "kind": "banned-import", "specifiers": ["../../core/database/errors"], "files": ["src/modules/*/domain.ts"], "exclude": ["src/modules/access/domain.ts"], "message": "domain.ts holds pure rules: no database."},
+    {"id": "repository-is-inner", "kind": "banned-import", "specifiers": ["./use-cases", "./screens/*"], "files": ["src/modules/*/repository.ts"], "message": "repository.ts does not import use-cases or screens."},
+    {"id": "use-cases-without-screens", "kind": "banned-import", "specifiers": ["./screens/*", "react", "react-dom"], "files": ["src/modules/*/use-cases.ts"], "message": "use-cases.ts does not import screens or React."},
+    {"id": "screens-without-repository", "kind": "banned-import", "specifiers": ["../repository"], "files": ["src/modules/*/screens/**"], "message": "Screens go through use-cases, not repository.ts."},
+    {"id": "open-from-app", "kind": "banned-call", "callees": ["openDatabase"], "files": ["src/**"], "exclude": ["src/app/**"], "message": "Only src/app opens the database; receive it as a parameter."},
+    {"id": "one-worker", "kind": "banned-call", "callees": ["Worker", "SharedWorker"], "files": ["src/**"], "exclude": ["src/core/database/**"], "message": "Only src/core/database creates the database worker."}
+  ]
+}

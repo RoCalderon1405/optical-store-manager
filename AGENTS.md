@@ -1,39 +1,55 @@
-# Gestor para ópticas pequeñas
+# Manager for small optical stores
 
-App web instalable que usa una sola persona por óptica. Los datos viven en el dispositivo y se respaldan cifrados en su Google Drive. Interfaz y código en español. Reglas comerciales generales en `../AGENTS.md`.
+Installable web app used by a single person per store. Data lives on the device and is backed up, encrypted, to their Google Drive. Rules common to all projects are in `../AGENTS.md`.
 
-**El código actual es la fase 1, una versión en la nube que se retira.** No construir encima de `src/server/`.
+Phase 1, a cloud version, was removed; it stays in git under the tag `version-nube`. Do not bring its server back.
 
-## Antes de trabajar
-1. `docs/ESTADO.md`: dónde vamos y el siguiente paso.
-2. `docs/PLAN.md`: solo la sección de lo que se va a hacer.
-3. `docs/DECISIONES.md`: antes de proponer un cambio de rumbo. No reabrir decisiones tomadas sin un motivo nuevo.
-4. `docs/MAPA.md`, cuando exista: qué archivos corresponden a cada función.
+## Language
+- Everything internal in English: code, folders, comments, tests, docs, agents and commits.
+- Text seen by the store or its patients in Mexican Spanish.
+- Reply to the owner in Spanish.
 
-Al terminar, actualizar `ESTADO.md` y, si aplica, `DECISIONES.md` y `MAPA.md`.
+## Before working
+1. `docs/STATUS.md`: where we are and the next step.
+2. `docs/PLAN.md`: only the section about what is going to be done.
+3. `docs/DECISIONS.md`: before proposing a change of direction. Do not reopen decisions without a new reason.
+4. `docs/MAP.md`: which files correspond to each function.
 
-## Arquitectura
-- `src/modulos/<modulo>/`: `dominio.ts` (reglas puras), `casos.ts` (acciones; reciben lo que necesitan como parámetro), `repositorio.ts` (único que consulta la base) y `pantallas/`.
-- `src/nucleo/`: única conexión a la base, migraciones, cifrado, sesión y Google. `src/comun/`: componentes y utilidades.
-- Las dependencias van hacia adentro. Un módulo no usa archivos internos de otro.
-- Reutilizar antes de crear. Sin interfaces, capas ni dependencias "por si acaso".
+When finished, update `STATUS.md` and, if applicable, `DECISIONS.md` and `MAP.md`.
 
-## Reglas que no se rompen
-- **No perder datos:** copia local antes de importar, actualizar o migrar. Una operación termina completa o no cambia nada.
-- **Dinero y stock:** centavos enteros. Pagos y movimientos solo se agregan; se corrigen con otro movimiento. Fechas de negocio en la zona horaria de la óptica.
-- **Respaldo:** siempre cifrado. Comparar por historial de versiones, no solo por hora.
-- **Privacidad:** sin datos de salud en correos, invitaciones, URL ni registros. Pruebas solo con personas ficticias. Datos reales, respaldos y claves fuera de git.
-- **Actualizaciones:** una migración ya publicada no se edita; se prueba desde la versión anterior.
+## Focus
+- Work only on "Next step" in `STATUS.md`. If the owner asks for something else, say in one line how it affects the plan and confirm before changing direction.
+- Write new ideas and improvements under "Later ideas" in `STATUS.md`; do not build them at that moment.
+- Hooks in `.claude/hooks/focus.mjs` show the next step and block edits that drift. If one blocks you, follow its message; do not work around it from the terminal.
 
-## Requiere autorización de la persona
-Publicar, cambiar DNS, gastar, conectar su cuenta de Google, usar datos reales o ampliar el alcance. El repositorio privado `gestor-optica` ya está pedido.
+## Architecture
+- `src/modules/<module>/`: `domain.ts` (pure rules), `use-cases.ts` (actions; receive what they need as parameters), `repository.ts` (the only one that queries the database) and `screens/`.
+- `src/core/`: the only database connection, migrations, encryption, session and Google. `src/common/`: components and utilities.
+- Dependencies point inwards. A module does not use another module's internal files.
+- Reuse before creating. No interfaces, layers or dependencies "just in case".
 
-## Comprobaciones
-- `npm run check`: lint, tipos y pruebas.
-- `npm run test:e2e`: flujo completo en Edge, escritorio y celular. Capturas en `test-results/capturas/`.
+## Rules that are never broken
+- **Never lose data:** local copy before importing, updating or migrating. An operation finishes completely or changes nothing.
+- **Money and stock:** whole cents. Payments and movements are append-only; they are corrected with another movement. Business dates in the store's time zone.
+- **Backup:** always encrypted. Compare by version history, not only by time.
+- **Privacy:** no health data in emails, invitations, URLs or logs. Tests only with fictional people. Real data, backups and keys stay out of git.
+- **Updates:** a published migration is never edited; it is tested from the previous version.
+
+## Requires the owner's authorization
+Publishing, changing DNS, spending, connecting their Google account, using real data or widening the scope. The private repository `optical-store-manager` is already authorized.
+
+## Checks
+- `npm run check`: lint, types, tests and hooks.
+- `npm run test:e2e`: full flow in Edge, desktop and phone. Screenshots in `test-results/capturas/`.
+- `npm run test:browser`: data, encryption and merging in Edge.
+- How much to run (approved by the owner, 2026-12-26):
+  - While working: only the test of what is being changed.
+  - When finishing a task: `npm run check`, the build, and the e2e and browser files of the parts it touches. Money, backup and merging are always tested when touched. Do not repeat what passed unless its code changed.
+  - When closing a stage: everything, once, on GitHub. Open the pull request then, not before.
+- Quiet output: send every run to a log outside the repository and look only at the exit code (`npm run test:e2e -- --reporter=dot > <log> 2>&1`). 0: do not open the log. Otherwise read only the failures in it. Never pipe to `tail`: it hides the exit code.
 
 ## Ponytail
-Cargar la skill `ponytail` (nivel full) antes de escribir o revisar código: el cambio más pequeño que resuelva todo el encargo. No recorta pruebas, validación, seguridad, accesibilidad ni protección de datos.
+Load the `ponytail` skill (full level) before writing or reviewing code: the smallest change that solves the whole task. It does not cut tests, validation, security, accessibility or data protection.
 
-## Agentes
-`orquestador` coordina, `developer` implementa y `revisor` revisa al cerrar cada etapa. Uno a la vez, salvo tareas que no tocan los mismos archivos.
+## Agents
+`orchestrator` coordinates, `developer` implements and `reviewer` reviews at the close of each stage. One at a time, except for tasks that do not touch the same files.

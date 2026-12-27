@@ -1,0 +1,36 @@
+/* Classes are looked for only in src/: the mockups must not reach production. */
+@import "tailwindcss" source("..");
+
+body { background: var(--superficie); color: var(--tinta); font: var(--t2)/1.45 var(--sans); }
+
+/* Header and pages of the unlocked app, with the Mostrador look. */
+.shell header { display: flex; flex-wrap: wrap; align-items: stretch; column-gap: var(--s3); padding: env(safe-area-inset-top) max(var(--s3), env(safe-area-inset-right)) 0 max(var(--s3), env(safe-area-inset-left)); background: var(--solido); color: #fff; }
+.shell-brand svg { flex: none; }
+.shell-brand[aria-current] { border-bottom: 3px solid #fff; border-top: 3px solid transparent; }
+.shell-brand { display: flex; flex: 0 1 auto; gap: var(--s2); align-items: center; min-width: 44px; min-height: 60px; padding: var(--s1) 0; font: 700 var(--t3)/1.2 var(--display); }
+.shell-brand img.brand-logo { max-width: min(100%, 180px); max-height: 44px; margin: 0; padding: 4px 8px; background: #fff; }
+.shell-brand img.brand-logo[data-tone="light"] { background: none; }
+.shell header nav, .shell-tools { display: flex; }
+.shell-tools { flex: none; margin-left: auto; }
+.shell header button { min-height: 60px; padding: 0 var(--s2); border: 0; border-block: 3px solid transparent; background: none; color: #fff; font: 600 var(--t2) var(--sans); cursor: pointer; }
+.shell header button[aria-current] { border-bottom-color: #fff; font-weight: 700; }
+/* Phone and tablet: the sections go below, each as wide as its word, so five fit in 320px. */
+@media (max-width: 899px) {
+  .shell-brand { flex: 1 1 0; max-width: max-content; }
+  .shell header nav { order: 1; flex: 1 0 100%; flex-wrap: wrap; border-top: 1px solid rgb(255 255 255 / 0.3); }
+  .shell header nav button { flex: 1 1 auto; min-height: 48px; }
+}
+@media (max-width: 359px) { .shell header nav button { padding-inline: var(--s1); font-size: var(--t1); } }
+.shell header a:focus-visible, .shell header button:focus-visible { outline: 3px solid #fff; outline-offset: -4px; }
+.shell .page { max-width: 592px; margin: 0 auto; padding: var(--s5) max(var(--s4), env(safe-area-inset-right)) calc(var(--s7) + env(safe-area-inset-bottom)) max(var(--s4), env(safe-area-inset-left)); }
+.shell h1 { margin-bottom: var(--s2); font: 700 var(--t5)/1.15 var(--display); text-wrap: balance; outline: none; }
+.shell .back { min-height: 44px; margin: calc(-1 * var(--s3)) 0 var(--s1) calc(-1 * var(--s4)); }
+.shell-choices { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s2); margin-top: var(--s5); }
+.shell-choices > * { flex: 1 1 auto; }
+
+/* What is said on every page about the backup. */
+.shell-warning, .shell-notice { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--s2) var(--s4); padding: var(--s3) max(var(--s4), env(safe-area-inset-right)) var(--s3) max(var(--s4), env(safe-area-inset-left)); }
+.shell-warning { border-bottom: 4px solid var(--alerta); background: var(--fondo); color: var(--alerta); font-size: var(--t3); }
+.shell-warning p, .shell-notice p { max-width: 520px; }
+.shell-notice { border-bottom: 1px solid var(--linea); background: var(--suave); font-weight: 700; }
+.shell-notice .ui-button { min-height: 44px; }

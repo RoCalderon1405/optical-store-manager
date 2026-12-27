@@ -1,0 +1,33 @@
+/* Caja and Cierres: one column inside `.page`. */
+.closings { font-variant-numeric: tabular-nums lining-nums; overflow-wrap: break-word; }
+.closings .subnav { margin-bottom: var(--s4); }
+.closings :is(h2, h3) { margin-top: var(--s6); padding-bottom: var(--s2); border-bottom: 2px solid var(--regla); font: 700 var(--t4)/1.3 var(--display); }
+.closings h4 { margin-top: var(--s4); font-weight: 700; }
+.closings .meta { display: block; color: var(--gris); font-size: var(--t1); }
+.closings .ui-button[aria-disabled="true"] { opacity: 0.45; cursor: default; }
+
+.closings-figure { display: block; margin-top: var(--s4); padding: var(--s3) var(--s4); border-radius: 10px; background: var(--suave); }
+.closings-figure > span { display: block; font-weight: 700; }
+.closings-figure > b { display: block; font: 700 var(--t5)/1.2 var(--display); overflow-wrap: anywhere; }
+
+.closings-actions { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s4); }
+.closings-actions > * { flex: 1 1 130px; }
+
+.closings-lines > div { display: flex; justify-content: space-between; gap: var(--s3); padding: var(--s2) 0; border-bottom: 1px solid var(--linea); }
+.closings-lines dt { min-width: 0; }
+.closings-lines dd { margin: 0; text-align: right; }
+.closings-lines .closings-total { border-bottom-color: var(--regla); font-weight: 700; }
+.closings-lines .alert { color: var(--alerta); }
+
+.closings-history li { display: flex; justify-content: space-between; gap: var(--s3); padding: var(--s3) 0; border-bottom: 1px solid var(--linea); }
+.closings-history li > span { min-width: 0; }
+
+.closings-kind { display: flex; gap: var(--s2); margin-top: var(--s3); }
+.closings-kind button { flex: 1; min-height: 44px; border: 1.5px solid var(--linea); border-radius: 22px; background: var(--superficie); color: inherit; font: var(--t2) var(--sans); cursor: pointer; }
+.closings-kind button[aria-pressed="true"] { border-color: var(--primario); background: var(--suave); box-shadow: inset 0 0 0 1px var(--primario); font-weight: 700; }
+.closings-kind button:focus-visible { outline: 3px solid var(--acento); outline-offset: 2px; }
+.closings h2.closings-period { margin-top: var(--s4); border: 0; padding: 0; }
+
+.closings-form > p { margin-top: var(--s3); }
+.closings-choice { margin: var(--s4) 0 0; padding: 0; border: 0; }
+.closings-choice legend { font-weight: 700; }

@@ -13,9 +13,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  comprobar:
+  check:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -25,9 +25,10 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm run build
-      - name: Edge (se instala solo si la imagen no lo trae)
+      - name: Edge (installed only if the image lacks it)
         run: command -v microsoft-edge-stable || npx playwright install msedge
       - run: npm run test:e2e
+      - run: npm run test:browser
       - if: failure()
         uses: actions/upload-artifact@v7
         with:

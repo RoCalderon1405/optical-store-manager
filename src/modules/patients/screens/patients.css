@@ -1,0 +1,21 @@
+/* What only the patient screens have; the list and record layout is in common/list-detail.css. */
+.setup-notice { margin-bottom: var(--s4); padding: var(--s3); border: 1px solid var(--linea); border-radius: 10px; background: var(--suave); }
+.setup-notice h2 { font: 700 var(--t3)/1.3 var(--display); }
+.setup-notice .ui-button { min-height: 44px; margin-top: var(--s2); }
+
+.record .guardian { margin-top: var(--s3); padding: var(--s1) 0 var(--s1) var(--s3); border-left: 3px solid var(--acento); }
+
+.registration-tools { margin-top: var(--s5); padding: var(--s3); border: 1px solid var(--linea); border-radius: 10px; background: var(--suave); }
+.registration-tools h2 { font: 700 var(--t3)/1.3 var(--display); }
+.registration-actions { display: flex; margin-top: var(--s3); flex-wrap: wrap; gap: var(--s2); }
+.registration-actions > * { flex: 1 1 auto; }
+.registration-tools > p:not(:empty), .registration-tools > input { margin-top: var(--s2); }
+.registration-tools > .setup-link { margin-left: calc(-1 * var(--s4)); }
+.twin { margin-top: var(--s2); padding-left: var(--s3); border-left: 3px solid var(--acento); }
+.twin a { display: inline-flex; align-items: center; min-height: 44px; color: var(--acento); font-weight: 700; text-decoration: underline; }
+
+@media (min-width: 980px) {
+  .setup-notice { flex: none; margin: var(--s4) var(--s4) 0; }
+  /* The notice in the list is already on screen with the same button. */
+  .patients:has(.setup-notice) .setup-link { display: none; }
+}

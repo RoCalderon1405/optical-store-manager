@@ -1,5 +1,7 @@
 node_modules/
 dist/
+dist-browser-tests/
+dist-without-google/
 .wrangler/
 .dev.vars
 .env
@@ -7,9 +9,11 @@ dist/
 test-results/
 playwright-report/
 *.tsbuildinfo
-# Datos reales y respaldos: nunca en git
+# Real data and backups: never in git
 /datos/
 /respaldos/
 *.xlsx
 *.csv
 *.sqlite
+*.sqlite3
+*.gop

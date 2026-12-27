@@ -1,0 +1,92 @@
+/* What only the sales screens have; the list and record layout is in common/list-detail.css. */
+.sale-rows a { display: flex; align-items: center; gap: var(--s3); }
+.sale-text { flex: 1; min-width: 0; }
+.sale-status { display: inline-block; margin-top: var(--s1); padding: 0 var(--s2); border: 1.5px solid var(--gris); border-radius: 6px; color: var(--gris); font-size: var(--t1); font-weight: 700; }
+.sale-figures { flex: 0 1 auto; max-width: 48%; text-align: right; }
+.sale-figures > span { display: block; font-size: var(--t1); color: var(--gris); }
+.sale-figures > .alert { color: var(--alerta); font-weight: 700; }
+
+.patient-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--acento); font-weight: 700; text-decoration: underline; }
+.sale-record .meta { align-items: center; }
+.sale-state { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4); margin-top: var(--s4); padding-top: var(--s4); border-top: 1px solid var(--linea); }
+.sale-state span { display: block; color: var(--gris); }
+.sale-state b { display: block; font: 700 var(--t4)/1.2 var(--display); }
+.sale-state small { display: block; font-size: var(--t1); color: var(--gris); }
+.sale-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: var(--s2); margin-top: var(--s5); padding: var(--s4) 0; border-block: 1px solid var(--linea); }
+
+.sale-record section, .sale-form section, .patient-sales { margin-top: var(--s6); }
+.sale-record h2, .sale-form h2, .patient-sales h2 { padding-bottom: var(--s2); border-bottom: 2px solid var(--regla); font: 700 var(--t3)/1.3 var(--display); }
+.sale-record section > p { margin-top: var(--s3); }
+.sale-record section > ul > li { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s4); padding: var(--s3) 0; border-bottom: 1px solid var(--linea); }
+.sale-record li > div { min-width: 0; }
+.sale-record li span { display: block; font-size: var(--t1); color: var(--gris); }
+.sale-record li strong { flex: none; font: 700 var(--t3)/1.2 var(--display); }
+.amounts > div { display: flex; justify-content: space-between; gap: var(--s3); padding: var(--s2) 0; border-bottom: 1px solid var(--linea); }
+.amounts dd { min-width: 0; margin: 0; font-weight: 700; text-align: right; }
+
+.patient-sales-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: var(--s2); border-bottom: 2px solid var(--regla); padding-bottom: var(--s2); }
+.patient-sales .patient-sales-head h2 { align-self: center; border: 0; padding: 0; }
+.patient-sales-head .ui-button { min-height: 44px; }
+.patient-sales > p, .patient-sales > .ui-button { margin-top: var(--s3); }
+
+.sale-form { max-width: 560px; }
+.sale-of { margin-top: var(--s2); padding-bottom: var(--s2); border-bottom: 2px solid var(--regla); font-size: var(--t3); }
+.sale-of span { display: block; font-size: var(--t2); color: var(--gris); }
+.sale-form section > input[type="search"] { margin-top: var(--s3); }
+.picked, .line-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
+.picked { margin-top: var(--s2); }
+.line-head p { min-width: 0; }
+.line-head span { display: block; font-size: var(--t1); color: var(--gris); }
+.choices { margin-top: var(--s2); border: 1px solid var(--linea); border-radius: 10px; }
+.choices li + li { border-top: 1px solid var(--linea); }
+.choices button { display: block; width: 100%; min-height: 52px; padding: var(--s2) var(--s3); border: 0; background: none; color: inherit; font: var(--t2) var(--sans); text-align: left; cursor: pointer; }
+.choices button:hover { background: var(--suave); }
+.choices span { display: block; font-size: var(--t1); color: var(--gris); }
+.quick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin-top: var(--s2); }
+.quick > span { flex: 1 0 100%; font-size: var(--t1); color: var(--gris); }
+.quick .ui-button { flex: 1 1 auto; min-height: 44px; }
+.quick .ui-button:disabled { opacity: 0.5; cursor: default; }
+.lines li { margin-top: var(--s3); padding: var(--s2) var(--s3) var(--s3); border: 1px solid var(--linea); border-radius: 10px; }
+.line-fields { display: flex; flex-wrap: wrap; column-gap: var(--s3); }
+.line-fields > * { flex: 1 1 96px; min-width: 0; }
+.order { margin-top: var(--s5); }
+.order summary { min-height: 44px; padding-block: var(--s3); border-bottom: 2px solid var(--regla); font: 700 var(--t3)/1.3 var(--display); cursor: pointer; }
+.order summary:focus-visible { outline: 3px solid var(--acento); outline-offset: 2px; }
+.remains { margin-top: var(--s2); font-weight: 700; }
+.remains:empty { margin: 0; }
+.dues, .restock { min-width: 0; margin-top: var(--s4); }
+.dues legend, .restock legend { margin-bottom: var(--s1); font-weight: 700; }
+.due { display: flex; flex-wrap: wrap; align-items: flex-start; column-gap: var(--s3); border-bottom: 1px solid var(--linea); padding-bottom: var(--s3); }
+.due > .ui-field { flex: 1 1 130px; min-width: 0; }
+/* A date cut short cannot be read: where it does not fit beside the amount, it takes the row. */
+.due > .ui-field:has(input[type="date"]) { flex-basis: 11rem; }
+.due > .ui-button { margin-left: auto; min-height: 44px; }
+.dues > .ui-button { width: 100%; margin-top: var(--s3); }
+.refund-note { margin-top: var(--s4); }
+
+/* The total stays in sight while the sale is filled. */
+.sale-bar { position: sticky; bottom: 0; margin-top: var(--s5); padding: var(--s2) 0 calc(var(--s3) + env(safe-area-inset-bottom)); border-top: 1px solid var(--linea); background: var(--superficie); }
+.sale-total { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s3); }
+.sale-total b { font: 700 var(--t5)/1.2 var(--display); overflow-wrap: anywhere; }
+.sale-bar .form-actions { margin-top: var(--s2); }
+.detail:has(.sale-bar) { padding-bottom: 0; }
+/* A field or button that takes the focus is not left under the bar. */
+.sale-form:has(.sale-bar) :is(input, button, summary) { scroll-margin-bottom: 180px; }
+/* Short screens: the bar leaves more room to the form. */
+@media (max-height: 700px) {
+  .sale-total b { font-size: var(--t4); }
+  .sale-bar { padding-top: var(--s1); }
+  .sale-bar .form-actions { margin-top: var(--s1); }
+  .sale-bar .ui-button { min-height: 44px; }
+}
+
+.documents h3 { margin-top: var(--s4); font-weight: 700; }
+.documents .ui-select { margin-top: var(--s2); }
+.documents p { margin-top: var(--s2); }
+.document-actions { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s2); }
+.document-actions .ui-button { flex: 1 1 130px; min-height: 44px; }
+
+/* In Configuración, outside the store's form: the same ruled heading as its sections. */
+.fees { margin-top: var(--s6); }
+.fees > h2 { padding-bottom: var(--s2); border-bottom: 2px solid var(--regla); font: 700 var(--t3)/1.3 var(--display); }
+.fees > p, .fees > .ui-button { margin-top: var(--s3); }

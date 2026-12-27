@@ -1,0 +1,9 @@
+/* The public registration page, with the Mostrador look. Phone first. */
+.registration-bar { padding: env(safe-area-inset-top) max(var(--s4), env(safe-area-inset-right)) 0 max(var(--s4), env(safe-area-inset-left)); background: var(--solido); color: #fff; }
+.registration-bar h1 { max-width: 480px; margin: 0 auto; padding: var(--s4) 0; font: 700 var(--t4)/1.2 var(--display); overflow-wrap: anywhere; }
+.registration { box-sizing: border-box; max-width: 512px; margin: 0 auto; padding: var(--s5) max(var(--s4), env(safe-area-inset-right)) calc(var(--s7) + env(safe-area-inset-bottom)) max(var(--s4), env(safe-area-inset-left)); overflow-wrap: anywhere; }
+.registration :is(h1, h2) { margin-bottom: var(--s2); font: 700 var(--t5)/1.15 var(--display); outline: none; }
+.registration > p, .registration > .ui-button { margin-top: var(--s4); }
+.registration > .ui-button, .registration form > .ui-button { width: 100%; }
+.registration .nowrap { white-space: nowrap; }
+.registration-privacy { margin: var(--s5) 0 var(--s3); }
