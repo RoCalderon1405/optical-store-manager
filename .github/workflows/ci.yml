@@ -1,9 +1,8 @@
 name: CI
 
 on:
+  # Not on push to main: it would repeat the pull request's run on the same code.
   pull_request:
-  push:
-    branches: [main]
 
 permissions:
   contents: read
@@ -27,12 +26,33 @@ jobs:
       - run: npm run build
       - name: Edge (installed only if the image lacks it)
         run: command -v microsoft-edge-stable || npx playwright install msedge
-      - run: npm run test:e2e
-      - run: npm run test:browser
+      - run: npm run test:e2e -- --reporter=list
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: test-results
+          name: test-results-e2e
+          path: test-results/
+          retention-days: 3
+          if-no-files-found: ignore
+
+  # Apart from check, so that neither gets near the time limit.
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Edge (installed only if the image lacks it)
+        run: command -v microsoft-edge-stable || npx playwright install msedge
+      - run: npm run test:browser -- --reporter=list
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results-browser
           path: test-results/
           retention-days: 3
           if-no-files-found: ignore

@@ -43,7 +43,7 @@ Detail of what is in progress:
         - Done: if an exam cannot be read, the newest readable one must not be shown as the current prescription.
      6. Next: the pull request from `backup` into `main`, with green CI.
    - Mockup for reference: `npm run disenos`, then http://localhost:5196/
-2. **Pull requests:** every branch is pushed. #1 (`ci` into `main`) is merged and its CI was green. The repository is private again (the owner confirmed it on 2026-12-23). On 2026-12-25 the GitHub connector got 404 reading it and opening pull requests (before, it could read it): the Claude GitHub app needs write access; GitHub CLI is not installed, by the owner's choice. `backup` contains every earlier branch, so a single pull request from it replaces the chain; merge only with green CI. #2 (`backup` into `main`) exists since 2026-12-25 and merges without conflicts; its CI result cannot be read with git alone, so the owner confirms it is green before merging. CI only runs on pull requests, so it has never run on inventory, sales, expenses or closings: on 2026-12-26 the owner was asked to open one from `closings` into `main`, which includes #2. It is #3 (`closings` into `main`, opened by the owner on 2026-12-26); its result cannot be read from here. The owner confirmed it green and merged it on 2026-12-26, with all of #2 inside; a second, identical merge commit was pushed by mistake (`95f442c`, same content). #2 failed one test of 140, a race of the test itself when two update checks coincide, fixed on `agenda`. One pull request per stage from now on. How much to run is in `AGENTS.md`: the affected parts per task, everything once per stage on GitHub. From this computer use plain git, never `gh`.
+2. **Pull requests:** every branch is pushed. #1 (`ci` into `main`) is merged and its CI was green. The repository is private again (the owner confirmed it on 2026-12-23). On 2026-12-25 the GitHub connector got 404 reading it and opening pull requests (before, it could read it): the Claude GitHub app needs write access; GitHub CLI was not used then, by the owner's choice. `backup` contains every earlier branch, so a single pull request from it replaces the chain; merge only with green CI. #2 (`backup` into `main`) exists since 2026-12-25 and merges without conflicts; its CI result cannot be read with git alone, so the owner confirms it is green before merging. CI only runs on pull requests, so it has never run on inventory, sales, expenses or closings: on 2026-12-26 the owner was asked to open one from `closings` into `main`, which includes #2. It is #3 (`closings` into `main`, opened by the owner on 2026-12-26); its result cannot be read from here. The owner confirmed it green and merged it on 2026-12-26, with all of #2 inside; a second, identical merge commit was pushed by mistake (`95f442c`, same content). #2 failed one test of 140, a race of the test itself when two update checks coincide, fixed on `agenda`. One pull request per stage from now on. How much to run is in `AGENTS.md`: the affected parts per task, everything once per stage on GitHub. GitHub CLI (`gh`) is authorized since 2026-12-26, only for this repository: open pull requests, read their checks and merge when green and the owner has tried the stage. A push to a branch with a run in progress cancels that run.
 3. Manual CI job with WebKit on macOS. If it does not support the storage, record it as "not verified".
 
 ## Later ideas
@@ -64,7 +64,7 @@ Ideas that come up along the way are written here, not built.
 
 **Closing review (2026-12-23):** no serious failures. Three findings fixed: lack of space mistaken for a damaged file, a truncated backup displacing the good one of the day, and `.gitignore`.
 
-**CI:** green on GitHub for #1 (2026-12-23). The later branches have not run there.
+**CI:** green for #1 and #3. #4 (`agenda` into `main`) and `main` failed on 2026-12-27 only because two encrypted backup tests ran out of time on a slow runner (38 of the 40 minutes allowed); they now have more time, e2e and browser tests run as two jobs (`check` and `browser`), and merging no longer repeats the run. GitHub does not block a red merge on this plan: check that both jobs are green, on a branch up to date with `main`, before merging.
 
 **Phase 1**, cloud version, tag `version-nube`: code-based access, several stores, brand from the logo, patients, staff and registration by link. 47 API tests and the full flow were green on 2026-12-22.
 
@@ -76,7 +76,7 @@ Its code was removed from the branch `access`. To adapt from the tag when each s
 - [x] Phones: Android and iPhone
 - [x] Approve the final design (2026-12-23)
 - [x] Make `optical-store-manager` private again (2026-12-23)
-- [ ] Give the Claude GitHub app write access to `optical-store-manager`
+- [x] Access to GitHub from here: GitHub CLI, authorized on 2026-12-26 (the Claude GitHub app is no longer needed)
 - [ ] Borrow an iPhone for testing, before offering the app for iPhone
 - [ ] Create the Google Cloud project, with guidance, and authorize the first release (stage B)
 - [ ] Fix in their Excel the $2,299 sale dated `129.7` and the expenses with an empty "Afecta utilidad" (stage C)

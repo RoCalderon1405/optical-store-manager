@@ -199,6 +199,8 @@ test("a file of an older version is migrated while opening it", async ({ launch 
 });
 
 test("a backup that cannot be used leaves the new device untouched", async ({ launch }) => {
+  // About 20 key derivations, slow on purpose (600,000 iterations), on a slow CI runner.
+  test.slow();
   const a = await withDatabase(await launch("a"));
   await openDb(a);
   const { file } = await backupOf(a);
