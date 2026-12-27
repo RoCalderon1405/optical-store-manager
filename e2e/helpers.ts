@@ -79,7 +79,8 @@ export async function noSidewaysScroll(page: Page, name: string) {
     await page.setViewportSize({ width, height });
     const overflow = await page.evaluate(() => [document.documentElement, ...document.querySelectorAll(".results, .detail")].map((e) => e.clientWidth ? e.scrollWidth - e.clientWidth : 0));
     expect(Math.max(...overflow), `${name} at ${width}`).toBe(0);
-    await page.screenshot({ path: `test-results/capturas/${name}-${width}-${test.info().project.name}.png` });
+    // Both projects set the same widths: one picture of each is enough.
+    if (test.info().project.name === "escritorio") await page.screenshot({ path: `test-results/capturas/${name}-${width}-${test.info().project.name}.png` });
   }
   await page.setViewportSize(original);
 }

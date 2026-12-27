@@ -30,7 +30,8 @@ async function noSidewaysScroll(page: Page, step: string) {
   for (const [width, height] of SIZES) {
     await page.setViewportSize({ width, height });
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${step} at ${width}`).toBe(0);
-    await page.screenshot({ path: `test-results/capturas/store-size-${step}-${width}-${test.info().project.name}.png` });
+    // Both projects set the same widths: one picture of each is enough.
+    if (test.info().project.name === "escritorio") await page.screenshot({ path: `test-results/capturas/store-size-${step}-${width}-${test.info().project.name}.png` });
   }
   await page.setViewportSize(original);
 }

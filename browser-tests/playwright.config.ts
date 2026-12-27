@@ -12,8 +12,8 @@ export default defineConfig({
     reuseExistingServer: false,
     timeout: 90_000,
   },
+  // Data tests: nothing in them depends on the size of the screen, so one is enough.
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"], channel: "msedge" } },
-    { name: "mobile", use: { ...devices["Pixel 7"], channel: "msedge" } },
   ],
 });

@@ -144,6 +144,8 @@ async function fits(page: Page, step: string) {
       return found;
     });
     expect(problems, `${step} at ${width}x${height}`).toEqual([]);
+    // Both projects set the same sizes: one picture of each is enough.
+    if (test.info().project.name !== "escritorio") continue;
     const name = `test-results/capturas/size-${step}-${width}x${height}-${test.info().project.name}`;
     await page.screenshot({ path: `${name}.png` });
     if (await page.evaluate(() => document.documentElement.scrollHeight > innerHeight)) {

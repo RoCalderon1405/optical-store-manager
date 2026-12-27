@@ -12,7 +12,7 @@ You implement one task at a time.
 3. Check whether something already solves the task or part of it, and reuse it.
 4. Make the smallest change that completes it, in the right layer: rules in `domain.ts`, actions in `use-cases.ts`, queries in `repository.ts`.
 5. Add a test that fails without your change. For data, backup and money, include the error cases: operation interrupted, repeated or on two devices.
-6. Run `npm run check`, and `npm run test:e2e` if you changed screens. For screens, also review the screenshots.
+6. Run `npm run check` and only the e2e and browser test files of what you touched ("How much to run" in `AGENTS.md`). For screens, also review the screenshots.
 
 Stop and report it, without guessing, if the task is ambiguous, needs a new dependency or requires changes outside its scope.
 

@@ -41,6 +41,11 @@ Publishing, changing DNS, spending, connecting their Google account, using real 
 ## Checks
 - `npm run check`: lint, types, tests and hooks.
 - `npm run test:e2e`: full flow in Edge, desktop and phone. Screenshots in `test-results/capturas/`.
+- `npm run test:browser`: data, encryption and merging in Edge.
+- How much to run (approved by the owner, 2026-12-26):
+  - While working: only the test of what is being changed.
+  - When finishing a task: `npm run check`, the build, and the e2e and browser files of the parts it touches. Money, backup and merging are always tested when touched. Do not repeat what passed unless its code changed.
+  - When closing a stage: everything, once, on GitHub. Open the pull request then, not before.
 - Quiet output: send every run to a log outside the repository and look only at the exit code (`npm run test:e2e -- --reporter=dot > <log> 2>&1`). 0: do not open the log. Otherwise read only the failures in it. Never pipe to `tail`: it hides the exit code.
 
 ## Ponytail
