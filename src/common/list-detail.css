@@ -73,3 +73,5 @@
 .subnav { display: flex; gap: var(--s2); border-bottom: 1px solid var(--linea); }
 .subnav button { flex: 1; min-height: 48px; padding: 0 var(--s2); border: 0; border-bottom: 3px solid transparent; background: none; color: inherit; font: var(--t3) var(--sans); cursor: pointer; }
 .subnav button[aria-current] { border-bottom-color: var(--primario); font-weight: 700; }
+/* Four views: each as wide as its words, so they fit in 320px and in the list column. */
+.subnav button { flex: 1 1 auto; padding-inline: var(--s1); font-size: var(--t2); }

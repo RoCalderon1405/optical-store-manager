@@ -17,6 +17,8 @@ import { FeeSettings } from "../modules/sales/screens/FeeSettings";
 import { PatientSales } from "../modules/sales/screens/PatientSales";
 import { ProgressValue } from "../modules/sales/screens/ProgressValue";
 import { Sales } from "../modules/sales/screens/Sales";
+import { Cash } from "../modules/closings/screens/Cash";
+import { Closings } from "../modules/closings/screens/Closings";
 import { Money } from "../modules/expenses/screens/Money";
 import { Inventory } from "../modules/inventory/screens/Inventory";
 import { Patients } from "../modules/patients/screens/Patients";
@@ -30,7 +32,7 @@ import { loadStore } from "../modules/store/use-cases";
 import { BackupNotices } from "./BackupNotices";
 import { backOr, go, leave, replace } from "./history";
 import { applyUpdate, UpdateNotice } from "./offline";
-import { BACKUP, INVENTORY, isInventoryRoute, isMoneyRoute, isSalesRoute, MONEY, readRoute, SALES, SETTINGS } from "./routes";
+import { BACKUP, INVENTORY, isClosingsRoute, isInventoryRoute, isMoneyRoute, isSalesRoute, MONEY, readRoute, SALES, SETTINGS } from "./routes";
 
 export function Shell({ database, keys, onKeys, store, onStore, lock }: {
   database: Database;
@@ -156,6 +158,10 @@ export function Shell({ database, keys, onKeys, store, onStore, lock }: {
         </main>
       ) : isSalesRoute(route) ? (
         <Sales database={database} store={store} version={version} page={route.page} id={route.id} nav={{ ...nav, home: salesHome }} onDirty={onDirty} />
+      ) : isClosingsRoute(route) ? (
+        route.page.startsWith("cash")
+          ? <Cash database={database} version={version} page={route.page} nav={nav} onDirty={onDirty} />
+          : <Closings database={database} version={version} page={route.page} id={route.id} nav={nav} />
       ) : isMoneyRoute(route) ? (
         <Money database={database} version={version} page={route.page} id={route.id} nav={{ ...nav, home: () => backOr(route.page.startsWith("fixed") ? `${MONEY}/fijos` : MONEY, go) }} onDirty={onDirty} />
       ) : isInventoryRoute(route) ? (

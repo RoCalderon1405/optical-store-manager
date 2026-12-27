@@ -175,6 +175,26 @@ test("expected cash: sales, a refund, expenses, a voided one, movements and the 
   expect(await fingerprint(page)).toBe(bytes);
 });
 
+test("the drawer lists movements and counts and what there should be today, also before any count", async ({ launch }) => {
+  const page = await opened(launch);
+  expect(await run(page, "closings", "listCash", TODAY)).toEqual({ movements: [], counts: [], expected: 0, unreadable: 0 });
+  await run(page, "closings", "addCashMovement", { id: uuid(), date: "2026-12-20", cents: 1000, reason: "Fondo ficticio" }, TODAY);
+  await run(page, "expenses", "createExpense", { ...EXPENSE, id: uuid(), amount: 300 }, TODAY);
+  await run(page, "closings", "countCash", { id: uuid(), counted: 900 }, TODAY, NOW);
+  await sqlRun(page, "INSERT INTO expense VALUES ('damaged', '{}')");
+  let bytes = await fingerprint(page);
+  const drawer = await run(page, "closings", "listCash", TODAY);
+  expect(drawer).toMatchObject({ expected: 700, unreadable: 1, movements: [{ cents: 1000 }], counts: [{ counted: 900, expected: 700 }] });
+  // With no count of an earlier day, a count is the starting point; later ones are not.
+  expect((await run(page, "closings", "countCash", { id: uuid(), counted: 800 }, TODAY, NOW)).starting).toBe(true);
+  expect((await run(page, "closings", "countCash", { id: uuid(), counted: 900 }, "2026-12-24", "2026-12-24T18:00:00.000Z")).starting).toBe(false);
+  // The next day starts from the count.
+  expect((await run(page, "closings", "listCash", "2026-12-25")).expected).toBe(900);
+  bytes = await fingerprint(page);
+  await run(page, "closings", "listCash", TODAY);
+  expect(await fingerprint(page)).toBe(bytes);
+});
+
 test("a closing reads everything at once, counts a damaged row and writes nothing", async ({ launch }) => {
   const page = await opened(launch);
   const sale = uuid();

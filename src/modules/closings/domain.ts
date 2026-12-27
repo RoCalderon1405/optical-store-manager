@@ -63,6 +63,18 @@ export function expectedCash(
   return { cents, unreadable };
 }
 
+/** Positive: there was more than expected; negative: less. */
+export const differenceOf = ({ counted, expected }: Pick<CashCount, "counted" | "expected">) => counted - expected;
+
+/** No count of an earlier day: it says where the drawer starts, so there is nothing for it to differ from. */
+export const isStartingPoint = (count: Pick<CashCount, "date">, counts: readonly Pick<CashCount, "date">[]) => !counts.some((c) => c.date < count.date);
+
+/**
+ * How much more (or less) cash the records say now than when it was counted. Only for a count of the day `expectedNow`
+ * is of: something was recorded after counting.
+ */
+export const recordedAfter = (count: Pick<CashCount, "expected">, expectedNow: number) => expectedNow - count.expected;
+
 /* Closings: computed, never stored. */
 
 /** Both days are included. */
@@ -202,6 +214,10 @@ export function closingOf(
     unreadable: { sales: unreadableSales, returns: unreadableReturns, payments: rows.payments.length - payments.length },
   };
 }
+
+/** The payment methods that had something in the period. */
+export const activeMethods = ({ methods }: ReturnType<typeof closingOf>["cash"]) =>
+  methods.filter((m) => m.received || m.refunded || m.fees || m.expenses);
 
 /** What was collected in the period of a closing, before fees: the dashboard's figure for a day or a week. */
 export const collectedOf = ({ total }: ReturnType<typeof closingOf>["cash"]) => total.received - total.refunded;

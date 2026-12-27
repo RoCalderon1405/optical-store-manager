@@ -8,7 +8,7 @@ import { readExpenses, readFixedExpenses } from "../expenses/use-cases";
 import { readPayments, readSales } from "../sales/use-cases";
 import {
   CashError, type CashCount, type CashCountDraft, type CashMovement, type CashMovementDraft, closingOf, countSchema, expectedCash, movementSchema,
-  type Period, readableCount, readableMovement,
+  isStartingPoint, type Period, readableCount, readableMovement,
 } from "./domain";
 import { insertCount, insertMovement, readCountRow, readCountRows, readMovementRow, readMovementRows } from "./repository";
 
@@ -54,13 +54,16 @@ export const readClosing = (database: Database, { from, to }: Period, today: str
     };
   });
 
-/** Newest first. A row that cannot be read is left out and counted. */
-export const listCash = (database: Database) =>
+/**
+ * The movements and counts, newest first, and what there should be in the drawer at the end of `today`, all from one
+ * moment. `unreadable` counts every row left out of the lists or of `expected`.
+ */
+export const listCash = (database: Database, today: string) =>
   database.db.transaction(async (tx) => {
     const movements = await readMovementRows(tx);
     const counts = await readCountRows(tx);
-    const readable = { movements: movements.filter(readableMovement), counts: counts.filter(readableCount) };
-    return { ...readable, unreadable: movements.length + counts.length - readable.movements.length - readable.counts.length };
+    const { cents, unreadable } = await readExpected(tx, today);
+    return { movements: movements.filter(readableMovement), counts: counts.filter(readableCount), expected: cents, unreadable };
   });
 
 export function addCashMovement(database: Database, draft: CashMovementDraft, today: string): Promise<CashMovement> {
@@ -80,17 +83,19 @@ export function addCashMovement(database: Database, draft: CashMovementDraft, to
 /**
  * The expected cash is computed here, from what is stored at this moment. `unreadable` says how many rows it could
  * not take into account: the count is saved anyway, since a row that cannot be read cannot be removed either.
+ * `starting` is a count with none of an earlier day.
  */
-export function countCash(database: Database, draft: CashCountDraft, today: string, now: Date): Promise<{ count: CashCount; unreadable: number }> {
+export function countCash(database: Database, draft: CashCountDraft, today: string, now: Date): Promise<{ count: CashCount; unreadable: number; starting: boolean }> {
   return database.db.transaction(async (tx) => {
     const { id, date, counted, note } = countSchema(today).parse(draft);
     const stored = await readCountRow(tx, id);
     if (stored && (stored.counted !== counted || stored.note !== note || (date && stored.date !== date))) throw new CashError(REPEATED);
     const day = stored?.date ?? (date || today);
     const { cents, unreadable } = await readExpected(tx, day);
-    if (stored) return { count: stored, unreadable };
+    const starting = isStartingPoint({ date: day }, (await readCountRows(tx)).filter(readableCount));
+    if (stored) return { count: stored, unreadable, starting };
     const count = { id, date: day, moment: now.toISOString(), counted, expected: cents, note };
     await insertCount(tx, count);
-    return { count, unreadable };
+    return { count, unreadable, starting };
   });
 }

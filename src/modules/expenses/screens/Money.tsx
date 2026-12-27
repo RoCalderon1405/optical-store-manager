@@ -205,7 +205,7 @@ export function Money({ database, version, page, id, nav, onDirty }: {
           <MoneyNav current={list} onGo={open} />
           {!fixedView && (
             <form role="search" onSubmit={openFirst}>
-              <input ref={search} type="search" spellCheck={false} autoComplete="off" enterKeyHint="go" aria-label="Buscar gastos" placeholder="Descripción o proveedor…" value={q} onChange={(e) => type(e.target.value)} />
+              <input ref={search} type="search" spellCheck={false} autoComplete="off" enterKeyHint="go" aria-label="Buscar gastos" placeholder="Buscar gasto…" value={q} onChange={(e) => type(e.target.value)} />
             </form>
           )}
           <Button onClick={() => open(fixedView ? "#dinero/fijo-nuevo" : "#dinero/gasto-nuevo")}>{fixedView ? "Nuevo gasto fijo" : "Nuevo gasto"}</Button>

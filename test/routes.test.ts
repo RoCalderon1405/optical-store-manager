@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { isInventoryRoute, isMoneyRoute, isSalesRoute, parseRoute } from "../src/app/routes";
+import { isClosingsRoute, isInventoryRoute, isMoneyRoute, isSalesRoute, parseRoute } from "../src/app/routes";
 
 const id = "0f8b7c1e-2a3d-4e5f-9a6b-1c2d3e4f5a6b";
 const examId = "7a1b2c3d-4e5f-4a6b-8c9d-0e1f2a3b4c5d";
@@ -45,7 +45,23 @@ test("the money addresses, and which section each one belongs to", () => {
   expect(parseRoute(`#dinero/fijo/${id}`)).toEqual({ page: "fixed", id });
   for (const [address, page] of [["editar", "fixed-edit"], ["monto", "fixed-amount"], ["pago", "fixed-pay"]])
     expect(parseRoute(`#dinero/fijo/${id}/${address}`)).toEqual({ page, id });
-  expect(parseRoute("#dinero/caja")).toBeUndefined();
+  expect(parseRoute("#dinero/otra")).toBeUndefined();
+  expect(parseRoute("#dinero/caja")).toEqual({ page: "cash" });
+  expect(parseRoute("#dinero/caja/movimiento")).toEqual({ page: "cash-movement" });
+  expect(parseRoute("#dinero/caja/conteo")).toEqual({ page: "cash-count" });
+  expect(parseRoute("#dinero/cierres")).toEqual({ page: "closings" });
+  expect(parseRoute("#dinero/cierres/semana/2026-12-21")).toEqual({ page: "closing-week", id: "2026-12-21" });
+  expect(parseRoute("#dinero/cierres/mes/2026-12")).toEqual({ page: "closing-month", id: "2026-12" });
+  for (const bad of [
+    "#dinero/caja/otra", "#dinero/cierres/", "#dinero/cierres/semana", "#dinero/cierres/semana/2026-02-30", "#dinero/cierres/semana/2026-12",
+    "#dinero/cierres/mes/2026-13", "#dinero/cierres/mes/2026-00", "#dinero/cierres/mes/2026-12-01", "#dinero/cierres/semana/0001-01-01", "#dinero/cierres/dia/2026-12-21",
+    "#dinero/toString", "toString",
+  ]) expect(parseRoute(bad), bad).toBeUndefined();
+  for (const address of ["#dinero/caja/conteo", "#dinero/cierres/mes/2026-12"]) {
+    const route = parseRoute(address)!;
+    expect([isMoneyRoute(route), isClosingsRoute(route)], address).toEqual([true, true]);
+  }
+  expect(isClosingsRoute(parseRoute("#dinero/fijos")!)).toBe(false);
   expect(parseRoute("#dinero/gasto/abc")).toBeUndefined();
   expect(parseRoute(`#dinero/gasto/${id}/borrar`)).toBeUndefined();
 

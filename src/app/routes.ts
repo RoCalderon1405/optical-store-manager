@@ -1,4 +1,6 @@
 /** The addresses of what is seen once unlocked. */
+import { isDate } from "../shared/validation";
+
 export const SETTINGS = "#configuracion";
 export const BACKUP = "#respaldo";
 export const INVENTORY = "#inventario";
@@ -29,13 +31,22 @@ export const isInventoryRoute = (route: Route): route is InventoryRoute => /^(in
 export type MoneyPage = "expenses" | "expense-new" | "expense" | "expense-edit" | "fixed-list" | "fixed-new" | "fixed" | (typeof FIXED_PAGES)[keyof typeof FIXED_PAGES];
 /** `id` is the expense's on "expense" pages and the fixed expense's on "fixed" ones. */
 export type MoneyRoute = { page: MoneyPage; id?: string; examId?: undefined };
-export const isMoneyRoute = (route: Route): route is MoneyRoute => /^(expense|fixed)/.test(route.page);
+/** "cash" pages are the drawer; on "closing" ones `id` is a day of the week or the month, and without it the current week. */
+export type ClosingsRoute = { page: "cash" | "cash-movement" | "cash-count" | "closings" | "closing-week" | "closing-month"; id?: string; examId?: undefined };
+export const isClosingsRoute = (route: Route): route is ClosingsRoute => /^(cash|closing)/.test(route.page);
+/** Everything under "Dinero". */
+export const isMoneyRoute = (route: Route): route is MoneyRoute | ClosingsRoute => /^(expense|fixed|cash|closing)/.test(route.page);
+
+const CASH_PAGES = { "#dinero/caja": "cash", "#dinero/caja/movimiento": "cash-movement", "#dinero/caja/conteo": "cash-count" } as const;
+/** Years from 2000: anything else is a mistyped address. */
+const CLOSING = /^#dinero\/cierres\/(?:semana\/(2\d{3}-\d\d-\d\d)|mes\/(2\d{3}-\d\d))$/;
 
 export type Route =
   | { page: "home" | "new" | "settings" | "backup"; id?: undefined; examId?: undefined }
   | InventoryRoute
   | SalesRoute
   | MoneyRoute
+  | ClosingsRoute
   | { page: "record" | "edit" | "exam"; id: string; examId?: string };
 
 /** Nothing when the hash is not an address of ours. */
@@ -52,6 +63,14 @@ export function parseRoute(hash: string): Route | undefined {
   if (hash === "#dinero/gasto-nuevo") return { page: "expense-new" };
   if (hash === "#dinero/fijos") return { page: "fixed-list" };
   if (hash === "#dinero/fijo-nuevo") return { page: "fixed-new" };
+  if (Object.hasOwn(CASH_PAGES, hash)) return { page: CASH_PAGES[hash as keyof typeof CASH_PAGES] };
+  if (hash === "#dinero/cierres") return { page: "closings" };
+  const closing = CLOSING.exec(hash);
+  if (closing) {
+    const [, week, month] = closing;
+    if (!isDate(week ?? `${month}-01`)) return undefined;
+    return week ? { page: "closing-week", id: week } : { page: "closing-month", id: month };
+  }
   const expense = EXPENSE.exec(hash);
   if (expense) return { page: expense[2] ? "expense-edit" : "expense", id: expense[1] };
   const fixed = FIXED.exec(hash);

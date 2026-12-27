@@ -1,6 +1,6 @@
 /** Weekly and monthly closings. Fictional data only. */
 import { describe, expect, test } from "vitest";
-import { beside, type ClosingSale, closingOf, collectedOf, monthOf, weekOf } from "../src/modules/closings/domain";
+import { activeMethods, beside, type ClosingSale, closingOf, collectedOf, isStartingPoint, monthOf, recordedAfter, weekOf } from "../src/modules/closings/domain";
 import type { ExpenseData, FixedData } from "../src/modules/expenses/domain";
 import { balanceOf, type Line, METHODS, type Progress, type SaleReturn, soldStock, progressData, returnData, saleData, totalOf } from "../src/modules/sales/domain";
 
@@ -195,4 +195,17 @@ describe("adding up", () => {
       expect(result.costPutBack).toBe(fromInventory - stillOut);
     }
   });
+});
+
+test("a count with none of an earlier day is the starting point, also the second of that day", () => {
+  const counts = [{ date: "2026-12-20" }, { date: "2026-12-20" }, { date: "2026-12-22" }];
+  expect(counts.map((c) => isStartingPoint(c, counts))).toEqual([true, true, false]);
+});
+
+test("what was recorded after counting, and the payment methods with activity", () => {
+  expect([recordedAfter({ expected: 1000 }, 1500), recordedAfter({ expected: 1000 }, 700), recordedAfter({ expected: 1000 }, 1000)]).toEqual([500, -300, 0]);
+  expect(activeMethods(close({}).cash)).toEqual([]);
+  // In and out for the same amount is still activity.
+  const { cash } = close({ payments: [pay("2026-12-02", 500, "Transferencia"), pay("2026-12-03", -500, "Transferencia")] });
+  expect(activeMethods(cash).map((m) => m.method)).toEqual(["Transferencia"]);
 });
