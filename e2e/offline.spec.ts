@@ -57,6 +57,11 @@ const version = (page: Page) => page.evaluate(() => document.querySelector('meta
 const foreground = (page: Page) => page.evaluate(() => void document.dispatchEvent(new Event("visibilitychange")));
 const mark = (page: Page) => page.evaluate(() => void Object.assign(window, { notReloaded: true }));
 const marked = (page: Page) => page.evaluate(() => "notReloaded" in window);
+/** Comes back until the notice shows: a check already under way may have fetched the old version, and the next one joins it. */
+const comeBackForNotice = (page: Page) => expect(async () => {
+  await foreground(page);
+  await expect(banner(page)).toBeVisible({ timeout: 1000 });
+}).toPass({ timeout: 20_000 });
 
 test("after the first visit it opens, reads and records without internet", async ({ context, page }) => {
   await page.goto("/");
@@ -122,8 +127,7 @@ test("a new version waits, warns, asks about unsaved changes and keeps the data"
   await mark(second);
 
   site.publish();
-  await foreground(page);
-  await expect(banner(page)).toBeVisible();
+  await comeBackForNotice(page);
   await screenshots(page, "offline-update");
   await noSidewaysScroll(page, "offline-size-update");
 
@@ -176,7 +180,7 @@ test("updating waits for the backup that is going up", async ({ context, page })
   await page.reload(); // controlled by the worker: Google must still be reached
   await unlock(page);
   site.publish();
-  await foreground(page);
+  await comeBackForNotice(page);
   await toBackup(page);
   await press(page, "Conectar con Google");
   await expect(page.getByText("Buscando cambios…")).toBeVisible();
