@@ -50,6 +50,13 @@ export const MIGRATIONS: readonly string[] = [
   money(),
   // Version 9: appointments. The patient goes inside the value, so the use case checks it: there is no reference.
   whole("appointment", "Las citas no se borran"),
+  // Version 10: what this device sent to Google Calendar. No triggers: it is not merged and is no change to back up.
+  `CREATE TABLE invitation (
+     appointment_id TEXT PRIMARY KEY NOT NULL,
+     sent TEXT NOT NULL DEFAULT '',
+     trying TEXT NOT NULL DEFAULT '',
+     different TEXT NOT NULL DEFAULT ''
+   ) STRICT;`,
 ];
 
 /**

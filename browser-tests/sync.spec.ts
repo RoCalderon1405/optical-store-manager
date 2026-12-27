@@ -2287,3 +2287,19 @@ test("appointments of two devices at the same time both stay and overlap; the sa
   expect(await importInto(b, file)).toEqual({ changed: false, conflicts: [] });
   expect(await fingerprint(b)).toBe(after);
 });
+
+test("what was sent to Google Calendar stays on its device and is no change to back up", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const [a, b] = (await team(launch, drive, ["phone", "computer"])).pages as [Page, Page];
+  await addPatient(a);
+  await syncAll([a, b]);
+  const uploads = drive.received.length;
+  await a.evaluate(() => window.database.db.run(window.testApi.sql`INSERT INTO invitation (appointment_id, sent) VALUES ('una', 'huella')`));
+  expect(await sync(a)).toMatchObject({ comparison: "same", changed: false, uploaded: false });
+  expect(drive.received).toHaveLength(uploads);
+  await addPatient(a);
+  await syncAll([a, b]);
+  const sent = (p: Page) => p.evaluate(() => window.database.db.values(window.testApi.sql`SELECT appointment_id, sent FROM invitation`));
+  expect(await sent(a)).toEqual([["una", "huella"]]);
+  expect(await sent(b)).toEqual([]);
+});

@@ -1,9 +1,9 @@
 /** The only place in the appointments that queries the database. */
 import { eq } from "drizzle-orm";
 import type { Transaction } from "../../core/database/connection";
-import { appointment } from "../../core/database/schema";
+import { appointment, invitation } from "../../core/database/schema";
 import { wholeTable } from "../../core/database/wholeTable";
-import { appointmentData, parseAppointment } from "./domain";
+import { appointmentData, type Note, parseAppointment } from "./domain";
 
 export const appointments = wholeTable(appointment, {
   parse: parseAppointment,
@@ -19,4 +19,14 @@ export const readAppointmentRows = (tx: Transaction) => tx.select().from(appoint
 export async function readAppointmentRow(tx: Transaction, id: string) {
   const [row] = await tx.select().from(appointment).where(eq(appointment.id, id));
   return row;
+}
+
+export async function readNote(tx: Transaction, id: string): Promise<Note> {
+  const [row] = await tx.select().from(invitation).where(eq(invitation.appointmentId, id));
+  return row ?? { sent: "", trying: "", different: "" };
+}
+
+export async function writeNote(tx: Transaction, id: string, { sent, trying, different }: Note) {
+  const note = { sent, trying, different };
+  await tx.insert(invitation).values({ appointmentId: id, ...note }).onConflictDoUpdate({ target: invitation.appointmentId, set: note });
 }

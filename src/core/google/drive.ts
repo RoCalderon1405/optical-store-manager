@@ -1,56 +1,14 @@
 /** The person's Google Drive, with the shape that the backup's `Drive` type asks for. */
-import { accessToken, DRIVE_SCOPE, forgetToken, GoogleError } from "./auth";
+import { DRIVE_SCOPE } from "./auth";
+import { type CallOptions, createCall } from "./call";
 
-const API = "https://www.googleapis.com";
 const FOLDER = "Gestor óptica";
 const FOLDER_TYPE = "application/vnd.google-apps.folder";
 /** For the requests that carry a whole backup. */
 const FILE_TIMEOUT = 120_000;
 
-type Options = {
-  token?: () => string;
-  expired?: () => void;
-  fetch?: typeof fetch;
-  wait?: (ms: number) => Promise<unknown>;
-};
-
-export function createDrive({
-  token = () => accessToken(DRIVE_SCOPE),
-  expired = forgetToken,
-  fetch: request = (input, init) => fetch(input, init),
-  wait = (ms) => new Promise((r) => setTimeout(r, ms)),
-}: Options = {}) {
-  async function call<T>(path: string, read: (r: Response) => Promise<T>, init: RequestInit = {}, timeout = 30_000): Promise<T> {
-    const method = init.method ?? "GET";
-    for (let attempt = 0; ; attempt++) {
-      const headers = { ...(init.headers as Record<string, string>), Authorization: `Bearer ${token()}` };
-      let status: number;
-      let reason: string;
-      try {
-        const response = await request(API + path, { ...init, headers, signal: AbortSignal.timeout(timeout) });
-        if (response.ok) return await read(response);
-        status = response.status;
-        reason = await response.json().then((b) => String(b.error.errors[0].reason), () => "");
-      } catch (e) {
-        throw new GoogleError((e as Error).name === "TimeoutError" ? "timeout" : "offline");
-      }
-      // Already gone is what was wanted.
-      if (status === 404 && method === "DELETE") return undefined as T;
-      const busy = status === 429 || status >= 500 || (status === 403 && /ratelimitexceeded/i.test(reason));
-      // Never a POST: an upload that did arrive would be duplicated. The next sync uploads again.
-      if (busy && method !== "POST" && attempt < 3) {
-        await wait(500 * 2 ** attempt + Math.random() * 250);
-        continue;
-      }
-      if (status === 401) {
-        expired();
-        throw new GoogleError("expired");
-      }
-      if (reason === "storageQuotaExceeded") throw new GoogleError("drive-full");
-      if (reason === "insufficientPermissions") throw new GoogleError("scope-missing");
-      throw new GoogleError("failure", `Google Drive respondió con un error (${status}). Inténtalo de nuevo.`);
-    }
-  }
+export function createDrive(options: CallOptions = {}) {
+  const call = createCall("Google Drive", DRIVE_SCOPE, options);
 
   async function query<T>(q: string, fields: string) {
     const found: T[] = [];
@@ -94,6 +52,7 @@ export function createDrive({
     download: (id: string) =>
       call(`/drive/v3/files/${encodeURIComponent(id)}?alt=media`, async (r) => new Uint8Array(await r.arrayBuffer()), {}, FILE_TIMEOUT),
 
-    delete: (id: string) => call<void>(`/drive/v3/files/${encodeURIComponent(id)}`, async () => {}, { method: "DELETE" }),
+    /** Already gone is what was wanted. */
+    delete: (id: string) => call<void>(`/drive/v3/files/${encodeURIComponent(id)}`, async () => {}, { method: "DELETE" }, 30_000, { 404: undefined }),
   };
 }

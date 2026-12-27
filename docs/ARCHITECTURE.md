@@ -41,6 +41,8 @@ There are three pages: the app, `/registro` for patients (never opens the databa
 | Whole | `exam`, `product`, `sale_progress`, `expense`, `fixed_expense`, `appointment` | the whole `data` value | with `wholeTable`, against the value that was opened |
 | Append-only | `payment`, `stock_movement`, `sale`, `sale_return`, `cash_movement`, `cash_count` | rows are added; the same id with other data stops the merge | never; corrected with another row |
 
+`invitation` is of this device only: no triggers, not in `TABLES`, so it is not merged and is no change to back up. It does travel inside the backup file.
+
 Triggers number every write per device, and merging compares those numbers, never clocks. If what a form opened is no longer what is stored, `StaleError` stops the save and the screen shows the notice.
 
 ## Sales
@@ -55,6 +57,8 @@ Triggers number every write per device, and merging compares those numbers, neve
 ## Appointments
 - `appointment` `data` = `{patientId, date, start, minutes, reason, status, invite}`; it ends on its own day. There is no reference to the patient: the use case checks it.
 - Only Programada and Atendida take up time (`takesTime`). Saving refuses an overlap when the time changes or is taken again; the ones a merge brings stay and are found with `overlapping`.
+
+- Invitations: the event id is the appointment's without dashes. `invitation` = `appointment_id`, `sent`, `trying`, `different`: SHA-256 of date, start, minutes, time zone and email (`cancelled` for a cancelled event, '' for none). `trying` is written before asking Google. It only writes over an event that matches `sent` or `trying` of this device; anything else is "different" and needs `force`. The store's name and address are not in the fingerprint.
 
 ## Cash
 - `expense` `data` = `{date, category, description, supplier, amount, method, paidDate, affectsResult, fixedId, voided}`; `fixed_expense` `data` = `{category, description, amount, firstDay, lastDay}`. '' is absent.

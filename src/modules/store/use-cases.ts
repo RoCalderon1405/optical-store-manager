@@ -1,10 +1,13 @@
 /** Reading and saving the name, brand, phone, time zone and address of the store. */
-import type { Database } from "../../core/database/connection";
+import type { Database, Transaction } from "../../core/database/connection";
 import { StaleError } from "../../shared/stale";
 import { parseStore, type Store, storeChanges } from "./domain";
 import { readSettings, writeSettings } from "./repository";
 
 const toStore = (s: Awaited<ReturnType<typeof readSettings>>) => parseStore(s["store-name"], s.brand, s["store-phone"], s["store-time-zone"], s["store-address"]);
+
+/** For whoever has its own transaction. */
+export const readStore = async (tx: Transaction) => toStore(await readSettings(tx));
 
 export const loadStore = async (database: Database): Promise<Store> => toStore(await readSettings(database.db));
 

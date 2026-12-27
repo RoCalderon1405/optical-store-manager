@@ -80,6 +80,7 @@ One row per decision in force. If something changes, add a new row and mark the 
 | 2026-12-26 | Run only the affected tests per task and the whole suite once per stage, on GitHub; data tests in one size | The owner asked for no unnecessary tests. The data tests hardly use screens, so the phone size repeated them. Cost: a failure in a part that seemed unaffected may show up only at the close | Everything on every task, here and on GitHub |
 | 2026-12-26 | The row that a new amount of a fixed expense opens has an id derived from the old row and its last day | Two devices changing the same one meet in one row, and differences become a conflict instead of counting twice | A random id: both rows stay and the expense doubles without warning |
 | 2026-12-26 | Cash has no fee, and a fee returned on a cash refund belongs to the card method that charged it | The bank charges and returns fees; what is handed over from the drawer is the whole refund | A fee on any method: the expected cash did not match what was in the drawer |
+| 2026-12-26 | An invitation is written over only if Google still has what this device sent; otherwise the person decides. This also applies to cancelling | A device with old data would undo a newer change and email the patient wrong. Cost: a change made on a second device asks first | The last one to send wins |
 
 ## To be decided
 - Whether the price includes updates, or they are charged separately.

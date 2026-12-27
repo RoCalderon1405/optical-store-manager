@@ -107,6 +107,14 @@ export const cashCount = sqliteTable("cash_count", {
   note: text().notNull(),
 });
 
+// Of this device: not merged and no marks. Fingerprints of what Google Calendar has.
+export const invitation = sqliteTable("invitation", {
+  appointmentId: text("appointment_id").primaryKey(),
+  sent: text().notNull().default(""),
+  trying: text().notNull().default(""),
+  different: text().notNull().default(""),
+});
+
 export const appointment = sqliteTable("appointment", {
   id: text().primaryKey(),
   // JSON; merged whole.

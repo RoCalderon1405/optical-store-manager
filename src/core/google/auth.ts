@@ -9,6 +9,7 @@ declare global {
 }
 
 export const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
+export const CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar.events.owned";
 /** How /google hands the reply to the app. `window.opener` and `popup.closed` are lost with Google's pages. */
 export const CHANNEL = "google-auth";
 

@@ -2,14 +2,19 @@
  * Booking, moving and changing the status of appointments. None is deleted. Each action is one transaction.
  * A new one takes the id that the form created: saving it again with the same data succeeds without writing,
  * and with other data fails.
+ * Invitations are sent apart: saving never depends on Google.
  */
 import type { Database, Transaction } from "../../core/database/connection";
+import { GoogleError } from "../../core/google/auth";
+import type { Calendar, CalendarEvent } from "../../core/google/calendar";
 import type { Patient } from "../patients/domain";
 import { findPatient, hasPatient } from "../patients/use-cases";
+import { readStore } from "../store/use-cases";
 import {
-  type Appointment, type AppointmentData, appointmentData, type AppointmentDraft, AppointmentError, appointmentSchema, endOf, newId, overlap, takesTime,
+  type Appointment, type AppointmentData, appointmentData, type AppointmentDraft, AppointmentError, appointmentSchema, CANCELLED, endOf,
+  eventOf, guestsOf, invitationOfEvent, invitationText, isPending, newId, nextStep, type Note, overlap, takesTime, wantedInvitation,
 } from "./domain";
-import { appointments, readAppointmentRow, readAppointmentRows } from "./repository";
+import { appointments, readAppointmentRow, readAppointmentRows, readNote, writeNote } from "./repository";
 
 export type ListedAppointment = Appointment & { patientName: string };
 
@@ -85,4 +90,131 @@ export function findAppointment(database: Database, id: string): Promise<(Listed
     const patient = await findPatient(tx, value.patientId);
     return { ...value, patientName: patient?.name ?? "Paciente", patient };
   });
+}
+
+/* Invitations through Google Calendar. */
+
+/** `today` and `timeZone` are the store's. */
+type When = { today: string; timeZone: string };
+type Sending = When & { database: Database; calendar: Calendar };
+/** "current": Google already had it, nobody was emailed. "different": it was changed elsewhere and nothing was written. */
+export type Sent = "sent" | "current" | "different" | "nothing";
+
+/** Only a hash is kept: the text carries the patient's email. */
+async function fingerprint(text: string) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** What is left to tell Google about an appointment; nothing when there is nothing. */
+async function due(tx: Transaction, a: Appointment, { today, timeZone }: When) {
+  const note = await readNote(tx, a.id);
+  const patient = await findPatient(tx, a.patientId);
+  const wanted = wantedInvitation(a, patient?.email ?? "", today, !!(note.sent || note.trying));
+  if (!wanted) return undefined;
+  const invitation = wanted === "none" ? undefined : { ...wanted, timeZone };
+  const print = invitation ? await fingerprint(invitationText(invitation)) : CANCELLED;
+  return isPending(note, print) ? { note, invitation, print } : undefined;
+}
+
+async function dueById(tx: Transaction, id: string, when: When) {
+  const row = await readAppointmentRow(tx, id);
+  const [a] = row ? appointments.readable([row]).values : [];
+  return a && due(tx, a, when);
+}
+
+async function printOfEvent(event: CalendarEvent, timeZone: string) {
+  if (event.status === "cancelled") return CANCELLED;
+  const found = invitationOfEvent(event, timeZone);
+  return fingerprint(found ? invitationText(found) : "");
+}
+
+const settled = (print: string): Note => ({ sent: print, trying: "", different: "" });
+
+async function send({ database, calendar, ...when }: Sending, id: string, force: boolean): Promise<Sent> {
+  const eventId = id.replaceAll("-", "");
+  // Twice: the second when the event changed between reading and writing it.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (!(await database.db.transaction((tx) => dueById(tx, id, when)))) return "nothing";
+    const event = await calendar.get(eventId);
+    // Read again: the appointment may have changed while Google answered. What is being tried is noted before writing.
+    const step = await database.db.transaction(async (tx) => {
+      const found = await dueById(tx, id, when);
+      if (!found) return undefined;
+      const { note, print } = found;
+      const google = event && (await printOfEvent(event, when.timeZone));
+      const action = nextStep(print, note, google, force);
+      if (action === "note") await writeNote(tx, id, settled(print));
+      else if (action === "different") await writeNote(tx, id, { ...note, different: print });
+      else {
+        // What Google showed of our own counts as confirmed, or a failure now would leave it unrecognised.
+        const sent = google && (google === note.sent || google === note.trying) ? google : note.sent;
+        await writeNote(tx, id, { sent, trying: print, different: "" });
+      }
+      return { ...found, action, store: await readStore(tx) };
+    });
+    if (!step) return "nothing";
+    const { action, invitation, print, store } = step;
+    if (action === "note") return "current";
+    if (action === "different") return "different";
+
+    let written: boolean;
+    if (!invitation) written = await calendar.delete(eventId, event!.etag);
+    else {
+      const body = eventOf(invitation, store);
+      const attendees = [{ email: invitation.email }];
+      written = action === "insert"
+        ? await calendar.insert({ id: eventId, ...body, attendees })
+        // The guests only when the email changed: sending them again would lose the patient's answer.
+        : await calendar.patch(eventId, { ...body, status: "confirmed", ...(guestsOf(event!) !== invitation.email && { attendees }) }, event!.etag);
+    }
+    if (written) {
+      await database.db.transaction((tx) => writeNote(tx, id, settled(print)));
+      return "sent";
+    }
+  }
+  throw new GoogleError("failure", "La invitación cambió en Google mientras se enviaba. Inténtalo de nuevo.");
+}
+
+/** One at a time, so that two clicks do not email twice. */
+let sending: Promise<unknown> = Promise.resolve();
+
+/** `force` writes what is here over a "different" event. Fails with a `GoogleError`; what is left stays pending. */
+export function sendInvitation(context: Sending, id: string, { force = false } = {}): Promise<Sent> {
+  const result = sending.then(() => send(context, id, force));
+  sending = result.catch(() => {});
+  return result;
+}
+
+export type PendingInvitation = ListedAppointment & { state: "pending" | "different" };
+
+export function listInvitations(database: Database, when: When): Promise<PendingInvitation[]> {
+  return database.db.transaction(async (tx) => {
+    const found: PendingInvitation[] = [];
+    for (const a of (await readAppointments(tx, when.today, "9999-12-31")).values) {
+      const pending = await due(tx, a, when);
+      if (pending) found.push({ ...a, state: pending.note.different === pending.print ? "different" : "pending" });
+    }
+    return found;
+  });
+}
+
+/** Without permission or connection, the others would fail the same way. */
+const STOPS = new Set(["expired", "scope-missing", "denied", "not-configured", "offline", "timeout"]);
+
+/** Every pending one. A failure of one does not stop the others, unless it is of permission or connection. */
+export async function sendInvitations(context: Sending) {
+  const counts = { sent: 0, current: 0, different: 0, failed: 0 };
+  const messages = new Set<string>();
+  for (const { id } of await listInvitations(context.database, context)) {
+    try {
+      const result = await sendInvitation(context, id);
+      if (result !== "nothing") counts[result]++;
+    } catch (e) {
+      counts.failed++;
+      messages.add(e instanceof GoogleError ? e.message : "No se pudo enviar una invitación.");
+      if (e instanceof GoogleError && STOPS.has(e.code)) break;
+    }
+  }
+  return { ...counts, messages: [...messages] };
 }

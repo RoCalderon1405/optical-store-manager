@@ -1,6 +1,7 @@
 /** Appointments against the real database. Fictional data only. */
 import { expect, type Page } from "@playwright/test";
 import type { AppointmentData } from "../src/modules/appointments/domain";
+import { SimulatedCalendar } from "../test/google-calendar";
 import { closeDb, fingerprint, openDb, seed, test, withDatabase } from "./helpers";
 
 const uuid = () => crypto.randomUUID();
@@ -155,4 +156,297 @@ test("a failed write changes nothing and keeps the data out of the error; a dama
   // Neither stops booking or marking.
   await run(page, "createAppointment", { ...draft, id: uuid(), start: "16:00" });
   await run(page, "updateAppointment", "alone", { ...stored, patientId: "no-existe", date: "2026-12-22" }, { status: "Atendida" });
+});
+
+test("updating from version 9 keeps every row with nothing sent yet; a failure halfway changes nothing", async ({ launch }) => {
+  const page = await withDatabase(await launch());
+  const openNine = () =>
+    page.evaluate(async () => {
+      window.database = await window.testApi.openDatabase(window.testApi.MIGRATIONS.slice(0, 9));
+    });
+  await openNine();
+  await seed(page);
+  await sqlRun(page, `INSERT INTO appointment VALUES ('a', '{}')`);
+  const snapshot = async () => Promise.all(["patient", "payment", "appointment", "version", "mark"].map((t) => rows(page, `SELECT rowid, * FROM ${t} ORDER BY rowid`)));
+  const before = await snapshot();
+  await sqlRun(page, "CREATE VIEW invitation AS SELECT 1");
+  await closeDb(page);
+  expect(await openDb(page)).toBe("migration");
+  await openNine();
+  expect(await snapshot()).toEqual(before);
+  await sqlRun(page, "DROP VIEW invitation");
+  await closeDb(page);
+  expect(await openDb(page)).toBe("opened");
+  expect(await snapshot()).toEqual(before);
+  expect(await rows(page, "SELECT * FROM invitation")).toEqual([]);
+});
+
+/* Invitations, against a simulated Google Calendar. */
+
+const MAIL = "persona@example.com";
+const ZONE = "America/Mexico_City";
+
+async function connect(p: Page, google: SimulatedCalendar) {
+  await p.context().route("https://www.googleapis.com/**", google.route);
+}
+
+type Invite = { id?: string; force?: boolean; during?: Record<string, unknown> };
+/** `during`: changes made to the appointment while Google is being asked. */
+const invitations = (p: Page, action: "sendInvitation" | "sendInvitations" | "listInvitations", { id, force, during }: Invite = {}) =>
+  p.evaluate(
+    async ({ action, id, force, during, zone }) => {
+      const { appointments, createCalendar } = window.testApi;
+      const google = createCalendar({ token: () => "simulated-token", wait: async () => {} });
+      const calendar: typeof google = !during ? google : {
+        ...google,
+        get: async (eventId) => {
+          const event = await google.get(eventId);
+          const found = (await appointments.findAppointment(window.database, id!))!;
+          await appointments.updateAppointment(window.database, id!, found, during!);
+          during = undefined;
+          return event;
+        },
+      };
+      const context = { database: window.database, calendar, today: "2026-12-23", timeZone: zone };
+      try {
+        const value =
+          action === "sendInvitation" ? await appointments.sendInvitation(context, id!, { force })
+          : action === "sendInvitations" ? await appointments.sendInvitations(context)
+          : (await appointments.listInvitations(window.database, context)).map((a) => [a.id, a.state]);
+        return { value: value as any, code: "" }; // eslint-disable-line @typescript-eslint/no-explicit-any
+      } catch (e) {
+        return { value: undefined, code: (e as { code: string }).code };
+      }
+    },
+    { action, id, force, during, zone: ZONE },
+  );
+const send = async (p: Page, id: string, more: Invite = {}) => {
+  const r = await invitations(p, "sendInvitation", { ...more, id });
+  expect(r.code).toBe("");
+  return r.value as string;
+};
+const pending = async (p: Page) => (await invitations(p, "listInvitations")).value as [string, string][];
+const change = async (p: Page, id: string, changes: Partial<AppointmentData>) => {
+  const { patientName: _name, patient: _patient, id: _id, ...opened } = await run(p, "findAppointment", id);
+  await run(p, "updateAppointment", id, opened, changes);
+};
+const setStore = (p: Page, key: string, value: string) => sqlRun(p, `INSERT OR REPLACE INTO setting VALUES ('${key}', '${value}')`);
+const setMail = (p: Page, mail: string) => sqlRun(p, `UPDATE patient SET email = '${mail}'`);
+const history = async (p: Page) => [await rows(p, "SELECT * FROM version ORDER BY device"), await rows(p, "SELECT * FROM mark ORDER BY key")];
+
+/** A device with one appointment to invite, and its Google. */
+async function invited(launch: Parameters<typeof opened>[0]) {
+  const { page, draft } = await opened(launch);
+  const google = new SimulatedCalendar();
+  await connect(page, google);
+  await setMail(page, MAIL);
+  await setStore(page, "store-name", "Óptica Ficticia");
+  const id = uuid();
+  await run(page, "createAppointment", { ...draft, id, reason: "Revisión secreta", invite: true });
+  return { page, draft, google, id, eventId: id.replaceAll("-", "") };
+}
+const writes = (google: SimulatedCalendar) => google.requests.filter((r) => r.method !== "GET");
+
+test("an invitation is created, moved, cancelled and restored, one email each, and nothing else changes here", async ({ launch }) => {
+  const { page, google, id, eventId } = await invited(launch);
+  // Saving alone contacts nobody.
+  expect(google.requests).toEqual([]);
+  expect(await pending(page)).toEqual([[id, "pending"]]);
+  const before = await history(page);
+  expect(await send(page, id)).toBe("sent");
+  expect(await history(page)).toEqual(before);
+  expect(google.emails).toEqual([{ method: "POST", id: eventId, to: MAIL }]);
+  expect(writes(google)[0]!.body).toEqual({
+    id: eventId,
+    summary: "Cita en Óptica Ficticia",
+    location: "",
+    start: { dateTime: "2026-12-23T10:00:00", timeZone: ZONE },
+    end: { dateTime: "2026-12-23T10:30:00", timeZone: ZONE },
+    attendees: [{ email: MAIL }],
+  });
+  const [[note]] = (await rows(page, "SELECT sent || '|' || trying FROM invitation")) as [[string]];
+  expect(note).toMatch(/^[0-9a-f]{64}\|$/);
+
+  // Nothing left; asking again does not even contact Google.
+  let asked = google.requests.length;
+  expect(await pending(page)).toEqual([]);
+  expect(await send(page, id)).toBe("nothing");
+  expect(google.requests).toHaveLength(asked);
+
+  // The patient's answer stays: the guests are not sent again.
+  google.edit(eventId, { attendees: [{ email: MAIL, responseStatus: "accepted" }] });
+  await change(page, id, { start: "12:00" });
+  expect(await send(page, id)).toBe("sent");
+  expect(writes(google).at(-1)!.body).not.toHaveProperty("attendees");
+  expect(google.events.get(eventId)!.attendees).toEqual([{ email: MAIL, responseStatus: "accepted" }]);
+
+  // What the patient is not told about does not write, and neither does the store's address.
+  await change(page, id, { reason: "Otro motivo secreto" });
+  await setStore(page, "store-address", "Calle Falsa 1");
+  expect(await pending(page)).toEqual([]);
+
+  await change(page, id, { status: "Cancelada" });
+  expect(await send(page, id)).toBe("sent");
+  expect(google.events.get(eventId)!.status).toBe("cancelled");
+  expect(await pending(page)).toEqual([]);
+
+  await change(page, id, { status: "Programada" });
+  expect(await send(page, id)).toBe("sent");
+  expect(google.events.get(eventId)).toMatchObject({ status: "confirmed", location: "Calle Falsa 1" });
+  expect(google.emails.map((e) => e.method)).toEqual(["POST", "PATCH", "DELETE", "PATCH"]);
+
+  // Another email: that guest is written. Without it, the invitation is withdrawn.
+  await setMail(page, "otra@example.com");
+  expect(await send(page, id)).toBe("sent");
+  expect(writes(google).at(-1)!.body!.attendees).toEqual([{ email: "otra@example.com" }]);
+  await setMail(page, "");
+  expect(await send(page, id)).toBe("sent");
+  expect(writes(google).at(-1)!.method).toBe("DELETE");
+
+  // Only the store, when and where ever left.
+  for (const secret of [NAME, "secret"]) expect(JSON.stringify(google.requests)).not.toContain(secret);
+  asked = google.requests.length;
+  await change(page, id, { status: "Atendida" });
+  await setMail(page, MAIL);
+  expect(await pending(page)).toEqual([]);
+  expect(google.requests).toHaveLength(asked);
+});
+
+test("a lost reply and a retry email once; what never left needs nothing when cancelled", async ({ launch }) => {
+  const { page, draft, google, id, eventId } = await invited(launch);
+  google.fail = (method) => (method === "POST" ? "lost" : undefined);
+  expect((await invitations(page, "sendInvitation", { id })).code).toBe("offline");
+  google.fail = () => undefined;
+  expect(await pending(page)).toEqual([[id, "pending"]]);
+  expect(await send(page, id)).toBe("current");
+  expect(google.emails).toHaveLength(1);
+
+  await change(page, id, { start: "11:00" });
+  google.fail = (method) => (method === "PATCH" ? "lost" : undefined);
+  expect((await invitations(page, "sendInvitation", { id })).code).toBe("offline");
+  // Moved again before retrying: Google has what was being tried, which is this device's.
+  await change(page, id, { start: "12:00" });
+  google.fail = (method) => (method === "PATCH" ? "offline" : undefined);
+  expect((await invitations(page, "sendInvitation", { id })).code).toBe("offline");
+  google.fail = () => undefined;
+  expect(await send(page, id)).toBe("sent");
+  expect(google.emails.map((e) => e.method)).toEqual(["POST", "PATCH", "PATCH"]);
+  expect(google.events.get(eventId)!.start!.dateTime).toBe("2026-12-23T18:00:00.000Z");
+
+  // It failed before leaving: cancelling it writes nothing.
+  const other = uuid();
+  await run(page, "createAppointment", { ...draft, id: other, start: "16:00", invite: true });
+  google.fail = (method) => (method === "POST" ? "offline" : undefined);
+  expect((await invitations(page, "sendInvitation", { id: other })).code).toBe("offline");
+  google.fail = () => undefined;
+  await change(page, other, { status: "Cancelada" });
+  const written = writes(google).length;
+  expect(await send(page, other)).toBe("current");
+  expect(writes(google)).toHaveLength(written);
+  expect(await pending(page)).toEqual([]);
+});
+
+test("two calls at once send once, and a change made while Google answers is what goes", async ({ launch }) => {
+  const { page, google, id, eventId } = await invited(launch);
+  const both = await page.evaluate(
+    async ({ id, zone }) => {
+      const context = { database: window.database, calendar: window.testApi.createCalendar({ token: () => "simulated-token" }), today: "2026-12-23", timeZone: zone };
+      return Promise.all([id, id].map((i) => window.testApi.appointments.sendInvitation(context, i)));
+    },
+    { id, zone: ZONE },
+  );
+  expect(both).toEqual(["sent", "nothing"]);
+  expect(google.emails).toHaveLength(1);
+
+  await change(page, id, { start: "11:00" });
+  expect(await send(page, id, { during: { start: "13:00" } })).toBe("sent");
+  expect(google.events.get(eventId)!.start!.dateTime).toBe("2026-12-23T19:00:00.000Z");
+  expect(google.emails).toHaveLength(2);
+  expect(await pending(page)).toEqual([]);
+});
+
+test("two devices send one email, and the one with old data does not overwrite unless forced", async ({ launch }) => {
+  const { page: a, google, id, eventId } = await invited(launch);
+  const b = await withDatabase(await launch("two"));
+  expect(await openDb(b)).toBe("opened");
+  await connect(b, google);
+  const copy = await a.evaluate(async () => Array.from(await window.database.exportBytes()));
+  await b.evaluate((bytes) => window.database.replace(new Uint8Array(bytes)), copy);
+
+  expect(await send(a, id)).toBe("sent");
+  expect(await send(b, id)).toBe("current");
+  expect(google.emails).toHaveLength(1);
+
+  // The first one moves it; the second still has the old hour and then edits it.
+  await change(a, id, { start: "12:00" });
+  expect(await send(a, id)).toBe("sent");
+  expect(await pending(b)).toEqual([]);
+  await change(b, id, { minutes: 45 });
+  const written = writes(google).length;
+  expect(await send(b, id)).toBe("different");
+  expect(await pending(b)).toEqual([[id, "different"]]);
+  expect((await invitations(b, "sendInvitations")).value).toEqual({ sent: 0, current: 0, different: 1, failed: 0, messages: [] });
+  // Cancelling on old data does not delete the newer one either.
+  await change(b, id, { status: "Cancelada" });
+  expect(await send(b, id)).toBe("different");
+  expect(writes(google)).toHaveLength(written);
+  await change(b, id, { status: "Programada" });
+
+  expect(await send(b, id, { force: true })).toBe("sent");
+  expect(google.events.get(eventId)!.start!.dateTime).toBe("2026-12-23T16:00:00.000Z");
+  expect(await pending(b)).toEqual([]);
+});
+
+test("an event that is no longer there, or was changed by hand, is not written without force", async ({ launch }) => {
+  const { page, google, id, eventId } = await invited(launch);
+  await send(page, id);
+  // As with another account.
+  google.events.clear();
+  await change(page, id, { start: "11:00" });
+  expect(await send(page, id)).toBe("different");
+  expect(google.events.size).toBe(0);
+  expect(await send(page, id, { force: true })).toBe("sent");
+  expect(google.events.has(eventId)).toBe(true);
+
+  google.edit(eventId, { start: { dateTime: "2026-12-23T20:00:00Z", timeZone: ZONE }, end: { dateTime: "2026-12-23T20:30:00Z", timeZone: ZONE } });
+  await change(page, id, { start: "12:00" });
+  expect(await send(page, id)).toBe("different");
+  // Changed again between reading and writing: it is read once more and left alone.
+  expect(await send(page, id, { force: true })).toBe("sent");
+  await change(page, id, { start: "13:00" });
+  let changed = false;
+  google.fail = (method) => {
+    if (method !== "PATCH" || changed) return undefined;
+    changed = true;
+    google.edit(eventId, { start: { dateTime: "2026-12-23T22:00:00Z", timeZone: ZONE } });
+    return undefined;
+  };
+  expect(await send(page, id)).toBe("different");
+  expect(google.events.get(eventId)!.start!.dateTime).toBe("2026-12-23T22:00:00Z");
+});
+
+test("sending all goes on after one failure and stops without connection or permission", async ({ launch }) => {
+  const { page, draft, google, id } = await invited(launch);
+  const second = uuid();
+  await run(page, "createAppointment", { ...draft, id: second, start: "16:00", invite: true });
+  const all = async () => (await invitations(page, "sendInvitations")).value;
+
+  for (const [failure, message] of [["offline", "No hay conexión"], [{ status: 401 }, "venció"]] as const) {
+    google.fail = () => failure;
+    const asked = google.requests.length;
+    const result = await all();
+    expect(result).toMatchObject({ sent: 0, failed: 1 });
+    expect(result.messages).toEqual([expect.stringContaining(message)]);
+    expect(google.requests).toHaveLength(asked + 1);
+    expect(await pending(page)).toHaveLength(2);
+  }
+
+  google.fail = (method, url) => (url.pathname.endsWith(id.replaceAll("-", "")) ? { status: 400 } : undefined);
+  const result = await all();
+  expect(result).toMatchObject({ sent: 1, failed: 1, messages: ["Google Calendar respondió con un error (400). Inténtalo de nuevo."] });
+  for (const secret of [NAME, MAIL, "secret"]) expect(JSON.stringify(result)).not.toContain(secret);
+  expect(await pending(page)).toEqual([[id, "pending"]]);
+  google.fail = () => undefined;
+  expect(await all()).toEqual({ sent: 1, current: 0, different: 0, failed: 0, messages: [] });
+  expect(google.emails).toHaveLength(2);
 });
