@@ -267,7 +267,7 @@ test("a stale edit, unsaved changes, booking from the record and the appointment
   await page.getByRole("link", { name: /, inicio$/ }).click();
   await expect(heading(page, HOME)).toBeFocused();
   const today = page.getByRole("region", { name: "Citas de hoy" });
-  await expect(today.locator("li b")).toHaveText(["09:00", "14:00", "14:15"]);
+  await expect(today.locator("li b")).toHaveText(["14:00", "14:15"]);
   await expect(today.getByText("Se encima con otra cita")).toHaveCount(2);
   // First of all the blocks.
   await expect(page.locator(".home section h2").first()).toHaveText("Citas de hoy");
@@ -277,8 +277,14 @@ test("a stale edit, unsaved changes, booking from the record and the appointment
   await today.getByRole("link", { name: new RegExp(ANA) }).click();
   await expect(heading(page, ANA)).toBeFocused();
   await page.goBack();
-  await today.getByRole("link", { name: "Ver la agenda (3)" }).click();
+  await today.getByRole("link", { name: "Ver la agenda (2)" }).click();
   await expect(page).toHaveURL(/#agenda$/);
+
+  // All of today's attended: not the same as none today.
+  await write(page, "UPDATE appointment SET data = json_set(data, '$.status', 'Atendida')");
+  await page.getByRole("link", { name: /, inicio$/ }).click();
+  await expect(today).toContainText("Ya no quedan citas por atender hoy");
+  await expect(today.getByRole("link", { name: "Ver la agenda", exact: true })).toBeVisible();
 
   // The five sections are in one row, each easy to tap, also on the narrowest phones.
   const size = page.viewportSize()!;
@@ -292,5 +298,67 @@ test("a stale edit, unsaved changes, booking from the record and the appointment
     if (!wide(page) && width === 320) await page.screenshot({ path: `test-results/capturas/agenda-8-header-320-${test.info().project.name}.png` });
   }
   await page.setViewportSize(size);
+  expect(problems).toEqual([]);
+});
+
+test("telling the patient: a WhatsApp message and a calendar event without name or reason", async ({ page }) => {
+  const problems = await watch(page);
+  await patients(page);
+  await write(page, "INSERT INTO setting VALUES ('store-name', 'Óptica Ficticia & Hijos'), ('store-time-zone', 'America/Tijuana')");
+  await insert(page, 11, id(1), { reason: "Revisión ficticia" });
+  await page.goto(`/#cita/${id(11)}`);
+  await reopen(page);
+  await expect(heading(page, ANA)).toBeFocused();
+  const notice = page.getByRole("region", { name: "Avisar al paciente" });
+  const whatsapp = notice.getByRole("link", { name: "Enviar por WhatsApp" });
+  const calendar = notice.getByRole("link", { name: "Agregar a Google Calendar" });
+  // Only the addresses are read: neither site is ever opened.
+  const read = async () => [new URL((await whatsapp.getAttribute("href"))!), new URL((await calendar.getAttribute("href"))!)] as const;
+  let [chat, event] = await read();
+  expect(chat.origin + chat.pathname).toBe("https://wa.me/524495550101");
+  expect(chat.searchParams.get("text")).toBe("Hola. Te esperamos en Óptica Ficticia & Hijos el miércoles, 23 de diciembre de 2026 a las 10:00. Si necesitas cambiar tu cita, responde a este mensaje.");
+  expect(event.origin + event.pathname).toBe("https://calendar.google.com/calendar/render");
+  expect(Object.fromEntries(event.searchParams)).toEqual({ action: "TEMPLATE", text: "Cita en Óptica Ficticia & Hijos", dates: "20261223T100000/20261223T103000", ctz: "America/Tijuana" });
+  for (const link of [whatsapp, calendar]) {
+    await expect(link).toHaveAttribute("target", "_blank");
+    await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
+  await notice.scrollIntoViewIfNeeded();
+  await screenshots(page, "avisar-1-no-address");
+
+  // The address is added where the hint leads.
+  await notice.getByRole("link", { name: "Configuración" }).click();
+  await expect(heading(page, "Configuración")).toBeFocused();
+  const address = field(page, "Dirección de la óptica (opcional)");
+  await address.fill("  Calle Ñandú #5, Col. Ficción  ");
+  await press(page, "Guardar");
+  await expect(address).toHaveValue("Calle Ñandú #5, Col. Ficción");
+  await address.scrollIntoViewIfNeeded();
+  await screenshots(page, "avisar-2-settings");
+  await noSidewaysScroll(page, "avisar-settings");
+  await press(page, "‹ Volver");
+  await expect(heading(page, ANA)).toBeFocused();
+  [chat, event] = await read();
+  expect(chat.searchParams.get("text")).toContain("a las 10:00. Dirección: Calle Ñandú #5, Col. Ficción. Si necesitas");
+  expect(event.searchParams.get("location")).toBe("Calle Ñandú #5, Col. Ficción");
+  for (const url of [chat, event]) expect(decodeURIComponent(url.href)).not.toMatch(/Ana|Revisi/);
+  await expect(notice.getByRole("link", { name: "Configuración" })).toHaveCount(0);
+  await notice.scrollIntoViewIfNeeded();
+  await screenshots(page, "avisar-3-record");
+  await noSidewaysScroll(page, "avisar-record");
+  const size = page.viewportSize()!;
+  await page.setViewportSize({ width: 320, height: 700 });
+  await notice.scrollIntoViewIfNeeded();
+  await screenshots(page, "avisar-4-record-320");
+  await page.setViewportSize(size);
+
+  // A minor is reached at their guardian's; only a scheduled one is announced.
+  await write(page, `UPDATE patient SET birth_date = '2015-01-01', guardian_name = 'Tutor Ficticio', guardian_phone = '4495550199' WHERE id = '${id(1)}'`);
+  await page.reload();
+  await unlock(page);
+  await expect(whatsapp).toHaveAttribute("href", /^https:\/\/wa\.me\/524495550199\?/);
+  await press(page, "Atendida");
+  await expect(notice).toHaveCount(0);
   expect(problems).toEqual([]);
 });

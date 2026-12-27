@@ -1,5 +1,6 @@
 /** Appointments: what is valid to store and which ones take the same time. No database, network or clock. */
 import { z } from "zod";
+import { dayName } from "../../common/dates";
 import { UserError } from "../../shared/errors";
 import { collapse, isDate, parser } from "../../shared/validation";
 
@@ -63,3 +64,27 @@ export const overlap = (a: Slot, b: Slot) =>
 
 /** The ones that share time with another of the list: a merge can bring them, and they are warned about. */
 export const overlapping = <T extends Slot>(list: T[]) => list.filter((a) => list.some((b) => a !== b && overlap(a, b)));
+
+/* Telling the patient. Only the store, when and where: never who it is, why, or anything clinical. */
+
+type Where = { name: string | null; address: string | null };
+
+export function reminderText({ date, start }: Pick<AppointmentData, "date" | "start">, { name, address }: Where) {
+  return [
+    "Hola.",
+    `Te esperamos${name ? ` en ${name}` : ""} el ${dayName(date).toLowerCase()} a las ${start}.`,
+    address && `Dirección: ${address.replace(/\.+$/, "")}.`,
+    "Si necesitas cambiar tu cita, responde a este mensaje.",
+  ].filter(Boolean).join(" ");
+}
+
+/** A Google Calendar event already filled in; opening it needs no permission. The hours are those of `timeZone`. */
+export function calendarLink({ date, start, minutes }: Pick<AppointmentData, "date" | "start" | "minutes">, { name, address }: Where, timeZone: string) {
+  // In UTC only to add: one that ends at midnight is on the next day.
+  const stamp = (plus: number) => new Date(Date.parse(`${date}T${start}:00Z`) + plus * 60_000).toISOString().replace(/[-:]/g, "").slice(0, 15);
+  const query = new URLSearchParams({
+    action: "TEMPLATE", text: `Cita en ${name ?? "la óptica"}`, dates: `${stamp(0)}/${stamp(minutes)}`, ctz: timeZone,
+    ...(address && { location: address }),
+  });
+  return `https://calendar.google.com/calendar/render?${query}`;
+}

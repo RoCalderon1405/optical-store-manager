@@ -51,6 +51,12 @@
 .agenda-links { display: flex; flex-wrap: wrap; column-gap: var(--s4); }
 .agenda-links a { display: inline-flex; align-items: center; min-height: 44px; color: var(--acento); font-weight: 700; text-decoration: underline; }
 .agenda-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: var(--s2); margin-top: var(--s4); }
+.agenda-notice { margin-top: var(--s5); }
+.agenda-notice h2 { font-weight: 700; }
+.agenda-notice .agenda-choices { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); margin-top: var(--s2); }
+.agenda-notice .ui-button { text-align: center; }
+.agenda-notice .ui-hint { margin-top: var(--s2); }
+.agenda-notice .ui-hint a { color: var(--acento); font-weight: 700; text-decoration: underline; }
 
 .appointment-form section { margin-top: var(--s4); }
 .appointment-form section h2 { font-weight: 700; }

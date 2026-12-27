@@ -1,7 +1,7 @@
 /** One appointment: what it says, its status, and the way to move it. */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "../../../common/Button";
-import { dayName } from "../../../common/dates";
+import { dayName, timeZone } from "../../../common/dates";
 import { Dialog } from "../../../common/Dialog";
 import { useSave } from "../../../common/form";
 import type { Nav } from "../../../common/nav";
@@ -10,7 +10,10 @@ import { useRead } from "../../../common/useRead";
 import { useToday } from "../../../common/useToday";
 import type { Database } from "../../../core/database/connection";
 import { StaleError } from "../../../shared/stale";
-import { endOf, type Status } from "../domain";
+import { phone, showPhone, whatsappLink } from "../../../shared/validation";
+import { contactPhone } from "../../patients/domain";
+import type { Store } from "../../store/domain";
+import { calendarLink, endOf, reminderText, type Status } from "../domain";
 import { findAppointment, type ListedAppointment, updateAppointment } from "../use-cases";
 import { dayAddress } from "./words";
 
@@ -22,8 +25,9 @@ const TO: Record<Status, [label: string, done: string]> = {
   Cancelada: ["Cancelar cita", "Cambios guardados: cita cancelada"],
 };
 
-export function AppointmentRecord({ database, version, id, nav, onDirty }: {
+export function AppointmentRecord({ database, store, version, id, nav, onDirty }: {
   database: Database;
+  store: Store;
   version: number;
   id: string;
   nav: Nav;
@@ -76,6 +80,7 @@ export function AppointmentRecord({ database, version, id, nav, onDirty }: {
     </main>
   );
 
+  const to = a.patient && phone.safeParse(contactPhone(a.patient, now)).data;
   const problem = save.failed || Object.values(save.errors)[0] || stale;
   return (
     <main className="page agenda-record">
@@ -99,6 +104,17 @@ export function AppointmentRecord({ database, version, id, nav, onDirty }: {
         <Button onClick={() => nav.go(`#cita/${a.id}/editar`)}>Editar o mover</Button>
         {a.status !== "Cancelada" && <Button disabled={save.saving} onClick={() => { save.clear(); setStale(""); setAsking(true); }}>{TO.Cancelada[0]}</Button>}
       </div>
+      {a.status === "Programada" && (
+        <section className="agenda-notice" aria-labelledby="appointment-notice">
+          <h2 id="appointment-notice">Avisar al paciente</h2>
+          <div className="agenda-choices">
+            <a className="ui-button" href={whatsappLink(to, reminderText(a, store))} target="_blank" rel="noopener noreferrer">Enviar por WhatsApp</a>
+            <a className="ui-button" href={calendarLink(a, store, timeZone())} target="_blank" rel="noopener noreferrer">Agregar a Google Calendar</a>
+          </div>
+          <p className="ui-hint">{to ? `WhatsApp se abre con el número ${showPhone(to)}.` : "No hay un teléfono: WhatsApp te pedirá elegir el chat."}</p>
+          {!store.address && <p className="ui-hint">Agrega la dirección en <a href="#configuracion">Configuración</a> para que vaya en el mensaje.</p>}
+        </section>
+      )}
       <Dialog open={asking} onClose={() => { if (!save.saving) setAsking(false); }} title="¿Cancelar la cita?" finalFocus={() => heading.current}>
         <p className="mt-3">El horario queda libre. La cita se sigue viendo en la agenda como cancelada.</p>
         <div className="form-actions">

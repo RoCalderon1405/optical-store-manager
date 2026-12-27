@@ -181,7 +181,7 @@ export function Shell({ database, keys, onKeys, store, onStore, lock }: {
             }} />
         </main>
       ) : isAgendaRoute(route) ? (
-        <Appointments database={database} version={version} page={route.page} id={route.id} date={route.date} nav={nav} onDirty={onDirty} />
+        <Appointments database={database} store={store} version={version} page={route.page} id={route.id} date={route.date} nav={nav} onDirty={onDirty} />
       ) : isSalesRoute(route) ? (
         <Sales database={database} store={store} version={version} page={route.page} id={route.id} filter={route.filter} nav={{ ...nav, home: salesHome }} onDirty={onDirty} />
       ) : isClosingsRoute(route) ? (

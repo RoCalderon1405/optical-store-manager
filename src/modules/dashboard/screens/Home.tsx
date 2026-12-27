@@ -83,7 +83,7 @@ function Appointments({ data }: { data: Data }) {
   return (
     <section aria-labelledby="home-appointments">
       <h2 id="home-appointments">Citas de hoy</h2>
-      {!data.appointments.length ? <p className="home-nothing">No hay citas hoy</p> : (
+      {!data.appointments.length ? <p className="home-nothing">{data.noAppointments ? "No hay citas hoy" : "Ya no quedan citas por atender hoy"}</p> : (
         <ul className="home-rows home-jobs">
           {data.appointments.map((a) => (
             <li key={a.id}>

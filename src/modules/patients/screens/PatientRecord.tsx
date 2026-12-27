@@ -2,14 +2,14 @@ import type { ReactNode } from "react";
 import { Button } from "../../../common/Button";
 import { longDate, today } from "../../../common/dates";
 import { showPhone } from "../../../shared/validation";
-import { age, isMinor, type Patient } from "../domain";
+import { age, contactPhone, isMinor, type Patient } from "../domain";
 
 /** `children` are the other things of this patient, such as the exams. */
 export function PatientRecord({ patient: p, wide, onBack, onEdit, onBook, children }: { patient: Patient; wide: boolean; onBack: () => void; onEdit: () => void; onBook: () => void; children?: ReactNode }) {
   const now = today();
   const minor = isMinor(p.birthDate, now);
   const years = p.birthDate ? age(p.birthDate, now) : undefined;
-  const call = (minor && p.guardianPhone) || p.phone;
+  const call = contactPhone(p, now);
   return (
     <article className="record">
       {!wide && <Button variant="text" className="back" onClick={onBack}>‹ Volver</Button>}

@@ -4,6 +4,7 @@
  * and with other data fails.
  */
 import type { Database, Transaction } from "../../core/database/connection";
+import type { Patient } from "../patients/domain";
 import { findPatient, hasPatient } from "../patients/use-cases";
 import {
   type Appointment, type AppointmentData, appointmentData, type AppointmentDraft, AppointmentError, appointmentSchema, endOf, newId, overlap, takesTime,
@@ -75,11 +76,13 @@ export async function readAppointments(tx: Transaction, from: string, to: string
 
 export const listAppointments = (database: Database, from: string, to: string) => database.db.transaction((tx) => readAppointments(tx, from, to));
 
-/** Nothing when there is none with that id or it cannot be read. */
-export function findAppointment(database: Database, id: string): Promise<ListedAppointment | undefined> {
+/** With its patient, to reach them. Nothing when there is none with that id or it cannot be read. */
+export function findAppointment(database: Database, id: string): Promise<(ListedAppointment & { patient?: Patient }) | undefined> {
   return database.db.transaction(async (tx) => {
     const row = await readAppointmentRow(tx, id);
     const [value] = row ? appointments.readable([row]).values : [];
-    return value && listed(tx, value);
+    if (!value) return undefined;
+    const patient = await findPatient(tx, value.patientId);
+    return { ...value, patientName: patient?.name ?? "Paciente", patient };
   });
 }

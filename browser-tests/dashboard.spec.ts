@@ -54,7 +54,7 @@ test("every figure equals the one of its list or closing, and reading writes not
   await run(page, "expenses", "createExpense", { ...expense, id: uuid(), description: "Anulado ficticio", amount: 9999, voided: true }, TODAY);
   await run(page, "expenses", "createFixedExpense", { id: uuid(), category: "", description: "Renta ficticia", amount: 31000, firstDay: "2026-12-01", lastDay: "" });
 
-  // Today's that take time, in order, the last two sharing some; one cancelled and one of tomorrow stay out.
+  // Today's still to come, in order, sharing some time; the attended one, a cancelled one and tomorrow's stay out.
   await sqlRun(page, "INSERT INTO patient (id, name, phone) VALUES ('p1', 'Persona Ficticia', '4495550101')");
   const book = async (start: string, date = TODAY) => {
     const id = uuid();
@@ -78,13 +78,13 @@ test("every figure equals the one of its list or closing, and reading writes not
   expect(await fingerprint(page)).toBe(bytes);
 
   const { values: agenda } = await run(page, "appointments", "listAppointments", TODAY, TODAY);
-  expect(home.appointments.map((a: any) => a.id)).toEqual(agenda.filter((a: any) => a.status !== "Cancelada").map((a: any) => a.id));
+  expect(home.appointments.map((a: any) => a.id)).toEqual(agenda.filter((a: any) => a.status === "Programada").map((a: any) => a.id));
   expect(home.appointments).toEqual([
-    { id: first, start: "09:00", name: "Persona Ficticia", overlaps: false },
     { id: second, start: "11:00", name: "Persona Ficticia", overlaps: true },
     { id: third, start: "11:15", name: "Persona Ficticia", overlaps: true },
   ]);
-  expect(home.appointmentCount).toBe(3);
+  expect(home.appointmentCount).toBe(2);
+  expect(home.noAppointments).toBe(false);
 
   const { sales } = await run(page, "sales", "listSales", TODAY);
   const pending = sales.filter((s: any) => inFilter(s, "pending"));
@@ -113,6 +113,13 @@ test("every figure equals the one of its list or closing, and reading writes not
 
   await sqlRun(page, "INSERT INTO expense VALUES ('damaged', '{}')");
   expect(await run(page, "dashboard", "readDashboard", TODAY)).toEqual({ ...home, incomplete: true });
+
+  // An attended one is not listed, but whoever it overlaps is still warned. With none left, not "none today".
+  await run(page, "appointments", "updateAppointment", third, await stored(third), { status: "Atendida" });
+  expect((await run(page, "dashboard", "readDashboard", TODAY)).appointments).toEqual([{ id: second, start: "11:00", name: "Persona Ficticia", overlaps: true }]);
+  await run(page, "appointments", "updateAppointment", second, await stored(second), { status: "Atendida" });
+  expect(await run(page, "dashboard", "readDashboard", TODAY)).toMatchObject({ appointments: [], appointmentCount: 0, noAppointments: false });
+  expect(await run(page, "dashboard", "readDashboard", "2026-12-25")).toMatchObject({ appointments: [], noAppointments: true });
 
   // A damaged appointment is told too, and does not stop the rest.
   await sqlRun(page, "INSERT INTO appointment VALUES ('damaged', '{}')");

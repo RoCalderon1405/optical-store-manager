@@ -15,8 +15,9 @@ export const SHOWN = 6;
 export const readDashboard = (database: Database, today: string) =>
   database.db.transaction(async (tx) => {
     const agenda = await readAppointments(tx, today, today);
-    const booked = agenda.values.filter((a) => takesTime(a.status));
-    const clashing = overlapping(booked);
+    // An attended one can still overlap one to come.
+    const clashing = overlapping(agenda.values.filter((a) => takesTime(a.status)));
+    const coming = agenda.values.filter((a) => a.status === "Programada");
     const rows = await readClosingRows(tx, today);
     const sales = rows.sales.map((d) => d.sale);
     const stock = await readStock(tx);
@@ -32,8 +33,9 @@ export const readDashboard = (database: Database, today: string) =>
     const month = closingFrom(rows, monthOf(today), today);
     const low = searchProducts("", stock.products.filter((p) => p.active && p.low));
     return {
-      appointments: booked.slice(0, SHOWN).map((a) => ({ id: a.id, start: a.start, name: a.patientName, overlaps: clashing.includes(a) })),
-      appointmentCount: booked.length,
+      appointments: coming.slice(0, SHOWN).map((a) => ({ id: a.id, start: a.start, name: a.patientName, overlaps: clashing.includes(a) })),
+      appointmentCount: coming.length,
+      noAppointments: !agenda.values.length,
       jobs,
       pending: pending.length,
       today: collectedOf(day.cash),

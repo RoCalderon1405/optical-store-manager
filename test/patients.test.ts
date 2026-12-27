@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { age, changesOf, isMinor, type Patient, patientSchema, samePhone, searchPatients } from "../src/modules/patients/domain";
+import { describe, expect, it, test } from "vitest";
+import { age, changesOf, contactPhone, isMinor, type Patient, patientSchema, samePhone, searchPatients } from "../src/modules/patients/domain";
 import { showPhone } from "../src/shared/validation";
 
 const TODAY = "2026-12-23";
@@ -101,4 +101,9 @@ describe("showing a phone", () => {
     expect(showPhone("4495550101")).toBe("449 555 0101");
     for (const other of ["", "449555010", "44955501010", "+524495550101", "449 555 0101"]) expect(showPhone(other)).toBe(other);
   });
+});
+
+test("the phone to reach: a minor's guardian first, and the guardian's when there is no other", () => {
+  const of = (birthDate: string, phone: string, guardianPhone: string) => contactPhone({ birthDate, phone, guardianPhone }, "2026-12-23");
+  expect([of("2015-01-01", "1", "2"), of("2015-01-01", "1", ""), of("1980-01-01", "1", "2"), of("", "", "2"), of("", "", "")]).toEqual(["2", "1", "1", "2", ""]);
 });

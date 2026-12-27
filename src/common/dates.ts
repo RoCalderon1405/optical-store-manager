@@ -12,8 +12,10 @@ export function setStoreTimeZone(timeZone: string | null) {
   }
 }
 
+export const timeZone = () => zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+
 /** Today in the store's time zone. Call it at use time. */
-export const today = () => todayIn(zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone);
+export const today = () => todayIn(timeZone());
 
 /** In UTC on both sides: the stored day is the one shown, whatever the time zone. */
 const long = new Intl.DateTimeFormat("es-MX", { dateStyle: "long", timeZone: "UTC" });

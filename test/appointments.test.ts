@@ -1,6 +1,6 @@
 /** Appointments: the pure rules. Fictional data only. */
-import { describe, expect, test } from "vitest";
-import { type AppointmentData, appointmentData, appointmentSchema, endOf, overlap, overlapping, parseAppointment, STATUSES } from "../src/modules/appointments/domain";
+import { describe, expect, it, test } from "vitest";
+import { type AppointmentData, appointmentData, appointmentSchema, calendarLink, endOf, overlap, overlapping, parseAppointment, reminderText, STATUSES } from "../src/modules/appointments/domain";
 import { subjectOf } from "../src/modules/backup/screens/describe";
 
 const appointment: AppointmentData = { patientId: "p", date: "2026-12-23", start: "10:00", minutes: 30, reason: "Revisión ficticia", status: "Programada", invite: false };
@@ -48,4 +48,35 @@ test("what arrives from another device is parsed, not trusted", () => {
   for (const bad of ["{", "null", "{}", appointmentData(at("23:45")), appointmentData(at("10:00", 0)), appointmentData({ ...appointment, date: "2026-13-01" })])
     expect(parseAppointment(bad)).toBeUndefined();
   expect(subjectOf("appointment/a")).toEqual({ label: "Cita", kind: "appointment" });
+});
+
+describe("telling the patient", () => {
+  // What a record holds, with what must never leave the device.
+  const a = { date: "2026-12-23", start: "10:00", minutes: 30, reason: "Revisión ficticia", patientName: "Ana Ficticia" };
+  const store = { name: "Óptica Ñ & Co #1", address: "Calle Ficción & 5 # 2." };
+
+  it("says the store, when and where, leaving out what is missing", () => {
+    expect(reminderText(a, store)).toBe("Hola. Te esperamos en Óptica Ñ & Co #1 el miércoles, 23 de diciembre de 2026 a las 10:00. Dirección: Calle Ficción & 5 # 2. Si necesitas cambiar tu cita, responde a este mensaje.");
+    expect(reminderText(a, { name: null, address: null })).toBe("Hola. Te esperamos el miércoles, 23 de diciembre de 2026 a las 10:00. Si necesitas cambiar tu cita, responde a este mensaje.");
+  });
+
+  it("fills in the calendar event, with everything encoded", () => {
+    const link = calendarLink(a, store, "America/Tijuana");
+    expect(link.startsWith("https://calendar.google.com/calendar/render?action=TEMPLATE&")).toBe(true);
+    expect(link).not.toMatch(/[ #Ññó]/);
+    expect(Object.fromEntries(new URL(link).searchParams)).toEqual({ action: "TEMPLATE", text: "Cita en Óptica Ñ & Co #1", dates: "20261223T100000/20261223T103000", ctz: "America/Tijuana", location: store.address });
+    const bare = new URL(calendarLink(a, { name: null, address: null }, "America/Cancun")).searchParams;
+    expect([bare.get("text"), bare.has("location")]).toEqual(["Cita en la óptica", false]);
+  });
+
+  it("ends on the next day at midnight", () => {
+    const dates = (date: string, start: string, minutes: number) => new URL(calendarLink({ date, start, minutes }, store, "America/Mexico_City")).searchParams.get("dates");
+    expect(dates("2026-12-31", "23:30", 30)).toBe("20261231T233000/20270101T000000");
+    expect(dates("2026-12-23", "23:50", 5)).toBe("20261223T235000/20261223T235500");
+  });
+
+  it("never carries the patient or the reason", () => {
+    const sent = reminderText(a, store) + decodeURIComponent(calendarLink(a, store, "America/Tijuana").replace(/\+/g, " "));
+    expect(sent).not.toMatch(/Ana|Revisión/);
+  });
 });

@@ -4,7 +4,8 @@ import { Button } from "../../../common/Button";
 import { Dialog } from "../../../common/Dialog";
 import { notify } from "../../../common/Toast";
 import type { PatientDraft } from "../domain";
-import { fromRegistration, readRegistrationMessage, whatsappLink } from "../registration";
+import { fromRegistration, readRegistrationMessage } from "../registration";
+import { whatsappLink } from "../../../shared/validation";
 
 /** The store's name and link; undefined while it has no name or WhatsApp. */
 export type Invite = { storeName: string; url: string } | undefined;

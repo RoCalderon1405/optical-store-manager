@@ -14,6 +14,11 @@ export const phone = z.string().transform((t) => t.replace(/\D/g, "").replace(/^
 export const cleanPhone = (text: string) => phone.safeParse(text).data ?? text.trim();
 /** A stored phone as it is read: 449 555 0101. Anything else stays as it is. Only for showing. */
 export const showPhone = (text: string) => text.replace(/^(\d{3})(\d{3})(\d{4})$/, "$1 $2 $3");
+/** Without a phone, WhatsApp asks which chat to send it to. */
+export function whatsappLink(to: string | undefined, text: string) {
+  const digits = phone.safeParse(to).data;
+  return `https://wa.me/${digits ? `52${digits}` : ""}?text=${encodeURIComponent(text)}`;
+}
 export const email = z.string().trim().toLowerCase().pipe(z.email("Correo no válido"));
 export const optionalEmail = z.union([z.literal(""), email]);
 export const birthDate = z.iso.date("Fecha de nacimiento no válida").refine((d) => d >= "1900-01-01", "Fecha de nacimiento no válida");

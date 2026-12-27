@@ -93,9 +93,3 @@ export function fromRegistration(found: Partial<PatientDraft>) {
   if (unreadDate) draft.birthDate = "";
   return { draft, unreadDate };
 }
-
-/** Without a phone, WhatsApp asks which chat to send it to. */
-export function whatsappLink(to: string | undefined, text: string) {
-  const digits = phone.safeParse(to).data;
-  return `https://wa.me/${digits ? `52${digits}` : ""}?text=${encodeURIComponent(text)}`;
-}

@@ -27,6 +27,7 @@ const SETTINGS: Record<string, Entry> = {
   brand: ["Logo y colores", "brand"],
   "store-phone": ["WhatsApp", "phone"],
   "store-time-zone": ["Zona horaria", "timeZone"],
+  "store-address": ["Dirección de la óptica", "text"],
   password: ["Contraseña", "password"],
   "payment-fees": ["Comisiones por método de pago", "fees"],
 };
