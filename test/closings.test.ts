@@ -1,6 +1,6 @@
 /** Weekly and monthly closings. Fictional data only. */
 import { describe, expect, test } from "vitest";
-import { activeMethods, beside, type ClosingSale, closingOf, collectedOf, isStartingPoint, monthOf, recordedAfter, weekOf } from "../src/modules/closings/domain";
+import { activeMethods, beside, type ClosingSale, closingOf, collectedOf, expectedCash, isStartingPoint, monthOf, recordedAfter, weekOf } from "../src/modules/closings/domain";
 import type { ExpenseData, FixedData } from "../src/modules/expenses/domain";
 import { balanceOf, type Line, METHODS, type Progress, type SaleReturn, soldStock, progressData, returnData, saleData, totalOf } from "../src/modules/sales/domain";
 
@@ -13,7 +13,7 @@ const sale = (
 ): ClosingSale => ({ sale: { date, lines, discount, progress: { laboratory: "", laboratoryCost: null, cancelled: null, ...progress } }, returns });
 const back = (date: string, credited: number, quantity = 0, productId = "a", id = `${date}-${credited}`): SaleReturn =>
   ({ id, saleId: "s", date, credited, products: quantity ? [{ productId, quantity }] : [], reason: "Motivo ficticio" });
-const pay = (date: string, cents: number, method = "Efectivo", fee = 0) => ({ date, cents, method, fee });
+const pay = (date: string, cents: number, method = "Efectivo", fee = 0, saleId = "s") => ({ date, cents, method, fee, saleId });
 const expense = (changes: Partial<ExpenseData>): ExpenseData => ({
   date: "2026-12-05", category: "", description: "Gasto ficticio", supplier: "", amount: 1000, method: "Efectivo", paidDate: "", affectsResult: true, fixedId: null, voided: false, ...changes,
 });
@@ -52,6 +52,23 @@ test("cash by method: received, refunded, fees, paid expenses and net; 'without 
   const old = close({ payments: [pay("2026-12-02", 800, "")] }).cash;
   expect(old.methods.at(-1)).toMatchObject({ method: "", received: 800, net: 800 });
   expect(close({ payments: [pay("2026-12-02", 800, "Vale"), pay("nunca", 1)] }).unreadable.payments).toBe(2);
+});
+
+test("a fee given back on a cash refund leaves the drawer alone and returns to the method that charged it", () => {
+  const payments = [
+    pay("2026-11-30", 10000, "Tarjeta de crédito", 500),
+    // Of another sale: it is not the one that gets the fee back.
+    pay("2026-11-30", 10000, "Tarjeta de débito", 200, "other"),
+    pay("2026-12-02", -10000, "Efectivo", -500),
+  ];
+  expect(expectedCash({ counts: [], payments, expenses: [], movements: [] }, TODAY).cents).toBe(-10000);
+  const { cash, result } = close({ payments });
+  expect(activeMethods(cash)).toEqual([
+    { method: "Efectivo", received: 0, refunded: 10000, fees: 0, expenses: 0, net: -10000 },
+    { method: "Tarjeta de crédito", received: 0, refunded: 0, fees: -500, expenses: 0, net: 500 },
+  ]);
+  expect(cash.total).toEqual({ received: 0, refunded: 10000, fees: -500, expenses: 0, net: -9500 });
+  expect(result.fees).toBe(-500);
 });
 
 test("every line of the result apart", () => {

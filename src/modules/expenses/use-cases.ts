@@ -1,12 +1,12 @@
 /**
  * Recording and correcting expenses and fixed expenses. Neither is deleted. Each action is one transaction.
- * Whatever adds a row takes the id that the form created: saving it again with the same data succeeds without
- * writing, and with other data fails.
+ * Whatever adds a row takes the id that the form created (a new amount derives its own): saving it again with the
+ * same data succeeds without writing, and with other data fails.
  */
 import type { Database, Transaction } from "../../core/database/connection";
 import {
   dayBefore, type Expense, type ExpenseData, expenseData, type ExpenseDraft, ExpenseError, expenseSchema, type FixedData, fixedData, type FixedDraft,
-  fixedEditSchema, type FixedExpense, fixedSchema, newAmountSchema, newId,
+  fixedEditSchema, type FixedExpense, fixedSchema, newAmountSchema, newId, nextFixedId,
 } from "./domain";
 import { expenses, fixedExpenses, readExpenseRow, readExpenseRows, readFixedRow, readFixedRows } from "./repository";
 
@@ -78,22 +78,24 @@ export function updateFixedExpense(database: Database, id: string, opened: Fixed
 }
 
 /** Closes `id` on the day before `from` and opens another with the new amount, both or neither. */
-export function changeFixedAmount(database: Database, id: string, opened: FixedData, change: { id: string; amount: number; from: string }): Promise<FixedExpense> {
+export async function changeFixedAmount(database: Database, id: string, opened: FixedData, change: { amount: number; from: string }): Promise<FixedExpense> {
+  // Outside the transaction: hashing is not a query.
+  const nextId = await nextFixedId(id, opened.lastDay);
   return database.db.transaction(async (tx) => {
     const next = newAmountSchema.parse(change);
     const value: FixedData = { ...opened, amount: next.amount, firstDay: next.from };
     const lastDay = dayBefore(next.from);
-    const stored = await readFixedRow(tx, next.id);
-    if (stored) {
-      const old = await readFixedRow(tx, id);
-      if (stored.data !== fixedData(value) || old?.data !== fixedData({ ...opened, lastDay })) throw new ExpenseError(REPEATED);
-      return { ...value, id: next.id };
-    }
+    const data = fixedData(value);
+    const stored = await readFixedRow(tx, nextId);
+    // Saved already.
+    if (stored?.data === data && (await readFixedRow(tx, id))?.data === fixedData({ ...opened, lastDay })) return { ...value, id: nextId };
     const { found, replace } = await fixedExpenses.open(tx, id, opened);
     if (next.from <= found.firstDay) throw new ExpenseError("El nuevo monto debe empezar después del primer día del actual; no se cambió nada.");
     if (found.lastDay && next.from > found.lastDay) throw new ExpenseError("Ese gasto fijo termina antes de esa fecha; no se cambió nada.");
+    // Taken by another amount or day: this one was reopened by hand after a change.
+    if (stored && stored.data !== data) throw new ExpenseError("Ese gasto fijo ya tiene un monto posterior; cámbialo ahí.");
     await replace({ ...found, lastDay });
-    await fixedExpenses.insert(tx, { id: next.id, data: fixedData(value) });
-    return { ...value, id: next.id };
+    if (!stored) await fixedExpenses.insert(tx, { id: nextId, data });
+    return { ...value, id: nextId };
   });
 }

@@ -8,7 +8,7 @@ import { notify } from "../../../common/Toast";
 import type { Database } from "../../../core/database/connection";
 import { typedPesos } from "../../../shared/money";
 import { StaleError } from "../../../shared/stale";
-import { type Fees, feesSchema, METHODS } from "../domain";
+import { FEE_METHODS, type Fees, feesSchema, METHODS } from "../domain";
 import { readFees, saveFees } from "../use-cases";
 import { cents, errorsOf, useSave } from "../../../common/form";
 import "./sales.css";
@@ -56,13 +56,13 @@ function FeesForm({ database, stored, onDirty }: { database: Database; stored: F
 
   return (
     <Form ref={form} errors={errors} onFormSubmit={save} onChange={clear}>
-      {METHODS.map((m) => (
+      {FEE_METHODS.map((m) => (
         <Field key={m} name={m} label={`${m} (%)`} inputMode="decimal" autoComplete="off" placeholder="0" value={draft[m]} onChange={(e) => setDraft((d) => ({ ...d, [m]: e.target.value }))} />
       ))}
       {failed && <p role="alert" className="ui-error mt-4">{failed}</p>}
       {stale && (
         <StaleNotice message={stale.message}>
-          <ul>{METHODS.map((m) => <li key={m}>{m}: <b>{stale.now[m] / 100} %</b></li>)}</ul>
+          <ul>{FEE_METHODS.map((m) => <li key={m}>{m}: <b>{stale.now[m] / 100} %</b></li>)}</ul>
         </StaleNotice>
       )}
       <Button type="submit" className="mt-4 w-full" disabled={saving}>{saving ? "Guardando…" : "Guardar comisiones"}</Button>

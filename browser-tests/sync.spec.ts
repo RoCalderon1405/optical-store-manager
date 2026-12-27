@@ -2158,3 +2158,60 @@ test("money of two devices merges, both counts of a day stay, and the same edit 
   expect(await importInto(b, file)).toEqual({ changed: false, conflicts: [] });
   expect(await fingerprint(b)).toBe(after);
 });
+
+/** A rent of $310 a month, on both devices; each then raises it without having seen the other. */
+async function raised(launch: Launch, one: [number, string], two: [number, string]) {
+  const [a, b] = (await team(launch, new FakeDrive(), ["phone", "computer"])).pages as [Page, Page];
+  const id = crypto.randomUUID();
+  await a.evaluate(async (id) => void (await window.testApi.expenses.createFixedExpense(window.database, { id, description: "Renta ficticia", amount: 31000, firstDay: "2026-01-01" })), id);
+  await syncAll([a, b]);
+  for (const [p, [amount, from]] of [[a, one], [b, two]] as const) {
+    await p.evaluate(async ({ id, amount, from }) => {
+      const { expenses } = window.testApi;
+      const opened = (await expenses.listFixedExpenses(window.database)).values.find((f) => f.id === id)!;
+      // Twice, as a retry: it saves once.
+      for (let i = 0; i < 2; i++) await expenses.changeFixedAmount(window.database, id, opened, { amount, from });
+    }, { id, amount, from });
+  }
+  await sync(a);
+  return { a, b, id };
+}
+const fixedRows = (p: Page) => p.evaluate(async () => (await window.testApi.expenses.listFixedExpenses(window.database)).values);
+/** What December takes for fixed expenses. */
+const december = (p: Page) => p.evaluate(async () =>
+  (await window.testApi.closings.readClosing(window.database, { from: "2026-12-01", to: "2026-12-31" }, "2026-12-31")).result.fixed);
+/** Takes what the other device said in every conflict, and leaves both alike. */
+async function theirs(a: Page, b: Page, conflicts: Conflict[]) {
+  await sync(b, Object.fromEntries(conflicts.map((c) => [c.id, c.options.find((o) => !o.here)!.value])));
+  await syncAll([a, b]);
+  expect(await fixedRows(b)).toEqual(await fixedRows(a));
+}
+
+test("the same new amount of a fixed expense on two devices is one row", async ({ launch }) => {
+  const { a, b } = await raised(launch, [62000, "2026-12-16"], [62000, "2026-12-16"]);
+  expect((await sync(b)).conflicts).toEqual([]);
+  await syncAll([a, b]);
+  expect(await fixedRows(a)).toHaveLength(2);
+  expect(await december(a)).toBe(15000 + 32000);
+});
+
+test("different new amounts of a fixed expense ask, and the month takes it once", async ({ launch }) => {
+  const { a, b, id } = await raised(launch, [62000, "2026-12-16"], [93000, "2026-12-16"]);
+  const { conflicts } = await sync(b);
+  expect(conflicts).toHaveLength(1);
+  expect(conflicts[0]!.key).toMatch(/^fixed_expense\//);
+  expect(conflicts[0]!.key).not.toBe(`fixed_expense/${id}`);
+  await theirs(a, b, conflicts);
+  expect(await fixedRows(b)).toHaveLength(2);
+  expect(await december(b)).toBe(15000 + 32000);
+});
+
+test("new amounts of a fixed expense from different days ask about both rows", async ({ launch }) => {
+  const { a, b, id } = await raised(launch, [62000, "2026-12-16"], [62000, "2026-12-21"]);
+  const { conflicts } = await sync(b);
+  expect(conflicts).toHaveLength(2);
+  expect(conflicts.map((c) => c.key)).toContain(`fixed_expense/${id}`);
+  await theirs(a, b, conflicts);
+  expect(await fixedRows(b)).toHaveLength(2);
+  expect(await december(b)).toBe(15000 + 32000);
+});

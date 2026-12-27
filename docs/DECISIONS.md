@@ -77,6 +77,9 @@ One row per decision in force. If something changes, add a new row and mark the 
 | 2026-12-26 | The store has its own time zone in Configuración; without one, the device's is used | A phone set to another zone would move sales and closings to another day. Not yet confirmed by the owner | Always the device's zone |
 | 2026-12-26 | A cancellation is subtracted on its own day, and the laboratory cost stays | A closing already seen does not change afterwards, and the laboratory is usually paid anyway. Not yet confirmed by the owner | Rewriting the day of the sale |
 | 2026-12-26 | A product without cost counts as zero in the result, and the closing says how many | Hiding the result would be worse; the count tells how much to trust it | Leaving those sales out |
+| 2026-12-26 | Run only the affected tests per task and the whole suite once per stage, on GitHub; data tests in one size | The owner asked for no unnecessary tests. The data tests hardly use screens, so the phone size repeated them. Cost: a failure in a part that seemed unaffected may show up only at the close | Everything on every task, here and on GitHub |
+| 2026-12-26 | The row that a new amount of a fixed expense opens has an id derived from the old row and its last day | Two devices changing the same one meet in one row, and differences become a conflict instead of counting twice | A random id: both rows stay and the expense doubles without warning |
+| 2026-12-26 | Cash has no fee, and a fee returned on a cash refund belongs to the card method that charged it | The bank charges and returns fees; what is handed over from the drawer is the whole refund | A fee on any method: the expected cash did not match what was in the drawer |
 
 ## To be decided
 - Whether the price includes updates, or they are charged separately.

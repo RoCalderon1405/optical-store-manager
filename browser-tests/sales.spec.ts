@@ -183,13 +183,13 @@ test("saving twice saves once, and with other data it fails", async ({ launch })
   const page = await open(await withDatabase(await launch()));
   const product = await addProduct(page, 1);
   // With a fee charged, so that the refund can give some back.
-  await run(page, "saveFees", await run(page, "readFees"), { "Efectivo": 100, "Tarjeta de débito": 0, "Tarjeta de crédito": 0, "Transferencia": 0 });
-  const draft = sell(product, { payment: { cents: 1000, method: "Efectivo" }, progress: { dueDates: [{ date: TODAY, cents: 100 }] } });
+  await run(page, "saveFees", await run(page, "readFees"), { "Efectivo": 0, "Tarjeta de débito": 100, "Tarjeta de crédito": 0, "Transferencia": 0 });
+  const draft = sell(product, { payment: { cents: 1000, method: "Tarjeta de débito" }, progress: { dueDates: [{ date: TODAY, cents: 100 }] } });
   // At once, as a double tap: the last unit is sold once.
   const [first, second] = await Promise.all([attempt(page, "createSale", draft, TODAY), attempt(page, "createSale", draft, TODAY)]);
   expect([first.message, second.message]).toEqual(["", ""]);
   expect(second.value).toEqual(first.value);
-  const payment = { id: uuid(), saleId: draft.id, cents: 2000, method: "Efectivo" };
+  const payment = { id: uuid(), saleId: draft.id, cents: 2000, method: "Tarjeta de débito" };
   const returned = { id: uuid(), saleId: draft.id, credited: 49000, products: [{ productId: product, quantity: 1 }], reason: "Motivo ficticio" };
   await run(page, "addPayment", payment, TODAY);
   await run(page, "addReturn", returned, TODAY);
@@ -208,7 +208,7 @@ test("saving twice saves once, and with other data it fails", async ({ launch })
   await run(page, "refund", money, "2026-12-24");
   const repeated = "ya se había guardado con otros datos";
   for (const changes of [
-    { discount: 1 }, { note: "otra" }, { lines: [{ productId: product, quantity: 2 }] }, { payment: { cents: 1001, method: "Efectivo" as const } },
+    { discount: 1 }, { note: "otra" }, { lines: [{ productId: product, quantity: 2 }] }, { payment: { cents: 1001, method: "Tarjeta de débito" as const } },
     { payment: undefined }, { progress: {} },
   ]) expect((await attempt(page, "createSale", { ...draft, ...changes }, TODAY)).message, JSON.stringify(changes)).toContain(repeated);
   expect((await attempt(page, "addPayment", { ...payment, cents: 2001 }, TODAY)).message).toContain(repeated);
@@ -355,6 +355,12 @@ test("fees saved against what was opened; a stale value saves nothing", async ({
   expect(await run(page, "readFees")).toEqual(mine);
   await run(page, "saveFees", mine, { ...mine, "Transferencia": 100 });
   expect(await run(page, "readFees")).toEqual({ ...mine, "Transferencia": 100 });
+  // A fee stored for cash is read as none, does not make a form stale, and is never written again.
+  await rows(page, `UPDATE setting SET value = '{"Efectivo":500,"Transferencia":100}' WHERE key = 'payment-fees'`);
+  const read = await run(page, "readFees");
+  expect(read).toEqual({ ...none, "Transferencia": 100 });
+  await run(page, "saveFees", read, { ...read, "Efectivo": 300, "Transferencia": 200 });
+  expect(await rows(page, "SELECT value FROM setting WHERE key = 'payment-fees'")).toEqual([[JSON.stringify({ ...none, "Transferencia": 200 })]]);
 });
 
 test("each sale of a list gets only its own payments and returns", async ({ launch }) => {

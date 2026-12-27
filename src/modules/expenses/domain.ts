@@ -79,7 +79,7 @@ const inOrder = (f: { firstDay: string; lastDay: string }) => !f.lastDay || f.la
 export const fixedSchema = z.object({ ...fixedFields, amount }).refine(inOrder, ENDS_BEFORE);
 /** Without the amount: it is changed by closing this one and opening another. */
 export const fixedEditSchema = z.object(fixedFields).refine(inOrder, ENDS_BEFORE);
-export const newAmountSchema = z.object({ id, amount, from: typedDay });
+export const newAmountSchema = z.object({ amount, from: typedDay });
 export const newId = id;
 
 /** What typing creates: `id`s are made when the form opens, so that saving twice does not save two. */
@@ -92,6 +92,17 @@ export const hasEnded = (f: Pick<FixedData, "lastDay">, today: string) => !!f.la
 export const inForce = (f: Pick<FixedData, "firstDay" | "lastDay">, today: string) => f.firstDay <= today && !hasEnded(f, today);
 
 export const dayBefore = (date: string) => new Date(Date.parse(date) - 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * The id of the row a change of amount opens: of the row it closes and the last day that one had. So two devices
+ * changing the same one meet in one row, as a conflict if they differ, and a later change in an ended row has its own.
+ */
+export async function nextFixedId(id: string, lastDay: string) {
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${id} ${lastDay}`));
+  const hex = Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, "0")).join("");
+  // Written as a UUID of version 8, the free one.
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
 
 /* The share. */
 

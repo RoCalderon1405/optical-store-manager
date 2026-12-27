@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { subjectOf, textOf } from "../src/modules/backup/screens/describe";
 import {
-  balanceOf, checkDueDates, checkTotal, feeOf, folio, lineOf, type Line, NO_FEES, overdueOf, parseFees, parseSale, type Progress, returnSchema, saleData,
+  balanceOf, checkDueDates, checkTotal, feeOf, feesSchema, folio, lineOf, type Line, NO_FEES, overdueOf, parseFees, parseSale, type Progress, returnSchema, saleData,
   saleSchema, soldStock, progressData, balanceText, inFilter, nextStatus, returnable, searchSales, suggestedCredit,
 } from "../src/modules/sales/domain";
 
@@ -92,6 +92,9 @@ test("fees are rounded to the nearest cent, halves up", () => {
   expect(parseFees(undefined)).toEqual(NO_FEES);
   for (const damaged of ["x", "null", "[]", '{"Efectivo":-1,"Transferencia":1.5}']) expect(parseFees(damaged)).toEqual(NO_FEES);
   expect(parseFees('{"Tarjeta de débito":250}')).toEqual({ ...NO_FEES, "Tarjeta de débito": 250 });
+  // Cash has no fee, whatever is stored or typed.
+  expect(parseFees('{"Efectivo":500,"Transferencia":100}')).toEqual({ ...NO_FEES, "Transferencia": 100 });
+  expect(feesSchema.parse({ ...NO_FEES, "Efectivo": 500 })).toEqual(NO_FEES);
 });
 
 test("the folio comes from the date and the id", () => {

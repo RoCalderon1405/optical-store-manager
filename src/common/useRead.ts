@@ -2,19 +2,20 @@ import { useCallback, useEffect, useState } from "react";
 
 /**
  * What `read` brings, read again when it changes: give it through `useCallback`. An answer to an earlier `read` is
- * not shown, so figures are never those of another period.
+ * not shown, so figures are never those of another period, unless both are of the same `subject`: then what is
+ * there stays while it is read again, and the page does not move.
  */
-export function useRead<T>(read: () => Promise<T>) {
-  const [result, setResult] = useState<{ read: () => Promise<T>; data?: T }>();
+export function useRead<T>(read: () => Promise<T>, subject: unknown = read) {
+  const [result, setResult] = useState<{ subject: unknown; data?: T }>();
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let live = true;
-    void read().then((data) => { if (live) setResult({ read, data }); }, () => { if (live) setResult({ read }); });
+    void read().then((data) => { if (live) setResult({ subject, data }); }, () => { if (live) setResult({ subject }); });
     return () => { live = false; };
-  }, [read, attempt]);
+  }, [read, subject, attempt]);
 
-  const current = result?.read === read ? result : undefined;
+  const current = result && result.subject === subject ? result : undefined;
   return {
     data: current?.data,
     failed: !!current && current.data === undefined,

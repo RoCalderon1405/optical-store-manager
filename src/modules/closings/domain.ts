@@ -22,7 +22,7 @@ export const readableMovement = (m: CashMovement) => isDate(m.date) && Number.is
 export const readableCount = (c: CashCount) =>
   isDate(c.date) && z.iso.datetime().safeParse(c.moment).success && Number.isSafeInteger(c.counted) && Number.isSafeInteger(c.expected);
 
-type Paid = Pick<Payment, "cents" | "fee" | "date" | "method">;
+type Paid = Pick<Payment, "cents" | "fee" | "date" | "method"> & { saleId?: string | null };
 const readablePayment = (p: Paid) =>
   isDate(p.date) && Number.isSafeInteger(p.cents) && Number.isSafeInteger(p.fee)
   // '' is a payment that is not of a sale: it says no method.
@@ -32,7 +32,8 @@ const readablePayment = (p: Paid) =>
  * What there should be in the drawer at the end of `date`: the last count of an earlier day, plus what came in and
  * less what went out in cash on the days after it up to `date`. The last count of a day stands for the whole of
  * that day, whatever time it was made: nothing dated that day is added again, and the other counts of `date` do
- * not matter. With no earlier count, everything up to `date`.
+ * not matter. With no earlier count, everything up to `date`. A fee never moves the drawer: the bank takes it, and
+ * gives it back, apart from what is handed over.
  *
  * `unreadable` rows are left out of `cents`, which then may be wrong: whoever shows it has to say so.
  */
@@ -53,7 +54,7 @@ export function expectedCash(
   let cents = base?.counted ?? 0;
   for (const p of rows.payments) {
     if (!readablePayment(p)) unreadable++;
-    else if (p.method === CASH && since(p.date)) cents += p.cents - p.fee;
+    else if (p.method === CASH && since(p.date)) cents += p.cents;
   }
   for (const e of rows.expenses) if (!e.voided && e.method === CASH && e.paidDate && since(e.paidDate)) cents -= e.amount;
   for (const m of rows.movements) {
@@ -182,6 +183,17 @@ function cashOf(payments: readonly Paid[], expenses: readonly ExpenseData[]) {
 }
 
 /**
+ * A fee given back on a refund in cash comes from the bank, not from the drawer: it goes apart, to the method that
+ * charged the sale (the first, if several did).
+ */
+function byBank(payments: readonly Paid[], all: readonly Paid[]): Paid[] {
+  return payments.flatMap((p) => {
+    const method = p.method === CASH && p.fee < 0 && all.find((c) => c.saleId === p.saleId && c.method !== CASH && c.fee > 0)?.method;
+    return method ? [{ ...p, fee: 0 }, { ...p, cents: 0, method }] : [p];
+  });
+}
+
+/**
  * Cash and result of a period, up to `today` if it is still running. Cash goes by payment date; `cash_movement`
  * rows are not part of it. A period that has not started is all zeros. The unreadable counts are of everything
  * stored, whatever the period: a row that cannot be read may have no date.
@@ -194,7 +206,7 @@ export function closingOf(
   const end = to < today ? to : today;
   const within = (date: string) => date >= from && date <= end;
   const payments = rows.payments.filter(readablePayment);
-  const paid = payments.filter((p) => within(p.date));
+  const paid = byBank(payments.filter((p) => within(p.date)), payments);
   const live = rows.expenses.filter((e) => !e.voided);
   const spent = live.filter((e) => e.paidDate && within(e.paidDate));
   const methods: (Method | "")[] = [...METHODS, ...(paid.some((p) => p.method === "") ? [""] as const : [])];

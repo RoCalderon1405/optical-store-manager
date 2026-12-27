@@ -77,14 +77,15 @@ describe("expected cash", () => {
   };
 
   test("with no earlier count, everything up to the date", () => {
-    expect(expectedCash(rows, "2026-12-23")).toEqual({ cents: 1000 + 490 - 195 - 100 - 50, unreadable: 0 });
+    // The fee never moves the drawer: the bank charges it and gives it back.
+    expect(expectedCash(rows, "2026-12-23")).toEqual({ cents: 1000 + 500 - 200 - 100 - 50, unreadable: 0 });
   });
 
   test("from the last count of an earlier day, strictly after it; counts of the same day do not matter", () => {
     const counts = [count("2026-12-20", "09:00", 1), count("2026-12-20", "20:00", 3000), count("2026-12-23", "10:00", 5), count("2026-12-25", "10:00", 5)];
-    expect(expectedCash({ ...rows, counts }, "2026-12-23").cents).toBe(3000 + 490 - 195 - 100 - 50);
+    expect(expectedCash({ ...rows, counts }, "2026-12-23").cents).toBe(3000 + 500 - 200 - 100 - 50);
     // Nothing of the day of the count is added again.
-    expect(expectedCash({ ...rows, counts }, "2026-12-21").cents).toBe(3000 + 490 - 50);
+    expect(expectedCash({ ...rows, counts }, "2026-12-21").cents).toBe(3000 + 500 - 50);
   });
 
   test("what cannot be read is counted as such", () => {
@@ -94,7 +95,7 @@ describe("expected cash", () => {
       payments: [...rows.payments, pay("2026-13-40", 1), pay("2026-12-22", 1, 0, "Vales")],
       movements: [...rows.movements, { id: "n", date: "2026-99-99", cents: 1, reason: "x" }],
     };
-    expect(expectedCash(damaged, "2026-12-23")).toEqual({ cents: 1145, unreadable: 4 });
+    expect(expectedCash(damaged, "2026-12-23")).toEqual({ cents: 1150, unreadable: 4 });
   });
 
   test("what a movement and a count accept", () => {

@@ -199,7 +199,10 @@ test("the first count is the starting point, and what is recorded after counting
   await page.clock.setFixedTime(new Date("2026-12-24T18:00:00.000Z"));
   await view(page, "Gastos").click();
   await view(page, "Caja").click();
-  await expect(headline(page)).toHaveText("Debe haber en la caja$900.00");
+  await expect(headline(page)).toHaveText(
+    "Debe haber en la caja$900.00Después de contar se registraron $300.00 menos en efectivo con fecha del 23 de diciembre de 2026 o anterior. No están incluidos en lo que debe haber: vuelve a contar la caja.");
+  await shot(page, "10-after-earlier-count");
+  await fits(page, "after-earlier-count");
 });
 
 test("a form open while data changes, unreadable records and retrying a failed read", async ({ page }) => {

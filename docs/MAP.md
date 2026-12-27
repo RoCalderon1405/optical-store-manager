@@ -41,6 +41,7 @@ Which file corresponds to each thing. Updated when each stage closes.
 | List beside its detail (patients, inventory, sales and money): focus, place in the list, rows drawn, layout | `src/common/useListDetail.ts`, `list-detail.css`, `nav.ts`, `useFocusFirstError.ts` | `e2e/patients.spec.ts`, `e2e/inventory.spec.ts` |
 | Reading for a screen, with its retry (`useRead`) | `src/common/useRead.ts` | `e2e/closings.spec.ts`, `e2e/dashboard.spec.ts` |
 | Today in the store's time zone (set from Configuración; `src/app/main.tsx` hands it over) and long dates for screens | `src/common/dates.ts` | `test/store.test.ts`, `e2e/store.spec.ts` |
+| Screens left open pass to the new day: today, as a value that renders again when it changes (`useToday`), used by Inicio, Caja, Cierres and the sales list; `useRead` keeps what is shown meanwhile | `src/common/useToday.ts`, `useRead.ts` | `e2e/midnight.spec.ts` |
 | Failed writes without the typed data in the error (`quietWrite`) | `src/core/database/errors.ts` | `browser-tests/patients.spec.ts`, `browser-tests/exams.spec.ts` |
 | Whole tables `(id, data)`: reading, inserting and editing against what was opened (`wholeTable`); used by exams and inventory | `src/core/database/wholeTable.ts` | `browser-tests/exams.spec.ts` |
 | Shared field rules (name, phone, email, birth date, age) | `src/shared/validation.ts` | `test/patients.test.ts` |

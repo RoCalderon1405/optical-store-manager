@@ -1,19 +1,20 @@
 /** The cash drawer: what there should be, the last count and the history; and the forms that add to it. */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "../../../common/Button";
-import { longDate, today } from "../../../common/dates";
+import { longDate } from "../../../common/dates";
 import "../../../common/list-detail.css";
 import { MoneyNav } from "../../../common/MoneyNav";
 import type { Nav } from "../../../common/nav";
 import { PAGE } from "../../../common/useListDetail";
 import type { Database } from "../../../core/database/connection";
 import { pesos } from "../../../shared/money";
-import { type CashCount, type CashMovement, differenceOf, isStartingPoint, recordedAfter } from "../domain";
+import { type CashCount, type CashMovement, differenceOf, isStartingPoint } from "../domain";
 import { listCash } from "../use-cases";
 import { CountForm, MovementForm } from "./CashForms";
 import "./closings.css";
 import { differenceWords } from "./words";
 import { useRead } from "../../../common/useRead";
+import { useToday } from "../../../common/useToday";
 
 export function Cash({ database, version, page, nav, onDirty }: {
   database: Database;
@@ -40,10 +41,10 @@ export function Cash({ database, version, page, nav, onDirty }: {
 }
 
 function Drawer({ database, version, nav }: { database: Database; version: number; nav: Nav }) {
-  const now = today();
+  const now = useToday();
   // `version` is not used inside: it makes a merge read again.
   const read = useCallback(() => listCash(database, now), [database, now, version]); // eslint-disable-line react-hooks/exhaustive-deps
-  const { data, failed, retry } = useRead(read);
+  const { data, failed, retry } = useRead(read, database);
   const [shown, setShown] = useState(PAGE);
   const last = data?.counts[0];
   const starting = (count: CashCount) => isStartingPoint(count, data?.counts ?? []);
@@ -71,12 +72,17 @@ function Drawer({ database, version, nav }: { database: Database; version: numbe
             </p>
           )}
           <section className="closings-figure" aria-label="Efectivo en la caja">
-            {last?.date === now ? <Counted count={last} starting={starting(last)} expected={data.expected} /> : (
+            {last?.date === now ? <Counted count={last} starting={starting(last)} after={data.after} /> : (
               <>
                 <span>Debe haber en la caja</span>
                 <b>{pesos(data.expected)}</b>
                 {data.expected < 0 && <p>Sale menos de cero: falta registrar dinero que entró. Cuenta la caja para partir de lo que hay.</p>}
                 {!last && <p>Todavía no has contado la caja. El cálculo suma todo lo registrado; cuéntala para partir de lo que de verdad hay.</p>}
+                {last && data.after !== 0 && (
+                  <p role="alert" className="ui-warning mt-3">
+                    Después de contar se registraron {pesos(Math.abs(data.after))} {data.after > 0 ? "más" : "menos"} en efectivo con fecha del {longDate(last.date)} o anterior. No están incluidos en lo que debe haber: vuelve a contar la caja.
+                  </p>
+                )}
               </>
             )}
           </section>
@@ -127,8 +133,7 @@ function Drawer({ database, version, nav }: { database: Database; version: numbe
 }
 
 /** The headline on a day already counted: what was counted stands, and what was recorded afterwards is only warned of. */
-function Counted({ count, starting, expected }: { count: CashCount; starting: boolean; expected: number }) {
-  const after = recordedAfter(count, expected);
+function Counted({ count, starting, after }: { count: CashCount; starting: boolean; after: number }) {
   return (
     <>
       <span>Contaste hoy</span>

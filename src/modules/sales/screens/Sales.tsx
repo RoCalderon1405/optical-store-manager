@@ -5,6 +5,7 @@ import { today } from "../../../common/dates";
 import "../../../common/list-detail.css";
 import type { Nav } from "../../../common/nav";
 import { useListDetail } from "../../../common/useListDetail";
+import { useToday } from "../../../common/useToday";
 import type { Database } from "../../../core/database/connection";
 import type { Patient } from "../../patients/domain";
 import { listPatients } from "../../patients/use-cases";
@@ -48,10 +49,12 @@ export function Sales({ database, store, version, page, id, filter: asked, nav, 
   if (page === "sales" && filter !== asked) setFilter(asked);
   const saleId = page === "sale-new" ? undefined : id;
 
+  // What is overdue changes with the day.
+  const now = useToday();
   /** Neither rejects: they also follow a save, which must not be reported as failed if only this is. */
   const loadList = useCallback(
-    () => Promise.all([listSales(database, today()), listPatients(database)]).then(([list, patients]) => { setData({ ...list, patients }); setFailed(false); }, () => setFailed(true)),
-    [database],
+    () => Promise.all([listSales(database, now), listPatients(database)]).then(([list, patients]) => { setData({ ...list, patients }); setFailed(false); }, () => setFailed(true)),
+    [database, now],
   );
   const loadSale = useCallback(async () => {
     if (!saleId) return;

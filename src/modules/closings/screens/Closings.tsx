@@ -1,7 +1,7 @@
 /** The weekly or monthly closing: cash and result, each apart. */
 import { useCallback, useEffect, useRef } from "react";
 import { Button } from "../../../common/Button";
-import { longDate, today } from "../../../common/dates";
+import { longDate } from "../../../common/dates";
 import "../../../common/list-detail.css";
 import { MoneyNav } from "../../../common/MoneyNav";
 import type { Nav } from "../../../common/nav";
@@ -11,6 +11,7 @@ import { activeMethods, beside, monthOf, type Period, weekOf } from "../domain";
 import { readClosing } from "../use-cases";
 import "./closings.css";
 import { useRead } from "../../../common/useRead";
+import { useToday } from "../../../common/useToday";
 
 type Closing = Awaited<ReturnType<typeof readClosing>>;
 
@@ -38,7 +39,7 @@ export function Closings({ database, version, page, id, nav }: {
   id?: string;
   nav: Nav;
 }) {
-  const now = today();
+  const now = useToday();
   const month = page === "closing-month";
   const periodOf = month ? monthOf : weekOf;
   const asked = periodOf(id ? (month ? `${id}-01` : id) : now);
@@ -56,7 +57,8 @@ export function Closings({ database, version, page, id, nav }: {
 
   // `version` is not used inside: it makes a merge read again.
   const read = useCallback(() => readClosing(database, { from, to }, now), [database, from, to, now, version]); // eslint-disable-line react-hooks/exhaustive-deps
-  const { data, failed, retry } = useRead(read);
+  // By address: a new day, also of another week, does not empty the page while it is read.
+  const { data, failed, retry } = useRead(read, `${page}/${id ?? ""}`);
 
   /** The other kind of period that has the last day seen of this one. */
   const change = (toMonth: boolean) => { if (toMonth !== month) nav.go(address((toMonth ? monthOf : weekOf)(to < now ? to : now), toMonth)); };

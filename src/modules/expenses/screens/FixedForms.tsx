@@ -78,7 +78,6 @@ export function FixedForm({ database, fixed, categories, onDirty, onSaved, onRea
 }
 
 export function AmountForm({ database, fixed, onDirty, onSaved, onRead, onCancel }: Props & { fixed: FixedExpense }) {
-  const [newId] = useState(() => crypto.randomUUID());
   const [opened, setOpened] = useState(fixed);
   // The first day keeps its amount: a new one starts later.
   const [suggested] = useState(() => (today() > fixed.firstDay ? today() : ""));
@@ -92,7 +91,7 @@ export function AmountForm({ database, fixed, onDirty, onSaved, onRead, onCancel
   if (!dirty && fixedData(fixed) !== fixedData(opened)) setOpened(fixed);
 
   function save() {
-    const change = { id: newId, amount: cents(amount) ?? NaN, from };
+    const change = { amount: cents(amount) ?? NaN, from };
     const found = errorsOf(newAmountSchema.safeParse(change).error);
     if (!found.from && from <= opened.firstDay) found.from = "Debe ser después del primer día del monto actual";
     if (!found.from && opened.lastDay && from > opened.lastDay) found.from = "Ese gasto fijo termina antes de esa fecha";

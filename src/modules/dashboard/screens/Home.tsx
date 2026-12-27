@@ -1,8 +1,9 @@
 /** Inicio: what the store needs to see on opening. */
 import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "../../../common/Button";
-import { dateTime, monthWord, shortDate, today } from "../../../common/dates";
+import { dateTime, monthWord, shortDate } from "../../../common/dates";
 import { useRead } from "../../../common/useRead";
+import { useToday } from "../../../common/useToday";
 import type { Database } from "../../../core/database/connection";
 import { pesos } from "../../../shared/money";
 import { PRODUCT_LISTS } from "../../inventory/domain";
@@ -24,10 +25,10 @@ export function Home({ database, version, lastBackup, notice, go, onSearch }: {
   /** To Pacientes with what was typed. */
   onSearch: (typed: string) => void;
 }) {
-  const now = today();
+  const now = useToday();
   // `version` is not used inside: it makes a merge read again.
   const read = useCallback(() => readDashboard(database, now), [database, now, version]); // eslint-disable-line react-hooks/exhaustive-deps
-  const { data, failed, retry } = useRead(read);
+  const { data, failed, retry } = useRead(read, database);
   const [q, setQ] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { window.scrollTo(0, 0); heading.current?.focus(); }, []);

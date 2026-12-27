@@ -185,13 +185,15 @@ export const folio = (date: string, id: string) =>
 export type Fees = Record<Method, number>;
 export const NO_FEES: Fees = { "Efectivo": 0, "Tarjeta de débito": 0, "Tarjeta de crédito": 0, "Transferencia": 0 };
 const percentage = z.int("Escribe una comisión válida").min(0, "No puede ser negativa").max(10_000, "No puede pasar de 100 %");
-export const feesSchema = z.object({ "Efectivo": percentage, "Tarjeta de débito": percentage, "Tarjeta de crédito": percentage, "Transferencia": percentage });
+/** Cash has no fee. */
+export const FEE_METHODS = METHODS.filter((m) => m !== "Efectivo");
+export const feesSchema = z.object({ "Efectivo": z.unknown().transform(() => 0), "Tarjeta de débito": percentage, "Tarjeta de crédito": percentage, "Transferencia": percentage });
 /** Missing or damaged counts as no fee. */
 export function parseFees(data: string | undefined): Fees {
   let json: unknown;
   try { json = JSON.parse(data ?? "{}"); } catch { json = {}; }
   const stored = (json ?? {}) as Record<string, unknown>;
-  return Object.fromEntries(METHODS.map((m) => [m, percentage.safeParse(stored[m]).data ?? 0])) as Fees;
+  return { ...NO_FEES, ...Object.fromEntries(FEE_METHODS.map((m) => [m, percentage.safeParse(stored[m]).data ?? 0])) };
 }
 /** Rounded to the nearest cent, halves up. In BigInt: the product may not fit in a number. */
 export const feeOf = (amount: number, basisPoints: number) => Number((BigInt(amount) * BigInt(basisPoints) + 5000n) / 10_000n);

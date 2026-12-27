@@ -116,7 +116,7 @@ test("a new amount closes one and opens another, both or neither", async ({ laun
   const page = await opened(launch);
   const id = uuid();
   await run(page, "expenses", "createFixedExpense", { ...FIXED, id });
-  const change = { id: uuid(), amount: 45000, from: "2026-04-16" };
+  const change = { amount: 45000, from: "2026-04-16" };
   let bytes = await fingerprint(page);
   await sqlRun(page, "CREATE TEMP TRIGGER fails AFTER INSERT ON fixed_expense BEGIN SELECT RAISE(ABORT, 'fails'); END");
   const failed = await attempt(page, "expenses", "changeFixedAmount", id, FIXED, change);
@@ -129,15 +129,55 @@ test("a new amount closes one and opens another, both or neither", async ({ laun
 
   await run(page, "expenses", "changeFixedAmount", id, FIXED, change);
   const stored = (await run(page, "expenses", "listFixedExpenses")).values;
+  expect(stored).toHaveLength(2);
   expect(stored).toEqual(expect.arrayContaining([
     { ...FIXED, id, lastDay: "2026-04-15" },
-    { ...FIXED, id: change.id, amount: 45000, firstDay: "2026-04-16" },
+    { ...FIXED, id: expect.not.stringMatching(id), amount: 45000, firstDay: "2026-04-16" },
   ]));
   bytes = await fingerprint(page);
   await run(page, "expenses", "changeFixedAmount", id, FIXED, change);
-  expect((await attempt(page, "expenses", "changeFixedAmount", id, FIXED, { ...change, id: uuid() })).code).toBe("stale");
+  expect((await attempt(page, "expenses", "changeFixedAmount", id, FIXED, { ...change, amount: 1 })).code).toBe("stale");
   expect((await attempt(page, "expenses", "updateFixedExpense", id, FIXED, { ...FIXED, description: "Otra" })).code).toBe("stale");
   expect(await fingerprint(page)).toBe(bytes);
+});
+
+test("a later change inside an ended row gets its own row; a row reopened after a change refuses another", async ({ launch }) => {
+  const page = await opened(launch);
+  const id = uuid();
+  await run(page, "expenses", "createFixedExpense", { ...FIXED, id });
+  await run(page, "expenses", "changeFixedAmount", id, FIXED, { amount: 45000, from: "2026-07-01" });
+  const ended = { ...FIXED, lastDay: "2026-06-30" };
+  await run(page, "expenses", "changeFixedAmount", id, ended, { amount: 36000, from: "2026-03-01" });
+  expect((await run(page, "expenses", "listFixedExpenses")).values).toHaveLength(3);
+
+  // Reopened by hand: the next amount would be a second row over the one that is there.
+  const short = { ...FIXED, lastDay: "2026-02-28" };
+  await run(page, "expenses", "updateFixedExpense", id, short, FIXED);
+  const bytes = await fingerprint(page);
+  const refused = await attempt(page, "expenses", "changeFixedAmount", id, FIXED, { amount: 99000, from: "2026-05-01" });
+  expect(refused).toMatchObject({ code: "expense", message: "Ese gasto fijo ya tiene un monto posterior; cámbialo ahí." });
+  expect(await fingerprint(page)).toBe(bytes);
+  // The very same change again only closes the reopened one.
+  await run(page, "expenses", "changeFixedAmount", id, FIXED, { amount: 45000, from: "2026-07-01" });
+  expect((await run(page, "expenses", "listFixedExpenses")).values).toHaveLength(3);
+});
+
+test("cash recorded after the last count, with its date or an earlier one, is reported the days after", async ({ launch }) => {
+  const page = await opened(launch);
+  const enter = (date: string, cents: number) => run(page, "closings", "addCashMovement", { id: uuid(), date, cents, reason: "Fondo ficticio" }, TODAY);
+  const drawer = () => run(page, "closings", "listCash", TODAY);
+  // The starting point: what was recorded then is its expected amount.
+  await enter("2026-12-21", 40000);
+  await run(page, "closings", "countCash", { id: uuid(), date: "2026-12-21", counted: 50000 }, TODAY, "2026-12-21T20:00:00.000Z");
+  expect(await drawer()).toMatchObject({ expected: 50000, after: 0 });
+  await enter("2026-12-20", 30000);
+  expect(await drawer()).toMatchObject({ expected: 50000, after: 30000 });
+  // A later count, then one more of its day.
+  await run(page, "closings", "countCash", { id: uuid(), date: "2026-12-22", counted: 80000 }, TODAY, "2026-12-22T20:00:00.000Z");
+  expect(await drawer()).toMatchObject({ expected: 80000, after: 0 });
+  await enter("2026-12-22", -1000);
+  await enter(TODAY, 700);
+  expect(await drawer()).toMatchObject({ expected: 80700, after: -1000 });
 });
 
 test("expected cash: sales, a refund, expenses, a voided one, movements and the count of an earlier day", async ({ launch }) => {
@@ -177,7 +217,7 @@ test("expected cash: sales, a refund, expenses, a voided one, movements and the 
 
 test("the drawer lists movements and counts and what there should be today, also before any count", async ({ launch }) => {
   const page = await opened(launch);
-  expect(await run(page, "closings", "listCash", TODAY)).toEqual({ movements: [], counts: [], expected: 0, unreadable: 0 });
+  expect(await run(page, "closings", "listCash", TODAY)).toEqual({ movements: [], counts: [], expected: 0, after: 0, unreadable: 0 });
   await run(page, "closings", "addCashMovement", { id: uuid(), date: "2026-12-20", cents: 1000, reason: "Fondo ficticio" }, TODAY);
   await run(page, "expenses", "createExpense", { ...EXPENSE, id: uuid(), amount: 300 }, TODAY);
   await run(page, "closings", "countCash", { id: uuid(), counted: 900 }, TODAY, NOW);

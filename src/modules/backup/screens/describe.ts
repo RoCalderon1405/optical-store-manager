@@ -5,7 +5,7 @@ import { DatabaseError } from "../../../core/database/errors";
 import { EncryptionError } from "../../../core/encryption/encryption";
 import { GoogleError } from "../../../core/google/auth";
 import { showPhone } from "../../../shared/validation";
-import { METHODS, parseFees } from "../../sales/domain";
+import { FEE_METHODS, parseFees } from "../../sales/domain";
 import { TIME_ZONES } from "../../store/domain";
 import { type Conflict, RowMismatchError } from "../domain";
 
@@ -61,7 +61,7 @@ export function textOf(kind: Kind, value: string) {
   if (kind === "date") return z.iso.date().safeParse(value).success ? longDate(value) : UNREADABLE;
   if (kind === "fees") {
     const fees = parseFees(value);
-    return METHODS.map((method) => `${method}: ${fees[method] / 100} %`).join(" · ");
+    return FEE_METHODS.map((method) => `${method}: ${fees[method] / 100} %`).join(" · ");
   }
   return value;
 }

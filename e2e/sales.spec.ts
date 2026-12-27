@@ -300,12 +300,13 @@ test("the fees of Configuración apply to the next charge", async ({ page }) => 
 
   // Changed elsewhere meanwhile: nothing is saved and it says what is there.
   await write(page, `UPDATE setting SET value = '{"Tarjeta de crédito":400}' WHERE key = 'payment-fees'`);
-  await field(page, "Efectivo (%)").fill("1");
+  await expect(field(page, "Efectivo (%)")).toHaveCount(0);
+  await field(page, "Tarjeta de débito (%)").fill("1");
   await press(page, "Guardar comisiones");
   await expect(page.getByRole("alert")).toContainText("Las comisiones cambiaron desde que las abriste; no se guardó nada.");
   await expect(page.getByRole("alert")).toContainText("Tarjeta de crédito: 4 %");
   await field(page, "Tarjeta de crédito (%)").fill("3.5");
-  await field(page, "Efectivo (%)").fill("");
+  await field(page, "Tarjeta de débito (%)").fill("");
   await press(page, "Guardar comisiones");
   await expect(field(page, "Tarjeta de crédito (%)")).toHaveValue("3.50");
 

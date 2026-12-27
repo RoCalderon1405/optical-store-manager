@@ -8,7 +8,7 @@ import { readExpenses, readFixedExpenses } from "../expenses/use-cases";
 import { readPayments, readSales } from "../sales/use-cases";
 import {
   CashError, type CashCount, type CashCountDraft, type CashMovement, type CashMovementDraft, closingOf, countSchema, expectedCash, movementSchema,
-  isStartingPoint, type Period, readableCount, readableMovement,
+  isStartingPoint, type Period, readableCount, readableMovement, recordedAfter,
 } from "./domain";
 import { insertCount, insertMovement, readCountRow, readCountRows, readMovementRow, readMovementRows } from "./repository";
 
@@ -65,14 +65,18 @@ export const readClosing = (database: Database, period: Period, today: string) =
 
 /**
  * The movements and counts, newest first, and what there should be in the drawer at the end of `today`, all from one
- * moment. `unreadable` counts every row left out of the lists or of `expected`.
+ * moment. `after` is how much more (or less) cash the records of the last count's day and earlier say now than when
+ * it was counted: the days after do not take it. `unreadable` counts every row left out of the lists or of `expected`.
  */
 export const listCash = (database: Database, today: string) =>
   database.db.transaction(async (tx) => {
     const movements = await readMovementRows(tx);
     const counts = await readCountRows(tx);
     const { cents, unreadable } = await readExpected(tx, today);
-    return { movements: movements.filter(readableMovement), counts: counts.filter(readableCount), expected: cents, unreadable };
+    const readable = counts.filter(readableCount);
+    const last = readable[0];
+    const after = last ? recordedAfter(last, (await readExpected(tx, last.date)).cents) : 0;
+    return { movements: movements.filter(readableMovement), counts: readable, expected: cents, after, unreadable };
   });
 
 export function addCashMovement(database: Database, draft: CashMovementDraft, today: string): Promise<CashMovement> {
