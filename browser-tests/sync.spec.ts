@@ -3,6 +3,7 @@
  * Fictional data only.
  */
 import { type BrowserContext, expect, type Page } from "@playwright/test";
+import { overlapping } from "../src/modules/appointments/domain";
 import type { BackupSession, Drive } from "../src/modules/backup/use-cases";
 import type { Conflict, Choices, State } from "../src/modules/backup/domain";
 import type { Keys } from "../src/core/encryption/encryption";
@@ -2214,4 +2215,58 @@ test("new amounts of a fixed expense from different days ask about both rows", a
   await theirs(a, b, conflicts);
   expect(await fixedRows(b)).toHaveLength(2);
   expect(await december(b)).toBe(15000 + 32000);
+});
+
+const book = (p: Page, id: string, patientId: string, start: string) =>
+  p.evaluate(
+    async (v) => void (await window.testApi.appointments.createAppointment(window.database, { ...v, date: "2026-12-23", minutes: 30 })),
+    { id, patientId, start },
+  );
+const agenda = (p: Page) => p.evaluate(async () => (await window.testApi.appointments.listAppointments(window.database, "2026-12-23", "2026-12-23")).values);
+const reasonFor = (p: Page, id: string, reason: string) =>
+  p.evaluate(
+    async ({ id, reason }) => {
+      const { appointments } = window.testApi;
+      const found = (await appointments.listAppointments(window.database, "2026-12-23", "2026-12-23")).values.find((a) => a.id === id)!;
+      await appointments.updateAppointment(window.database, id, found, { reason });
+    },
+    { id, reason },
+  );
+
+test("appointments of two devices at the same time both stay and overlap; the same one edited on both asks", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const [a, b] = (await team(launch, drive, ["phone", "computer"])).pages as [Page, Page];
+  const patient = await addPatient(a);
+  await syncAll([a, b]);
+  const [one, two] = [crypto.randomUUID(), crypto.randomUUID()];
+  await book(a, one, patient, "10:00");
+  await book(b, two, patient, "10:15");
+  await syncAll([a, b]);
+  const both = await agenda(a);
+  expect(await agenda(b)).toEqual(both);
+  expect(overlapping(both).map((x) => x.id)).toEqual([one, two]);
+
+  await reasonFor(a, one, "Del teléfono ficticio");
+  await reasonFor(b, one, "De la computadora ficticia");
+  await sync(a);
+  const before = await agenda(b);
+  const { conflicts } = await sync(b);
+  expect(conflicts.map((c) => c.key)).toEqual([`appointment/${one}`]);
+  expect(await agenda(b)).toEqual(before);
+  await sync(b, Object.fromEntries(conflicts.map((c) => [c.id, c.options.find((o) => !o.here)!.value])));
+  await syncAll([a, b]);
+  expect(await agenda(a)).toEqual(await agenda(b));
+  expect((await agenda(b))[0]!.reason).toBe("Del teléfono ficticio");
+
+  await book(a, crypto.randomUUID(), patient, "12:00");
+  const file = await exportFrom(a);
+  await b.evaluate(() => window.database.db.run(window.testApi.sql`CREATE TEMP TRIGGER boom BEFORE INSERT ON appointment BEGIN SELECT RAISE(ABORT, 'boom'); END`));
+  const untouched = await fingerprint(b);
+  expect(await importInto(b, file)).toHaveProperty("error");
+  expect(await fingerprint(b)).toBe(untouched);
+  await b.evaluate(() => window.database.db.run(window.testApi.sql`DROP TRIGGER boom`));
+  expect(await importInto(b, file)).toEqual({ changed: true, conflicts: [] });
+  const after = await fingerprint(b);
+  expect(await importInto(b, file)).toEqual({ changed: false, conflicts: [] });
+  expect(await fingerprint(b)).toBe(after);
 });

@@ -8,7 +8,7 @@ export type Field = { value: string; device: string; number: number };
 export type Row = Record<string, string | number | null>;
 export type State = {
   vector: Vector;
-  /** `patient/<id>/<field>`, `setting/<key>` and, for whole rows, `exam/<patientId>/<examId>`, `product/<id>`, `sale_progress/<saleId>`, `expense/<id>` and `fixed_expense/<id>`. */
+  /** `patient/<id>/<field>`, `setting/<key>` and, for whole rows, `exam/<patientId>/<examId>`, `product/<id>`, `sale_progress/<saleId>`, `expense/<id>`, `fixed_expense/<id>` and `appointment/<id>`. */
   fields: Record<string, Field>;
   /** Table → id → row, of the append-only tables. */
   rows: Record<string, Record<string, Row>>;

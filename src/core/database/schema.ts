@@ -106,3 +106,9 @@ export const cashCount = sqliteTable("cash_count", {
   expected: integer().notNull(),
   note: text().notNull(),
 });
+
+export const appointment = sqliteTable("appointment", {
+  id: text().primaryKey(),
+  // JSON; merged whole.
+  data: text().notNull(),
+});

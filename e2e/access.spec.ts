@@ -158,7 +158,7 @@ async function fits(page: Page, step: string) {
 }
 
 test("every step fits any window, also with errors, and the decoration stays out of the way", async ({ page }) => {
-  // Dozens of screenshots: at phone density it takes about 33 s, over the default limit.
+  // Every step at every size, with dozens of screenshots in `escritorio`: it can go over the default limit.
   test.slow();
   await page.goto("/");
   await expect(heading(page, "Crea tu acceso")).toBeFocused();
