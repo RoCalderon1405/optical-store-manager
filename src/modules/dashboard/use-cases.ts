@@ -1,5 +1,7 @@
 /** Everything Inicio shows, read at one moment. Each figure comes from the function of its list or closing. */
 import type { Database } from "../../core/database/connection";
+import { overlapping, takesTime } from "../appointments/domain";
+import { readAppointments } from "../appointments/use-cases";
 import { collectedOf, monthOf, weekOf } from "../closings/domain";
 import { closingFrom, readClosingRows } from "../closings/use-cases";
 import { searchProducts } from "../inventory/domain";
@@ -12,6 +14,9 @@ export const SHOWN = 6;
 
 export const readDashboard = (database: Database, today: string) =>
   database.db.transaction(async (tx) => {
+    const agenda = await readAppointments(tx, today, today);
+    const booked = agenda.values.filter((a) => takesTime(a.status));
+    const clashing = overlapping(booked);
     const rows = await readClosingRows(tx, today);
     const sales = rows.sales.map((d) => d.sale);
     const stock = await readStock(tx);
@@ -27,6 +32,8 @@ export const readDashboard = (database: Database, today: string) =>
     const month = closingFrom(rows, monthOf(today), today);
     const low = searchProducts("", stock.products.filter((p) => p.active && p.low));
     return {
+      appointments: booked.slice(0, SHOWN).map((a) => ({ id: a.id, start: a.start, name: a.patientName, overlaps: clashing.includes(a) })),
+      appointmentCount: booked.length,
       jobs,
       pending: pending.length,
       today: collectedOf(day.cash),
@@ -38,6 +45,6 @@ export const readDashboard = (database: Database, today: string) =>
       noSales: !sales.length,
       noProducts: !stock.products.length,
       noMoney: !sales.length && !rows.payments.length && !rows.expenses.length && !rows.fixed.length,
-      incomplete: stock.unreadable + stock.unreadableSales + Object.values(month.unreadable).reduce((sum, n) => sum + n, 0) > 0,
+      incomplete: agenda.unreadable + stock.unreadable + stock.unreadableSales + Object.values(month.unreadable).reduce((sum, n) => sum + n, 0) > 0,
     };
   });

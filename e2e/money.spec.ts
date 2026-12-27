@@ -50,10 +50,10 @@ test("record an expense, pay it, correct it, void and restore it", async ({ page
   await page.reload();
   await unlock(page);
 
-  // Four sections fit a 360px phone, each easy to tap.
+  // Five sections fit a 360px phone, each easy to tap.
   const size = page.viewportSize()!;
   await page.setViewportSize({ width: 360, height: 740 });
-  for (const name of ["Pacientes", "Ventas", "Inventario", "Dinero"]) {
+  for (const name of ["Agenda", "Pacientes", "Ventas", "Inventario", "Dinero"]) {
     const button = (await section(page, name).boundingBox())!;
     expect(Math.min(button.width, button.height), name).toBeGreaterThanOrEqual(44);
     expect(button.x + button.width, name).toBeLessThanOrEqual(360);

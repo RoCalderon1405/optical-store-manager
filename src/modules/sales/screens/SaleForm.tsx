@@ -1,13 +1,14 @@
 /** A new sale or a warranty of one, on a page, quick to fill at the counter. */
 import { Form } from "@base-ui/react/form";
-import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "../../../common/Button";
 import { today } from "../../../common/dates";
 import { Field } from "../../../common/Field";
+import { onEnter, PatientPicker } from "../../../common/PatientPicker";
 import { notify } from "../../../common/Toast";
 import type { Database } from "../../../core/database/connection";
 import { pesos, typedPesos } from "../../../shared/money";
-import { showPhone, units } from "../../../shared/validation";
+import { units } from "../../../shared/validation";
 import { searchProducts } from "../../inventory/domain";
 import { listProducts, type StockedProduct } from "../../inventory/use-cases";
 import { type Patient, searchPatients } from "../../patients/domain";
@@ -23,46 +24,6 @@ type TypedLine = { key: string; productId: string | null; description: string; q
 /** What is not in the inventory: the button and the description it starts with. */
 const OUTSIDE = [["Armazón del cliente", "Armazón del cliente"], ["Solo micas", "Solo micas"], ["Otro", ""]] as const;
 const SHOWN = 8;
-
-/** Enter in a search adds what was found first; it must not save the sale. */
-const onEnter = (action: () => void) => (e: KeyboardEvent) => {
-  if (e.key !== "Enter") return;
-  e.preventDefault();
-  action();
-};
-
-function PatientPicker({ patients, value, onChange }: { patients: Patient[]; value: string | null; onChange: (id: string | null) => void }) {
-  const [q, setQ] = useState("");
-  const patient = patients.find((p) => p.id === value);
-  const found = q.trim() ? searchPatients(q, patients).slice(0, SHOWN) : [];
-  const pick = (id: string | null) => { onChange(id); setQ(""); };
-  return (
-    <section aria-labelledby="sale-patient">
-      <h2 id="sale-patient">Paciente (opcional)</h2>
-      {value !== null ? (
-        <div className="picked">
-          <b>{patient?.name ?? "Paciente"}</b>
-          <Button variant="text" aria-label="Quitar paciente" onClick={() => pick(null)}>Quitar</Button>
-        </div>
-      ) : (
-        <>
-          <input type="search" className="ui-input" aria-label="Buscar paciente" placeholder="Nombre o teléfono…" autoComplete="off" spellCheck={false}
-            value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onEnter(() => { if (found[0]) pick(found[0].id); })} />
-          {found.length > 0 && (
-            <ul className="choices" aria-label="Pacientes encontrados">
-              {found.map((p) => (
-                <li key={p.id}>
-                  <button type="button" onClick={() => pick(p.id)}><b>{p.name}</b><span>{showPhone(p.phone) || "Sin teléfono"}</span></button>
-                </li>
-              ))}
-            </ul>
-          )}
-          <p role="status" className="ui-hint">{q.trim() && !found.length ? "Nadie coincide. Regístralo en «Pacientes» o vende sin paciente." : ""}</p>
-        </>
-      )}
-    </section>
-  );
-}
 
 export function SaleForm({ database, version, patients, patientId: preset, original, onDirty, onSaved, onCancel }: {
   database: Database;
@@ -187,7 +148,8 @@ export function SaleForm({ database, version, patients, patientId: preset, origi
       <h1 tabIndex={-1}>{warranty ? "Garantía" : "Nueva venta"}</h1>
       {original && <p className="ui-hint">De la venta {original.folio}. Va sin precio; los productos del inventario sí se descuentan.</p>}
 
-      <PatientPicker patients={patients} value={patientId} onChange={(p) => { setPatientId(p); clear(); }} />
+      <PatientPicker title="Paciente (opcional)" value={patientId} name={patients.find((p) => p.id === patientId)?.name} find={(text) => searchPatients(text, patients)}
+        onPick={(p) => { setPatientId(p); clear(); }} none="Nadie coincide. Regístralo en «Pacientes» o vende sin paciente." />
 
       <section aria-labelledby="sale-lines">
         <h2 id="sale-lines">Artículos</h2>

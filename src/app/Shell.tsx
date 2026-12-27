@@ -1,4 +1,4 @@
-/** What is seen once unlocked: the header, Inicio, the patients, the sales, the inventory, the money, Configuración and Respaldo, each with its address. */
+/** What is seen once unlocked: the header, Inicio, the agenda, the patients, the sales, the inventory, the money, Configuración and Respaldo, each with its address. */
 import { type MouseEvent, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "../common/Button";
 import { Dialog } from "../common/Dialog";
@@ -25,6 +25,7 @@ import { Inventory } from "../modules/inventory/screens/Inventory";
 import { Patients } from "../modules/patients/screens/Patients";
 import type { Store } from "../modules/store/domain";
 import { BrandMark } from "../modules/store/screens/BrandMark";
+import { Appointments } from "../modules/appointments/screens/Appointments";
 import { AppointmentValue } from "../modules/appointments/screens/AppointmentValue";
 import { ExpenseValue, FixedExpenseValue } from "../modules/expenses/screens/ExpenseValue";
 import { ProductValue } from "../modules/inventory/screens/ProductValue";
@@ -34,7 +35,7 @@ import { loadStore } from "../modules/store/use-cases";
 import { BackupNotices } from "./BackupNotices";
 import { backOr, go, leave, replace } from "./history";
 import { applyUpdate, UpdateNotice } from "./offline";
-import { BACKUP, INVENTORY, isClosingsRoute, isInventoryRoute, isMoneyRoute, isSalesRoute, MONEY, parseRoute, PATIENTS, readRoute, SALES, SETTINGS } from "./routes";
+import { AGENDA, BACKUP, INVENTORY, isAgendaRoute, isClosingsRoute, isInventoryRoute, isMoneyRoute, isSalesRoute, MONEY, parseRoute, PATIENTS, readRoute, SALES, SETTINGS } from "./routes";
 
 export function Shell({ database, keys, onKeys, store, onStore, lock }: {
   database: Database;
@@ -84,7 +85,8 @@ export function Shell({ database, keys, onKeys, store, onStore, lock }: {
   const sales = isSalesRoute(route);
   const inventory = isInventoryRoute(route);
   const money = isMoneyRoute(route);
-  const patients = !sales && !inventory && !money && !settings && !backup && route.page !== "home";
+  const agenda = isAgendaRoute(route);
+  const patients = !agenda && !sales && !inventory && !money && !settings && !backup && route.page !== "home";
 
   useEffect(() => {
     // The browser has already moved: with unsaved changes, undo the jump and ask.
@@ -146,6 +148,7 @@ export function Shell({ database, keys, onKeys, store, onStore, lock }: {
         </a>
         {/* The sections get their own row where they do not fit beside the rest; more will come. */}
         <nav aria-label="Secciones">
+          <button type="button" onClick={() => { if (location.hash !== AGENDA) guard(() => backOr(AGENDA, go)); }} aria-current={agenda ? "page" : undefined}>Agenda</button>
           <button type="button" onClick={() => { if (route.page !== "patients") guard(patientsHome); }} aria-current={patients ? "page" : undefined}>Pacientes</button>
           <button type="button" onClick={() => { if (route.page !== "sales") guard(salesHome); }} aria-current={sales ? "page" : undefined}>Ventas</button>
           <button type="button" onClick={() => { if (route.page !== "inventory") guard(inventoryHome); }} aria-current={inventory ? "page" : undefined}>Inventario</button>
@@ -177,6 +180,8 @@ export function Shell({ database, keys, onKeys, store, onStore, lock }: {
               loadStore(database).then(onStore, () => {});
             }} />
         </main>
+      ) : isAgendaRoute(route) ? (
+        <Appointments database={database} version={version} page={route.page} id={route.id} date={route.date} nav={nav} onDirty={onDirty} />
       ) : isSalesRoute(route) ? (
         <Sales database={database} store={store} version={version} page={route.page} id={route.id} filter={route.filter} nav={{ ...nav, home: salesHome }} onDirty={onDirty} />
       ) : isClosingsRoute(route) ? (

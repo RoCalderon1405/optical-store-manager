@@ -1,7 +1,7 @@
 /** A form that corrects something stored: what it opened, what is typed, and what to do when they are no longer the same. */
 import { useState } from "react";
-import { keepTyped } from "../../../common/form";
-import { StaleError } from "../../../shared/stale";
+import { keepTyped } from "./form";
+import { StaleError } from "../shared/stale";
 
 export function useOpened<Stored, Typed extends object>({ current, data, typed, blank, read, onRead }: {
   /** As the list has it now; absent when creating. */

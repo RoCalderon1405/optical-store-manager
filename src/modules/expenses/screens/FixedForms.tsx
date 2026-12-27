@@ -12,7 +12,7 @@ import { StaleError } from "../../../shared/stale";
 import { type FixedExpense, fixedData, fixedEditSchema, fixedSchema, newAmountSchema } from "../domain";
 import { changeFixedAmount, createFixedExpense, listFixedExpenses, updateFixedExpense } from "../use-cases";
 import { FixedExpenseValue } from "./ExpenseValue";
-import { useOpened } from "./useOpened";
+import { useOpened } from "../../../common/useOpened";
 
 type Props = {
   database: Database;

@@ -9,7 +9,7 @@ const TODAY = "2026-12-23";
 const uuid = () => crypto.randomUUID();
 const PRODUCT = { sku: "", category: "", model: "", cost: null, price: null, minimum: 0, active: true };
 
-type Module = "closings" | "dashboard" | "expenses" | "inventory" | "sales";
+type Module = "appointments" | "closings" | "dashboard" | "expenses" | "inventory" | "sales";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const run = (p: Page, module: Module, action: string, ...args: unknown[]): Promise<any> =>
   p.evaluate(
@@ -54,9 +54,37 @@ test("every figure equals the one of its list or closing, and reading writes not
   await run(page, "expenses", "createExpense", { ...expense, id: uuid(), description: "Anulado ficticio", amount: 9999, voided: true }, TODAY);
   await run(page, "expenses", "createFixedExpense", { id: uuid(), category: "", description: "Renta ficticia", amount: 31000, firstDay: "2026-12-01", lastDay: "" });
 
+  // Today's that take time, in order, the last two sharing some; one cancelled and one of tomorrow stay out.
+  await sqlRun(page, "INSERT INTO patient (id, name, phone) VALUES ('p1', 'Persona Ficticia', '4495550101')");
+  const book = async (start: string, date = TODAY) => {
+    const id = uuid();
+    await run(page, "appointments", "createAppointment", { id, patientId: "p1", date, start, minutes: 30 });
+    return id;
+  };
+  const second = await book("11:00");
+  const first = await book("09:00");
+  const dropped = await book("10:00");
+  await book("09:00", "2026-12-24");
+  const stored = (id: string) => run(page, "appointments", "findAppointment", id);
+  await run(page, "appointments", "updateAppointment", dropped, await stored(dropped), { status: "Cancelada" });
+  await run(page, "appointments", "updateAppointment", first, await stored(first), { status: "Atendida" });
+  const third = uuid();
+  await sqlRun(page, `INSERT INTO appointment VALUES ('${third}', '{"patientId":"p1","date":"${TODAY}","start":"11:15","minutes":30,"reason":"","status":"Programada","invite":false}')`);
+  expect(await run(page, "appointments", "findAppointment", uuid())).toBeUndefined();
+  expect((await stored(first)).patientName).toBe("Persona Ficticia");
+
   const bytes = await fingerprint(page);
   const home = await run(page, "dashboard", "readDashboard", TODAY);
   expect(await fingerprint(page)).toBe(bytes);
+
+  const { values: agenda } = await run(page, "appointments", "listAppointments", TODAY, TODAY);
+  expect(home.appointments.map((a: any) => a.id)).toEqual(agenda.filter((a: any) => a.status !== "Cancelada").map((a: any) => a.id));
+  expect(home.appointments).toEqual([
+    { id: first, start: "09:00", name: "Persona Ficticia", overlaps: false },
+    { id: second, start: "11:00", name: "Persona Ficticia", overlaps: true },
+    { id: third, start: "11:15", name: "Persona Ficticia", overlaps: true },
+  ]);
+  expect(home.appointmentCount).toBe(3);
 
   const { sales } = await run(page, "sales", "listSales", TODAY);
   const pending = sales.filter((s: any) => inFilter(s, "pending"));
@@ -85,4 +113,8 @@ test("every figure equals the one of its list or closing, and reading writes not
 
   await sqlRun(page, "INSERT INTO expense VALUES ('damaged', '{}')");
   expect(await run(page, "dashboard", "readDashboard", TODAY)).toEqual({ ...home, incomplete: true });
+
+  // A damaged appointment is told too, and does not stop the rest.
+  await sqlRun(page, "INSERT INTO appointment VALUES ('damaged', '{}')");
+  expect((await run(page, "appointments", "findAppointment", "damaged"))).toBeUndefined();
 });

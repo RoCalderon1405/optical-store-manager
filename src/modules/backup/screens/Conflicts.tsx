@@ -56,7 +56,9 @@ export function Conflicts({ database, conflicts, otherLabel = "En el otro", view
         const options = [...conflict.options].sort((a, b) => Number(b.here) - Number(a.here));
         // An appointment's patient is inside its value and can differ between the two: then each option says whose it is.
         const booked = kind === "appointment" ? options.map((o) => parseAppointment(o.value)?.patientId) : [];
-        const patientId = subject.patientId ?? sale?.patientId ?? (new Set(booked).size === 1 ? booked[0] : undefined);
+        // A version that cannot be read says nothing about whose it is.
+        const known = [...new Set(booked.filter(Boolean))];
+        const patientId = subject.patientId ?? sale?.patientId ?? (known.length === 1 ? known[0] : undefined);
         const others = options.filter((o) => !o.here);
         const rich = Object.hasOwn(views, kind) && conflict.options.some((o) => o.value);
         const cancelled = kind === "progress" ? conflict.options.flatMap((o) => { const p = o.value && parseProgress(o.value); return p ? [!!p.cancelled] : []; }) : [];
@@ -64,7 +66,7 @@ export function Conflicts({ database, conflicts, otherLabel = "En el otro", view
         const warning = new Set(cancelled).size > 1 ? `${id}-${i}-cancel` : undefined;
         return (
           <fieldset key={conflict.id}>
-            <legend>{patientId ? patientName(patientId, patients, conflicts) : kind === "appointment" ? "Dos pacientes" : "Tu óptica"} · {label}</legend>
+            <legend>{patientId ? `${patientName(patientId, patients, conflicts)} · ` : kind !== "appointment" ? "Tu óptica · " : known.length > 1 ? "Dos pacientes · " : ""}{label}</legend>
             {kind === "password" && <p className="ui-hint">La que elijas es la que usarás desde la próxima vez que entres.</p>}
             {warning && (
               <p id={warning} className="ui-warning">

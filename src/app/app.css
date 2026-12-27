@@ -20,7 +20,9 @@ body { background: var(--superficie); color: var(--tinta); font: var(--t2)/1.45 
   .shell header nav { order: 1; flex: 1 0 100%; flex-wrap: wrap; border-top: 1px solid rgb(255 255 255 / 0.3); }
   .shell header nav button { flex: 1 1 auto; min-height: 48px; }
 }
-@media (max-width: 359px) { .shell header nav button { padding-inline: var(--s1); font-size: var(--t1); } }
+/* Five words in one row: smaller and closer on a narrow phone. */
+@media (max-width: 399px) { .shell header nav button { padding-inline: var(--s1); font-size: var(--t1); } }
+@media (max-width: 339px) { .shell header nav button { padding-inline: 1px; } }
 .shell header a:focus-visible, .shell header button:focus-visible { outline: 3px solid #fff; outline-offset: -4px; }
 .shell .page { max-width: 592px; margin: 0 auto; padding: var(--s5) max(var(--s4), env(safe-area-inset-right)) calc(var(--s7) + env(safe-area-inset-bottom)) max(var(--s4), env(safe-area-inset-left)); }
 .shell h1 { margin-bottom: var(--s2); font: 700 var(--t5)/1.15 var(--display); text-wrap: balance; outline: none; }

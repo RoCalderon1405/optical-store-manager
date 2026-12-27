@@ -1,7 +1,7 @@
 /** The weekly or monthly closing: cash and result, each apart. */
 import { useCallback, useEffect, useRef } from "react";
 import { Button } from "../../../common/Button";
-import { longDate } from "../../../common/dates";
+import { rangeName } from "../../../common/dates";
 import "../../../common/list-detail.css";
 import { MoneyNav } from "../../../common/MoneyNav";
 import type { Nav } from "../../../common/nav";
@@ -23,9 +23,7 @@ function periodName({ from, to }: Period, month: boolean) {
     const name = monthName.format(new Date(from));
     return name[0]!.toUpperCase() + name.slice(1);
   }
-  const start = from.slice(0, 7) === to.slice(0, 7) ? String(Number(from.slice(8)))
-    : from.slice(0, 4) === to.slice(0, 4) ? longDate(from).replace(/ de \d{4}$/, "") : longDate(from);
-  return `Del ${start} al ${longDate(to)}`;
+  return rangeName(from, to);
 }
 
 const address = ({ from }: Period, month: boolean) => `#dinero/cierres/${month ? `mes/${from.slice(0, 7)}` : `semana/${from}`}`;

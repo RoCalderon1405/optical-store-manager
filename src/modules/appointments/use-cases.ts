@@ -58,16 +58,28 @@ export function updateAppointment(database: Database, id: string, opened: Appoin
   });
 }
 
-/** Those from `from` to `to`, both included, in order. `unreadable` counts the damaged ones of any date. */
-export function listAppointments(database: Database, from: string, to: string): Promise<{ values: ListedAppointment[]; unreadable: number }> {
+const listed = async (tx: Transaction, a: Appointment): Promise<ListedAppointment> =>
+  ({ ...a, patientName: (await findPatient(tx, a.patientId))?.name ?? "Paciente" });
+
+/** Those from `from` to `to`, both included, in order. `unreadable` counts the damaged ones of any date. For whoever has its own transaction. */
+export async function readAppointments(tx: Transaction, from: string, to: string) {
+  const { values, unreadable } = await read(tx);
+  const shown = values
+    .filter((a) => a.date >= from && a.date <= to)
+    .sort((a, b) => `${a.date} ${a.start} ${a.id}`.localeCompare(`${b.date} ${b.start} ${b.id}`));
+  const named: ListedAppointment[] = [];
+  // Only the patients of the range: there may be thousands.
+  for (const a of shown) named.push(await listed(tx, a));
+  return { values: named, unreadable };
+}
+
+export const listAppointments = (database: Database, from: string, to: string) => database.db.transaction((tx) => readAppointments(tx, from, to));
+
+/** Nothing when there is none with that id or it cannot be read. */
+export function findAppointment(database: Database, id: string): Promise<ListedAppointment | undefined> {
   return database.db.transaction(async (tx) => {
-    const { values, unreadable } = await read(tx);
-    const shown = values
-      .filter((a) => a.date >= from && a.date <= to)
-      .sort((a, b) => `${a.date} ${a.start} ${a.id}`.localeCompare(`${b.date} ${b.start} ${b.id}`));
-    const listed: ListedAppointment[] = [];
-    // Only the patients of the range: there may be thousands.
-    for (const a of shown) listed.push({ ...a, patientName: (await findPatient(tx, a.patientId))?.name ?? "Paciente" });
-    return { values: listed, unreadable };
+    const row = await readAppointmentRow(tx, id);
+    const [value] = row ? appointments.readable([row]).values : [];
+    return value && listed(tx, value);
   });
 }

@@ -66,14 +66,37 @@ function Summary({ data, now }: { data: Data; now: string }) {
         <p role="alert" className="ui-warning mt-4">Hay registros que no se pueden leer. No se borraron, pero las cifras de esta pantalla pueden estar incompletas.</p>
       )}
       <div className="home-columns">
-        {/* "Citas de hoy" goes first in this column. */}
-        <div><Jobs data={data} now={now} /></div>
+        <div>
+          <Appointments data={data} />
+          <Jobs data={data} now={now} />
+        </div>
         <div>
           <Money data={data} />
           <LowStock data={data} />
         </div>
       </div>
     </>
+  );
+}
+
+function Appointments({ data }: { data: Data }) {
+  return (
+    <section aria-labelledby="home-appointments">
+      <h2 id="home-appointments">Citas de hoy</h2>
+      {!data.appointments.length ? <p className="home-nothing">No hay citas hoy</p> : (
+        <ul className="home-rows home-jobs">
+          {data.appointments.map((a) => (
+            <li key={a.id}>
+              <a href={`#cita/${a.id}`}>
+                <b>{a.start}</b>
+                <span>{a.name}{a.overlaps && <small className="alert">Se encima con otra cita</small>}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+      <a className="home-more" href="#agenda">Ver la agenda{data.appointmentCount > 0 && ` (${data.appointmentCount})`}</a>
+    </section>
   );
 }
 

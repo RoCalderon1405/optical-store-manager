@@ -641,3 +641,33 @@ test("conflicts: an exam voided here and corrected on the other says which one i
   await other.context().close();
   expect(problems).toEqual([]);
 });
+
+test("conflicts: an appointment given to two patients says so, and one that cannot be read does not", async ({ page, browser }) => {
+  const problems = await watch(page);
+  await page.reload();
+  await createAccess(page);
+  await write(page, "INSERT INTO patient (id, name, phone) VALUES ('p1', 'Ana Ficticia', '4495550101'), ('p2', 'Beto Ficticio', '4495550102')");
+  const booked = (patientId: string, start = "10:00") =>
+    JSON.stringify({ patientId, date: "2026-12-23", start, minutes: 30, reason: "", status: "Programada", invite: false });
+  for (const id of ["a-moved", "a-damaged"]) await write(page, `INSERT INTO appointment VALUES ('${id}', '${booked("p1")}')`);
+  const change = (on: Page, id: string, data: string) => write(on, `UPDATE appointment SET data = '${data}' WHERE id = '${id}'`);
+  const other = await secondDevice(browser, await saveFile(page));
+  await change(other, "a-moved", booked("p2", "11:00"));
+  await change(other, "a-damaged", "{}");
+  const file = await saveFile(other);
+  await change(page, "a-moved", booked("p1", "12:00"));
+  await change(page, "a-damaged", booked("p1", "13:00"));
+  await toBackup(page);
+  await pick(page, file);
+
+  await expect(page.locator(".conflicts fieldset")).toHaveCount(2);
+  await expect(page.locator(".conflicts legend").filter({ hasText: "Dos pacientes · Cita" })).toHaveCount(1);
+  await expect(page.locator(".conflicts legend").filter({ hasText: "Ana Ficticia · Cita" })).toHaveCount(1);
+  await expect(group(page, "Dos pacientes · Cita").getByRole("radio", { name: "En el archivo" })).toHaveAccessibleDescription(/Beto Ficticio.*11:00 a 11:30/);
+  await expect(group(page, "Ana Ficticia · Cita")).toContainText("No se puede mostrar");
+  await shot(page, "14-appointment-conflicts");
+  await noSidewaysScroll(page, "backup-size-appointment-conflicts");
+  await other.context().close();
+  expect(problems).toEqual([]);
+});
+
