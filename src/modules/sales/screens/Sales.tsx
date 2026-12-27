@@ -9,7 +9,7 @@ import type { Database } from "../../../core/database/connection";
 import type { Patient } from "../../patients/domain";
 import { listPatients } from "../../patients/use-cases";
 import type { Store } from "../../store/domain";
-import { inFilter, type SaleFilter, SaleError, searchSales } from "../domain";
+import { inFilter, SALE_LISTS, type SaleFilter, SaleError, searchSales } from "../domain";
 import { listSales, readSale, type SaleDetail, type SaleList, type SaleSummary } from "../use-cases";
 import { CancelForm } from "./CancelForm";
 import { PaymentForm } from "./PaymentForm";
@@ -24,7 +24,7 @@ const NONE = { owed: "No hay ventas con adeudo.", overdue: "No hay ventas vencid
 
 type Page = "sales" | "sale-new" | "sale" | "sale-progress" | "sale-payment" | "sale-refund" | "sale-return" | "sale-cancel" | "warranty";
 
-export function Sales({ database, store, version, page, id, nav, onDirty }: {
+export function Sales({ database, store, version, page, id, filter: asked, nav, onDirty }: {
   database: Database;
   /** For the head of the documents. */
   store: Store;
@@ -33,6 +33,8 @@ export function Sales({ database, store, version, page, id, nav, onDirty }: {
   page: Page;
   /** The sale's, or on "sale-new" the patient the sale starts with. */
   id?: string;
+  /** The filter the address of the list says. */
+  filter?: SaleFilter;
   nav: Nav;
   onDirty: (dirty: boolean) => void;
 }) {
@@ -41,7 +43,9 @@ export function Sales({ database, store, version, page, id, nav, onDirty }: {
   /** The sale on screen, or why it cannot be shown. */
   const [read, setRead] = useState<{ id: string; detail?: SaleDetail; why?: string }>();
   const [q, setQ] = useState("");
-  const [filter, setFilter] = useState<SaleFilter>();
+  const [filter, setFilter] = useState(asked);
+  // On the list the address says the filter; on a sale it stays as it was.
+  if (page === "sales" && filter !== asked) setFilter(asked);
   const saleId = page === "sale-new" ? undefined : id;
 
   /** Neither rejects: they also follow a save, which must not be reported as failed if only this is. */
@@ -72,7 +76,11 @@ export function Sales({ database, store, version, page, id, nav, onDirty }: {
     atList: page === "sales", keepsList: page === "sales" || page === "sale",
   });
   const type = (text: string) => { setQ(text); restart(); };
-  const toggle = (next: SaleFilter) => { setFilter((f) => (f === next ? undefined : next)); restart(); };
+  const show = (next?: SaleFilter) => {
+    restart();
+    if (page === "sales") nav.replace(next ? SALE_LISTS[next] : "#ventas");
+    else setFilter(next);
+  };
   const rows = useMemo(() => <SaleRows sales={found.slice(0, shown)} current={saleId} title={nameOf} />, [found, shown, saleId, nameOf]);
 
   const create = () => nav.guard(() => { if (page !== "sale-new") nav.go("#venta-nueva"); });
@@ -148,13 +156,13 @@ export function Sales({ database, store, version, page, id, nav, onDirty }: {
           <Button onClick={create}>Nueva venta</Button>
           <div className="filters" role="group" aria-label="Mostrar">
             {FILTERS.map(([key, label]) => (
-              <button key={key} type="button" aria-pressed={filter === key} onClick={() => toggle(key)}>{label} <b>{all.filter((s) => inFilter(s, key)).length}</b></button>
+              <button key={key} type="button" aria-pressed={filter === key} onClick={() => show(filter === key ? undefined : key)}>{label} <b>{all.filter((s) => inFilter(s, key)).length}</b></button>
             ))}
           </div>
         </div>
         <div className="count">
           <Heading tabIndex={-1}>Ventas {data && <span>{found.length}</span>}</Heading>
-          {(q || filter) && <button type="button" onClick={() => { type(""); setFilter(undefined); search.current?.focus(); }}>Ver todas</button>}
+          {(q || filter) && <button type="button" onClick={() => { type(""); show(); search.current?.focus(); }}>Ver todas</button>}
         </div>
         <div className="results">
           {failed ? (

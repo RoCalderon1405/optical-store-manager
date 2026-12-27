@@ -188,7 +188,7 @@ test("create, move and edit; money in cents, one movement per tap and the histor
 
   await section(page, "Pacientes").click();
   await expect(section(page, "Pacientes")).toHaveAttribute("aria-current", "page");
-  await expect(page).not.toHaveURL(/#/);
+  await expect(page).toHaveURL(/#pacientes$/);
   // Between sections, back and forward.
   await toInventory(page);
   await page.goBack();

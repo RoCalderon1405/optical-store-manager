@@ -13,11 +13,11 @@ import { PatientRecord } from "./PatientRecord";
 import type { Invite } from "./RegistrationTools";
 import "./patients.css";
 
-export function Patients({ database, version, page, id, examId, exams, sales, notice, invite, onSetup, nav, onDirty }: {
+export function Patients({ database, version, page, id, examId, exams, sales, notice, invite, onSetup, nav, onDirty, query, onQueryTaken }: {
   database: Database;
   /** Grows when data came from a backup. */
   version: number;
-  page: "home" | "new" | "record" | "edit" | "exam";
+  page: "patients" | "new" | "record" | "edit" | "exam";
   id?: string;
   /** Absent for a new exam. */
   examId?: string;
@@ -31,11 +31,15 @@ export function Patients({ database, version, page, id, examId, exams, sales, no
   onSetup: () => void;
   nav: Nav;
   onDirty: (dirty: boolean) => void;
+  /** What was typed in the search of Inicio; taken once. */
+  query: string;
+  onQueryTaken: () => void;
 }) {
   const [list, setList] = useState<Patient[]>();
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(query);
+  useEffect(() => onQueryTaken(), [onQueryTaken]);
   /** What a new form starts with; `n` makes each request a clean form. */
   const [seed, setSeed] = useState({ n: 0, name: "", phone: "" });
 
@@ -47,7 +51,7 @@ export function Patients({ database, version, page, id, examId, exams, sales, no
   const form = page === "new" ? `new-${seed.n}` : page === "edit" ? `edit-${id}` : page === "exam" ? `exam-${examId}` : "";
   const { wide, panel, detail, search, shown, more, restart } = useListDetail({
     ready: !!list, page, id, form, base: "#paciente/", index: found.findIndex((p) => p.id === id),
-    atList: page === "home", keepsList: page === "home" || page === "record",
+    atList: page === "patients", keepsList: page === "patients" || page === "record",
   });
   const type = (text: string) => { setQ(text); restart(); };
   const rows = useMemo(() => (
@@ -91,7 +95,7 @@ export function Patients({ database, version, page, id, examId, exams, sales, no
 
   const content = () => {
     if (!list) return null;
-    if (page === "home") return (
+    if (page === "patients") return (
       <div className="invite">
         <h1 tabIndex={-1}>{list.length ? "Elige a un paciente" : "Registra a tu primer paciente"}</h1>
         <p>{list.length ? "Búscalo o tócalo en la lista." : "Usa el botón «Nuevo paciente»."}</p>
@@ -107,14 +111,14 @@ export function Patients({ database, version, page, id, examId, exams, sales, no
     if (page === "exam") return exams(patient!);
     return (
       <PatientForm key={form} database={database} patient={page === "edit" ? patient : undefined} seed={seed} invite={invite} onSetup={onSetup} list={list} onDirty={onDirty} onSaved={saved} onRead={keep}
-        onCancel={() => nav.guard(() => nav.leave(id ? `#paciente/${id}` : ""))}
+        onCancel={() => nav.guard(() => nav.leave(id ? `#paciente/${id}` : "#pacientes"))}
         onOpen={(other) => nav.guard(() => nav.replace(`#paciente/${other}`))} />
     );
   };
 
   return (
     <main className="split patients">
-      <section className="panel" ref={panel} hidden={!wide && page !== "home"} aria-label="Lista de pacientes">
+      <section className="panel" ref={panel} hidden={!wide && page !== "patients"} aria-label="Lista de pacientes">
         {notice}
         <div className="panel-top">
           <form role="search" onSubmit={openFirst}>
@@ -146,7 +150,7 @@ export function Patients({ database, version, page, id, examId, exams, sales, no
           ) : <p className="empty">Todavía no hay pacientes. Registra al primero con «Nuevo paciente».</p>}
         </div>
       </section>
-      {(wide || page !== "home") && <div className="detail" key={`${page}-${id}-${form}`} ref={detail}>{content()}</div>}
+      {(wide || page !== "patients") && <div className="detail" key={`${page}-${id}-${form}`} ref={detail}>{content()}</div>}
     </main>
   );
 }

@@ -6,6 +6,14 @@ const examId = "7a1b2c3d-4e5f-4a6b-8c9d-0e1f2a3b4c5d";
 
 test("each address shows its page, and an unknown one shows none", () => {
   expect(parseRoute("")).toEqual({ page: "home" });
+  expect(parseRoute("#pacientes")).toEqual({ page: "patients" });
+  expect(parseRoute("#pacientes/otra")).toBeUndefined();
+  expect(parseRoute("#ventas/con-adeudo")).toEqual({ page: "sales", filter: "owed" });
+  expect(parseRoute("#ventas/vencidas")).toEqual({ page: "sales", filter: "overdue" });
+  expect(parseRoute("#ventas/por-entregar")).toEqual({ page: "sales", filter: "pending" });
+  expect(parseRoute("#ventas/otra")).toBeUndefined();
+  expect(parseRoute("#inventario/bajos")).toEqual({ page: "inventory", filter: "low" });
+  expect(parseRoute("#inventario/desactivados")).toEqual({ page: "inventory", filter: "off" });
   expect(parseRoute("#configuracion")).toEqual({ page: "settings" });
   expect(parseRoute("#respaldo")).toEqual({ page: "backup" });
   expect(parseRoute("#paciente-nuevo")).toEqual({ page: "new" });

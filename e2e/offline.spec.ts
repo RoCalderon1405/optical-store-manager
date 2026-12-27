@@ -7,7 +7,7 @@ import path from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import { SimulatedDrive } from "../test/google-drive";
 import {
-  createAccess, field, heading, noSidewaysScroll, openPatient, press, register, screenshots, toBackup, toHome, toList, unlock, watch,
+  createAccess, field, heading, noSidewaysScroll, openPatient, press, register, screenshots, toBackup, toHome, toList, toPatients, unlock, watch,
 } from "./helpers";
 
 const NAME = "Zoé Ficticia Núñez";
@@ -72,6 +72,7 @@ test("after the first visit it opens, reads and records without internet", async
   offline.on("response", (r) => { if (!r.fromServiceWorker() && r.url().startsWith("http")) fromNetwork.push(r.url()); });
   await offline.goto("/");
   await unlock(offline);
+  await toPatients(offline);
   await openPatient(offline, NAME);
   await toList(offline);
   await register(offline, OTHER, "4495550103");

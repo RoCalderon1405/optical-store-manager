@@ -46,6 +46,8 @@ function checkPrivacy(drive: SimulatedDrive) {
   expect(drive.folders().map((f) => f.name)).toEqual(["Gestor óptica"]);
 }
 
+const section = (page: Page, name: string) => page.getByRole("navigation", { name: "Secciones" }).getByRole("button", { name, exact: true });
+
 /** A device with its access and one patient, on the home. */
 async function prepare(page: Page, google: ReturnType<typeof simulate>) {
   await google.connect(page.context());
@@ -455,12 +457,44 @@ test("leaving while it updates: what is on screen is still read again", async ({
   });
   await press(other, "Actualizar");
   // Leaving now would lose the result or the choice it asks for.
-  await other.getByRole("link", { name: /, inicio$/ }).click();
+  await section(other, "Pacientes").click();
   await expect(other.getByRole("dialog", { name: "¿Salir sin guardar?" })).toBeVisible();
   await press(other, "Salir sin guardar");
   await expect(other.locator(".people b")).toHaveText([NAME]);
   release();
   await expect(other.locator(".people b")).toHaveText([OTHER, NAME]);
+  await other.context().close();
+});
+
+test("leaving for Inicio while it updates: it is read again when the data arrives", async ({ page, browser }) => {
+  const google = simulate();
+  await prepare(page, google);
+  const other = await secondDevice(browser, await fileOf(page), google.connect);
+  await connect(page);
+  await section(page, "Ventas").click();
+  await press(page, "Nueva venta");
+  await press(page, "Solo micas");
+  await field(page, "Precio c/u").fill("100");
+  await press(page, "Guardar venta");
+  await expect(page.getByRole("heading", { level: 1, name: /^Venta / })).toBeVisible();
+  await uploadedAfter(google.drive, 1);
+
+  await toBackup(other);
+  await press(other, "Conectar con Google");
+  await expect(other.locator(".ask p")).toBeVisible();
+  let release = () => {};
+  const held = new Promise<void>((r) => { release = r; });
+  await other.context().route(/alt=media/, async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await press(other, "Actualizar");
+  await other.getByRole("link", { name: /, inicio$/ }).click();
+  await press(other, "Salir sin guardar");
+  const jobs = other.getByRole("region", { name: "Por entregar" });
+  await expect(jobs).toContainText("cuando registres una venta");
+  release();
+  await expect(jobs.getByRole("link", { name: /Sin paciente/ })).toBeVisible();
   await other.context().close();
 });
 

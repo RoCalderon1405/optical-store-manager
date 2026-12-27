@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import {
   changePhone, createAccess, EMAIL, field, fillSetup, heading, newDevice, noSidewaysScroll, openButton, openPatient, PASSWORD, pick, picker, press,
-  register, screenshots, secondDevice, secret, start, toBackup, toHome, toList, unlock, watch, write,
+  register, screenshots, secondDevice, secret, start, toBackup, toHome, toList, toPatients, unlock, watch, write,
 } from "./helpers";
 
 const NAME = "Zoé Ficticia Núñez";
@@ -448,6 +448,8 @@ test("first run from a backup: errors at their field, the way back, and a round 
   await expect(other.locator("header")).toContainText("Óptica Ficticia");
   await expect(other).toHaveTitle("Óptica Ficticia");
   expect(await colorOf(other)).toBe(await colorOf(page));
+  await expect(heading(other, "¿Quién está enfrente?")).toBeVisible();
+  await toPatients(other);
   await expect(other.locator(".people b")).toHaveText([NAME]);
   await expect(other.locator(".setup-notice")).toHaveCount(0);
   await openPatient(other, NAME);

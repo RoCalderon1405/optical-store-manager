@@ -31,12 +31,16 @@ export async function fillSetup(page: Page) {
   return (await page.getByTestId("recovery-code").textContent())!;
 }
 
-/** First run up to the home. */
+export const toPatients = (page: Page) => page.getByRole("navigation", { name: "Secciones" }).getByRole("button", { name: "Pacientes" }).click();
+
+/** First run, on Inicio, then to the list of patients. */
 export async function createAccess(page: Page) {
   const code = await fillSetup(page);
   await field(page, "Últimos 4 caracteres del código").fill(code.slice(-4));
   await press(page, "Guardar y entrar");
+  await expect(heading(page, "¿Quién está enfrente?")).toBeFocused();
   await expect(page.getByRole("heading", { name: "Configura tu óptica" })).toBeVisible();
+  await toPatients(page);
   await expect(page.getByRole("searchbox", { name: "Buscar por nombre o teléfono" })).toBeVisible();
 }
 
@@ -119,6 +123,8 @@ export const toBackup = async (page: Page) => {
 };
 export const toHome = async (page: Page) => {
   await page.getByRole("link", { name: /, inicio$/ }).click();
+  await expect(heading(page, "¿Quién está enfrente?")).toBeVisible();
+  await toPatients(page);
   await expect(page.getByRole("searchbox", { name: "Buscar por nombre o teléfono" })).toBeVisible();
 };
 export const openPatient = async (page: Page, name: string) => {
@@ -153,6 +159,8 @@ export async function secondDevice(browser: Browser, file: Buffer, prepare?: (co
   await pick(page, file);
   await secret(page, "Contraseña").fill(PASSWORD);
   await openButton(page).click();
-  await expect(page.locator("header")).toBeVisible();
+  // A restored backup lands on Inicio.
+  await expect(heading(page, "¿Quién está enfrente?")).toBeFocused();
+  await toPatients(page);
   return page;
 }

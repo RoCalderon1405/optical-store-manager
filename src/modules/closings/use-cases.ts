@@ -24,35 +24,44 @@ async function readExpected(tx: Transaction, date: string) {
   return { cents, unreadable: unreadable + expenses.unreadable };
 }
 
+/** Everything a closing is computed from, read inside the caller's transaction: several periods need one read. */
+export async function readClosingRows(tx: Transaction, today: string) {
+  const sales = await readSales(tx, today);
+  const expenses = await readExpenses(tx);
+  const fixed = await readFixedExpenses(tx);
+  return {
+    sales: [...sales.found.values()],
+    payments: await readPayments(tx),
+    expenses: expenses.values,
+    fixed: fixed.values,
+    unreadable: { sales: sales.unreadable, expenses: expenses.unreadable, fixedExpenses: fixed.unreadable },
+  };
+}
+
+/** The closing of a period from those rows. `unreadable` counts the rows that could not be taken into account. */
+export function closingFrom(rows: Awaited<ReturnType<typeof readClosingRows>>, { from, to }: Period, today: string) {
+  const { cash, result, unreadable } = closingOf(rows, { from, to }, today);
+  return {
+    from,
+    to,
+    cash,
+    result,
+    unreadable: {
+      sales: rows.unreadable.sales + unreadable.sales,
+      returns: rows.sales.reduce((sum, d) => sum + d.unreadableReturns, unreadable.returns),
+      payments: unreadable.payments,
+      expenses: rows.unreadable.expenses,
+      fixedExpenses: rows.unreadable.fixedExpenses,
+    },
+  };
+}
+
 /**
- * The closing of a period, computed from everything stored at one moment. `unreadable` counts the rows that could
- * not be taken into account. The month up to today is the closing of `monthOf(today)`.
+ * The closing of a period, computed from everything stored at one moment. The month up to today is the closing of
+ * `monthOf(today)`.
  */
-export const readClosing = (database: Database, { from, to }: Period, today: string) =>
-  database.db.transaction(async (tx) => {
-    const sales = await readSales(tx, today);
-    const found = [...sales.found.values()];
-    const expenses = await readExpenses(tx);
-    const fixed = await readFixedExpenses(tx);
-    const { cash, result, unreadable } = closingOf(
-      { sales: found, payments: await readPayments(tx), expenses: expenses.values, fixed: fixed.values },
-      { from, to },
-      today,
-    );
-    return {
-      from,
-      to,
-      cash,
-      result,
-      unreadable: {
-        sales: sales.unreadable + unreadable.sales,
-        returns: found.reduce((sum, d) => sum + d.unreadableReturns, unreadable.returns),
-        payments: unreadable.payments,
-        expenses: expenses.unreadable,
-        fixedExpenses: fixed.unreadable,
-      },
-    };
-  });
+export const readClosing = (database: Database, period: Period, today: string) =>
+  database.db.transaction(async (tx) => closingFrom(await readClosingRows(tx, today), period, today));
 
 /**
  * The movements and counts, newest first, and what there should be in the drawer at the end of `today`, all from one

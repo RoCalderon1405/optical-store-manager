@@ -38,7 +38,7 @@ test("register, search, open and edit; it is kept after reloading and locking", 
   await expect(page.getByRole("link", { name: "Llamar al 449 555 0102" })).toHaveAttribute("href", "tel:+524495550102");
   // Back does not return to the form.
   await page.goBack();
-  await expect(page).not.toHaveURL(/#/);
+  await expect(page).toHaveURL(/#pacientes$/);
   await expect(search(page)).toBeVisible();
 
   await register(page, "Andrés Ficticio Peña", "4495550103");
@@ -181,11 +181,11 @@ test("errors, guardian of a minor, repeated phone, long names and unknown addres
     await expect(heading(page, "No encontramos a ese paciente")).toBeFocused();
   }
   await press(page, "Ver pacientes");
-  await expect(page).not.toHaveURL(/#/);
+  await expect(page).toHaveURL(/#pacientes$/);
   await page.goto("/#paciente/no-es-un-id");
   await page.reload();
   await unlock(page);
-  await expect(search(page)).toBeVisible();
+  await expect(heading(page, "¿Quién está enfrente?")).toBeVisible();
   await expect(page).not.toHaveURL(/#/);
   expect(problems).toEqual([]);
 });
@@ -241,7 +241,7 @@ test("what was typed is not lost: back, links, Cancelar, typed addresses and a f
   await expect(dialog(page)).toBeVisible();
   await press(page, "Salir sin guardar");
   await expect(search(page)).toBeVisible();
-  await expect(page).not.toHaveURL(/#/);
+  await expect(page).toHaveURL(/#pacientes$/);
 
   // Accepting a typed address goes there.
   await press(page, "Nuevo paciente");
@@ -249,11 +249,12 @@ test("what was typed is not lost: back, links, Cancelar, typed addresses and a f
   await page.evaluate(() => { location.hash = "#configuracion"; });
   await press(page, "Salir sin guardar");
   await expect(heading(page, "Configuración")).toBeVisible();
+  // Back to the form it was opened from, empty.
   await press(page, "‹ Volver");
+  await expect(heading(page, "Nuevo paciente")).toBeVisible();
+  await expect(name).toHaveValue("");
 
   // Saving fails: nothing changes, what was typed stays and it can be retried, once.
-  await press(page, "Nuevo paciente");
-  await expect(heading(page, "Nuevo paciente")).toBeVisible();
   await name.fill("Segunda Persona Ficticia");
   await field(page, "Teléfono").fill("4495550106");
   await page.evaluate(() => { (window as unknown as { failWrites: boolean }).failWrites = true; });

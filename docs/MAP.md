@@ -7,12 +7,13 @@ Which file corresponds to each thing. Updated when each stage closes.
 |---|---|---|
 | App entry: opens the database, loading and error states | `src/app/main.tsx`, `src/app/app.css` | `e2e/app.spec.ts` |
 | Access: create, open from a backup (`Restore`), unlock, recover (`AccessGate` holds the open keys) | `src/modules/access/` | `test/access.test.ts`, `browser-tests/access.spec.ts`, `e2e/access.spec.ts` |
-| Header, home and moving between screens (unsaved changes warning) | `src/app/Shell.tsx` | `e2e/store.spec.ts` |
+| Header, moving between screens (unsaved changes warning); the brand goes to Inicio | `src/app/Shell.tsx` | `e2e/store.spec.ts`, `e2e/dashboard.spec.ts` |
+| "Inicio" (empty address): jobs to deliver, cash, low stock and last backup, read in one transaction; each figure comes from the function of its list or closing | `src/modules/dashboard/` | `test/dashboard.test.ts`, `browser-tests/dashboard.spec.ts`, `e2e/dashboard.spec.ts` |
 | Addresses of the pages (`parseRoute`) | `src/app/routes.ts` | `test/routes.test.ts` |
 | Backup notices under the header | `src/app/BackupNotices.tsx` | `e2e/drive.spec.ts` |
 | Store name, WhatsApp, time zone, logo and colors; Configuración | `src/modules/store/` | `test/store.test.ts`, `browser-tests/sync.spec.ts`, `e2e/store.spec.ts` |
 | Patients: validation, age, search, creating and editing | `src/modules/patients/` | `test/patients.test.ts`, `browser-tests/patients.spec.ts`, `browser-tests/sync.spec.ts` |
-| Patient screens: list and search (home), record, register and edit; their addresses and history | `src/modules/patients/screens/`, `src/app/Shell.tsx`, `src/app/history.ts` | `e2e/patients.spec.ts` |
+| Patient screens: list and search (`#pacientes`), record, register and edit; their addresses and history | `src/modules/patients/screens/`, `src/app/Shell.tsx`, `src/app/history.ts` | `e2e/patients.spec.ts` |
 | Registration without a server: link, message and reading it back | `src/modules/patients/registration.ts` | `test/registration.test.ts` |
 | Public registration page (`/registro`, second Vite entry; never loads the database) | `registro.html`, `src/app/registration.tsx`, `src/modules/patients/screens/Registration.tsx` | `e2e/registration.spec.ts` |
 | Sending the link and pasting the reply in "Nuevo paciente"; fields shared by both forms | `src/modules/patients/screens/RegistrationTools.tsx`, `PatientFields.tsx` | same |
@@ -38,6 +39,7 @@ Which file corresponds to each thing. Updated when each stage closes.
 | "Caja" (expected cash, last count, history, money in or out, counting; `#dinero/caja`) and "Cierres" (week or month, the period in the address; `#dinero/cierres`) | `src/modules/closings/screens/`, `src/app/routes.ts` | `e2e/closings.spec.ts`, `test/routes.test.ts` |
 | Money: showing whole cents, reading what is typed in pesos and the payment methods | `src/shared/money.ts` | `test/money.test.ts` |
 | List beside its detail (patients, inventory, sales and money): focus, place in the list, rows drawn, layout | `src/common/useListDetail.ts`, `list-detail.css`, `nav.ts`, `useFocusFirstError.ts` | `e2e/patients.spec.ts`, `e2e/inventory.spec.ts` |
+| Reading for a screen, with its retry (`useRead`) | `src/common/useRead.ts` | `e2e/closings.spec.ts`, `e2e/dashboard.spec.ts` |
 | Today in the store's time zone (set from Configuración; `src/app/main.tsx` hands it over) and long dates for screens | `src/common/dates.ts` | `test/store.test.ts`, `e2e/store.spec.ts` |
 | Failed writes without the typed data in the error (`quietWrite`) | `src/core/database/errors.ts` | `browser-tests/patients.spec.ts`, `browser-tests/exams.spec.ts` |
 | Whole tables `(id, data)`: reading, inserting and editing against what was opened (`wholeTable`); used by exams and inventory | `src/core/database/wholeTable.ts` | `browser-tests/exams.spec.ts` |

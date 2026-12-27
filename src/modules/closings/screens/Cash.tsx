@@ -13,7 +13,7 @@ import { listCash } from "../use-cases";
 import { CountForm, MovementForm } from "./CashForms";
 import "./closings.css";
 import { differenceWords } from "./words";
-import { useRead } from "./useRead";
+import { useRead } from "../../../common/useRead";
 
 export function Cash({ database, version, page, nav, onDirty }: {
   database: Database;

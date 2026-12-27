@@ -19,5 +19,12 @@ export const today = () => todayIn(zone ?? Intl.DateTimeFormat().resolvedOptions
 const long = new Intl.DateTimeFormat("es-MX", { dateStyle: "long", timeZone: "UTC" });
 export const longDate = (date: string) => long.format(new Date(date));
 
+const short = new Intl.DateTimeFormat("es-MX", { day: "numeric", month: "short", timeZone: "UTC" });
+/** "28 dic", for a narrow column. */
+export const shortDate = (date: string) => short.format(new Date(date));
+
+const month = new Intl.DateTimeFormat("es-MX", { month: "long", timeZone: "UTC" });
+export const monthWord = (date: string) => month.format(new Date(date));
+
 /** A moment, in the store's time zone. */
 export const dateTime = (time: string) => new Intl.DateTimeFormat("es-MX", { dateStyle: "long", timeStyle: "short", timeZone: zone }).format(new Date(time));

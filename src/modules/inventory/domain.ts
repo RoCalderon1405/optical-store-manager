@@ -124,6 +124,10 @@ export function stockByProduct(changes: readonly { productId: string; quantity: 
 
 export const isLow = ({ active, minimum }: ProductDraft, stock: number) => active && minimum > 0 && stock <= minimum;
 
+export type ProductFilter = "low" | "off";
+/** The address of the list with each filter on. */
+export const PRODUCT_LISTS = { low: "#inventario/bajos", off: "#inventario/desactivados" } as const satisfies Record<ProductFilter, string>;
+
 /** Every typed word has to be in the SKU, category, description or model, in any order. */
 export function searchProducts<T extends ProductDraft>(typed: string, list: T[]): T[] {
   const words = plain(typed).split(/\s+/).filter(Boolean);

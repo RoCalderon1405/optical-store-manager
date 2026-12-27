@@ -62,7 +62,7 @@ test("first run, reload, unlock, block and forgotten password", async ({ page })
   await field(page, "Últimos 4 caracteres del código").fill(code.slice(-4).toLowerCase());
   await press(page, "Guardar y entrar");
   await expect(page.getByRole("heading", { name: "Configura tu óptica" })).toBeVisible();
-  await expect(page.locator(".patients :focus")).toHaveCount(1);
+  await expect(heading(page, "¿Quién está enfrente?")).toBeFocused();
   await shot(page, "4-open");
 
   await page.reload();

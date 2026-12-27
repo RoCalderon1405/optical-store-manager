@@ -6,7 +6,7 @@ import type { Nav } from "../../../common/nav";
 import { useListDetail } from "../../../common/useListDetail";
 import type { Database } from "../../../core/database/connection";
 import { pesos } from "../../../shared/money";
-import { type MovementDraft, repeatedSkus, searchProducts } from "../domain";
+import { type MovementDraft, PRODUCT_LISTS, type ProductFilter, repeatedSkus, searchProducts } from "../domain";
 import { listProducts } from "../use-cases";
 import { ImportScreen } from "./ImportScreen";
 import { MovementForm } from "./MovementForm";
@@ -14,21 +14,23 @@ import { ProductForm } from "./ProductForm";
 import { ProductRecord, StockNote } from "./ProductRecord";
 import "./inventory.css";
 
-type Filter = "low" | "off";
-
-export function Inventory({ database, version, page, id, nav, onDirty }: {
+export function Inventory({ database, version, page, id, filter: asked, nav, onDirty }: {
   database: Database;
   /** Grows when data came from a backup. */
   version: number;
   page: "inventory" | "import" | "product-new" | "product" | "product-edit" | "movement";
   id?: string;
+  /** The filter the address of the list says. */
+  filter?: ProductFilter;
   nav: Nav;
   onDirty: (dirty: boolean) => void;
 }) {
   const [data, setData] = useState<Awaited<ReturnType<typeof listProducts>>>();
   const [failed, setFailed] = useState(false);
   const [q, setQ] = useState("");
-  const [filter, setFilter] = useState<Filter>();
+  const [filter, setFilter] = useState(asked);
+  // On the list the address says the filter; on a product it stays as it was.
+  if (page === "inventory" && filter !== asked) setFilter(asked);
   /** What the movement form starts with: the button that was pressed. */
   const [kind, setKind] = useState<MovementDraft["kind"]>("Entrada");
 
@@ -50,7 +52,12 @@ export function Inventory({ database, version, page, id, nav, onDirty }: {
     atList: page === "inventory", keepsList: page === "inventory" || page === "product",
   });
   const type = (text: string) => { setQ(text); restart(); };
-  const toggle = (next: Filter) => { setFilter((f) => (f === next ? undefined : next)); restart(); };
+  const show = (next?: ProductFilter) => {
+    restart();
+    if (page === "inventory") nav.replace(next ? PRODUCT_LISTS[next] : "#inventario");
+    else setFilter(next);
+  };
+  const toggle = (next: ProductFilter) => show(filter === next ? undefined : next);
 
   const rows = useMemo(() => (
     <ul className="rows products">
@@ -158,7 +165,7 @@ export function Inventory({ database, version, page, id, nav, onDirty }: {
         </div>
         <div className="count">
           <Heading tabIndex={-1}>Productos {data && <span>{found.length}</span>}</Heading>
-          {(q || filter) && <button type="button" onClick={() => { type(""); setFilter(undefined); search.current?.focus(); }}>Ver todos</button>}
+          {(q || filter) && <button type="button" onClick={() => { type(""); show(); search.current?.focus(); }}>Ver todos</button>}
         </div>
         <div className="results">
           {failed ? (

@@ -277,8 +277,9 @@ test("a store not set up is sent to Configuración by one button, asking before 
   await field(page, "Nombre").fill(STORE);
   await press(page, "Guardar");
   await expect(page.getByRole("status", { name: "Avisos" })).toContainText("Cambios guardados");
+  // Back to the form it was opened from.
   await press(page, "‹ Volver");
-  await press(page, "Nuevo paciente");
+  await expect(heading(page, "Nuevo paciente")).toBeVisible();
   await expect(explanation).toBeVisible();
   await expect(setup).toHaveCount(1);
   await expect(page.locator(".registration-tools").getByRole("button", { name: "Ir a Configuración" })).toBeVisible();

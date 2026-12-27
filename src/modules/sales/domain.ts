@@ -300,6 +300,8 @@ export const cancelSchema = (today: string) =>
 /* What the screens say and suggest. */
 
 export type SaleFilter = "owed" | "overdue" | "pending";
+/** The address of the list with each filter on. */
+export const SALE_LISTS = { owed: "#ventas/con-adeudo", overdue: "#ventas/vencidas", pending: "#ventas/por-entregar" } as const satisfies Record<SaleFilter, string>;
 type Listed = { folio: string; patientId: string | null; owed: number; overdue: number; status: ReturnType<typeof statusOf> };
 
 export function inFilter({ owed, overdue, status }: Listed, filter: SaleFilter) {

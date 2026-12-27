@@ -1,8 +1,11 @@
 /** The addresses of what is seen once unlocked. */
+import { PRODUCT_LISTS, type ProductFilter } from "../modules/inventory/domain";
+import { SALE_LISTS, type SaleFilter } from "../modules/sales/domain";
 import { isDate } from "../shared/validation";
 
 export const SETTINGS = "#configuracion";
 export const BACKUP = "#respaldo";
+export const PATIENTS = "#pacientes";
 export const INVENTORY = "#inventario";
 export const SALES = "#ventas";
 export const MONEY = "#dinero";
@@ -22,10 +25,10 @@ const SALE_PAGES = {
 } as const;
 export type SalePage = "sales" | "sale-new" | "sale" | (typeof SALE_PAGES)[keyof typeof SALE_PAGES];
 /** `id` is the sale's, except on "sale-new", where it is the patient the sale starts with. */
-export type SalesRoute = { page: SalePage; id?: string; examId?: undefined };
+export type SalesRoute = { page: SalePage; id?: string; examId?: undefined; filter?: SaleFilter };
 export const isSalesRoute = (route: Route): route is SalesRoute => /^(sale|warranty)/.test(route.page);
 
-export type InventoryRoute = { page: "inventory" | "import" | "product-new" | "product" | "product-edit" | "movement"; id?: string; examId?: undefined };
+export type InventoryRoute = { page: "inventory" | "import" | "product-new" | "product" | "product-edit" | "movement"; id?: string; examId?: undefined; filter?: ProductFilter };
 export const isInventoryRoute = (route: Route): route is InventoryRoute => /^(inventory|import|product|movement)/.test(route.page);
 
 export type MoneyPage = "expenses" | "expense-new" | "expense" | "expense-edit" | "fixed-list" | "fixed-new" | "fixed" | (typeof FIXED_PAGES)[keyof typeof FIXED_PAGES];
@@ -42,7 +45,7 @@ const CASH_PAGES = { "#dinero/caja": "cash", "#dinero/caja/movimiento": "cash-mo
 const CLOSING = /^#dinero\/cierres\/(?:semana\/(2\d{3}-\d\d-\d\d)|mes\/(2\d{3}-\d\d))$/;
 
 export type Route =
-  | { page: "home" | "new" | "settings" | "backup"; id?: undefined; examId?: undefined }
+  | { page: "home" | "patients" | "new" | "settings" | "backup"; id?: undefined; examId?: undefined }
   | InventoryRoute
   | SalesRoute
   | MoneyRoute
@@ -54,11 +57,14 @@ export function parseRoute(hash: string): Route | undefined {
   if (!hash) return { page: "home" };
   if (hash === SETTINGS) return { page: "settings" };
   if (hash === BACKUP) return { page: "backup" };
+  if (hash === PATIENTS) return { page: "patients" };
   if (hash === "#paciente-nuevo") return { page: "new" };
   if (hash === INVENTORY) return { page: "inventory" };
+  for (const [filter, address] of Object.entries(PRODUCT_LISTS)) if (hash === address) return { page: "inventory", filter: filter as ProductFilter };
   if (hash === "#inventario/importar") return { page: "import" };
   if (hash === "#producto-nuevo") return { page: "product-new" };
   if (hash === SALES) return { page: "sales" };
+  for (const [filter, address] of Object.entries(SALE_LISTS)) if (hash === address) return { page: "sales", filter: filter as SaleFilter };
   if (hash === MONEY) return { page: "expenses" };
   if (hash === "#dinero/gasto-nuevo") return { page: "expense-new" };
   if (hash === "#dinero/fijos") return { page: "fixed-list" };
@@ -87,7 +93,7 @@ export function parseRoute(hash: string): Route | undefined {
   return { page: !rest ? "record" : rest === "editar" ? "edit" : "exam", id: id!, examId };
 }
 
-/** The address on screen; an unknown one is cleared and shows home. */
+/** The address on screen; an unknown one is cleared and shows Inicio. */
 export function readRoute(): Route {
   const route = parseRoute(location.hash);
   if (route) return route;

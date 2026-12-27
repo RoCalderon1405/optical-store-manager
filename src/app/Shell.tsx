@@ -1,4 +1,4 @@
-/** What is seen once unlocked: the header, the patients, the sales, the inventory, the money, Configuración and Respaldo, each with its address. */
+/** What is seen once unlocked: the header, Inicio, the patients, the sales, the inventory, the money, Configuración and Respaldo, each with its address. */
 import { type MouseEvent, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "../common/Button";
 import { Dialog } from "../common/Dialog";
@@ -10,6 +10,7 @@ import { DRIVE_SCOPE, forgetToken, hasPermission } from "../core/google/auth";
 import { createDrive } from "../core/google/drive";
 import { Backup } from "../modules/backup/screens/Backup";
 import { createBackupSession } from "../modules/backup/use-cases";
+import { Home } from "../modules/dashboard/screens/Home";
 import { ExamForm } from "../modules/exams/screens/ExamForm";
 import { ExamSection, ExamValue } from "../modules/exams/screens/ExamSection";
 import { registrationLink } from "../modules/patients/registration";
@@ -32,7 +33,7 @@ import { loadStore } from "../modules/store/use-cases";
 import { BackupNotices } from "./BackupNotices";
 import { backOr, go, leave, replace } from "./history";
 import { applyUpdate, UpdateNotice } from "./offline";
-import { BACKUP, INVENTORY, isClosingsRoute, isInventoryRoute, isMoneyRoute, isSalesRoute, MONEY, readRoute, SALES, SETTINGS } from "./routes";
+import { BACKUP, INVENTORY, isClosingsRoute, isInventoryRoute, isMoneyRoute, isSalesRoute, MONEY, parseRoute, PATIENTS, readRoute, SALES, SETTINGS } from "./routes";
 
 export function Shell({ database, keys, onKeys, store, onStore, lock }: {
   database: Database;
@@ -47,6 +48,9 @@ export function Shell({ database, keys, onKeys, store, onStore, lock }: {
   /** Grows when a backup brought data: what is on screen is read again. */
   const [version, setVersion] = useState(0);
   const [route, setRoute] = useState(readRoute);
+  /** Typed in the search of Inicio, on its way to Pacientes. Never in the address. */
+  const [query, setQuery] = useState("");
+  const onQueryTaken = useCallback(() => setQuery(""), []);
   /** What to do if the person accepts losing what was not saved. */
   const [leaving, setLeaving] = useState<() => void>();
   const dirty = useRef(false);
@@ -69,12 +73,17 @@ export function Shell({ database, keys, onKeys, store, onStore, lock }: {
   /** Runs `action` now, or after asking if there are unsaved changes. */
   const guard = (action: () => void) => (unsaved() ? setLeaving(() => action) : action());
   const home = () => backOr("", go);
-  const nav: Nav = { go, replace, leave, guard, home, saved: (hash) => backOr(hash, replace) };
-  const inventoryHome = () => backOr(INVENTORY, go);
-  const salesHome = () => backOr(SALES, go);
+  /** Back to the list of a section, with the filter it had if it is the entry behind. */
+  const backToList = (page: "sales" | "inventory", hash: string) =>
+    (parseRoute(history.state.from ?? "?")?.page === page ? history.back() : go(hash));
+  const inventoryHome = () => backToList("inventory", INVENTORY);
+  const salesHome = () => backToList("sales", SALES);
+  const patientsHome = () => backOr(PATIENTS, go);
+  const nav: Nav = { go, replace, leave, guard, home: patientsHome, saved: (hash) => backOr(hash, replace) };
   const sales = isSalesRoute(route);
   const inventory = isInventoryRoute(route);
   const money = isMoneyRoute(route);
+  const patients = !sales && !inventory && !money && !settings && !backup && route.page !== "home";
 
   useEffect(() => {
     // The browser has already moved: with unsaved changes, undo the jump and ask.
@@ -116,16 +125,27 @@ export function Shell({ database, keys, onKeys, store, onStore, lock }: {
     url: registrationLink(location.origin, { name: store.name, phone: store.phone, ...(store.brand && { primary: store.brand.primary, accent: store.brand.accent }) }),
   } : undefined;
 
+  const setupNotice = store.name === null && (
+    <div className="setup-notice">
+      <h2>Configura tu óptica</h2>
+      <p>Pon el nombre, el logo y los colores.</p>
+      <Button onClick={() => guard(() => go(SETTINGS))}>Ir a Configuración</Button>
+    </div>
+  );
+
   const brandHome = (e: MouseEvent) => { e.preventDefault(); if (route.page !== "home") guard(home); };
   const openSettings = () => { if (!settings) guard(() => go(SETTINGS)); };
 
   return (
     <div className="shell">
       <header>
-        <a href="." className="shell-brand" onClick={brandHome} aria-label={`${store.name ?? "Gestor óptica"}, inicio`}><BrandMark store={store} /></a>
+        <a href="." className="shell-brand" onClick={brandHome} aria-label={`${store.name ?? "Gestor óptica"}, inicio`} aria-current={route.page === "home" ? "page" : undefined}>
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 11.5 12 4l9 7.5M5.5 10v10h13V10M10 20v-5h4v5" /></svg>
+          <BrandMark store={store} />
+        </a>
         {/* The sections get their own row where they do not fit beside the rest; more will come. */}
         <nav aria-label="Secciones">
-          <button type="button" onClick={() => { if (route.page !== "home") guard(home); }} aria-current={settings || backup || inventory || sales || money ? undefined : "page"}>Pacientes</button>
+          <button type="button" onClick={() => { if (route.page !== "patients") guard(patientsHome); }} aria-current={patients ? "page" : undefined}>Pacientes</button>
           <button type="button" onClick={() => { if (route.page !== "sales") guard(salesHome); }} aria-current={sales ? "page" : undefined}>Ventas</button>
           <button type="button" onClick={() => { if (route.page !== "inventory") guard(inventoryHome); }} aria-current={inventory ? "page" : undefined}>Inventario</button>
           <button type="button" onClick={() => { if (route.page !== "expenses") guard(() => backOr(MONEY, go)); }} aria-current={money ? "page" : undefined}>Dinero</button>
@@ -139,7 +159,7 @@ export function Shell({ database, keys, onKeys, store, onStore, lock }: {
       <BackupNotices status={status} backup={backup} onBackup={() => guard(() => go(BACKUP))} />
       {route.page === "settings" ? (
         <main className="page">
-          <Button variant="text" className="back" onClick={() => guard(home)}>‹ Volver</Button>
+          <Button variant="text" className="back" onClick={() => guard(() => leave(""))}>‹ Volver</Button>
           <h1 ref={heading} tabIndex={-1}>Configuración</h1>
           <Settings database={database} store={store} onSaved={onStore} onDirty={onDirty} onBackup={() => guard(() => go(BACKUP))} />
           <FeeSettings database={database} version={version} onDirty={onFeesDirty} />
@@ -157,7 +177,7 @@ export function Shell({ database, keys, onKeys, store, onStore, lock }: {
             }} />
         </main>
       ) : isSalesRoute(route) ? (
-        <Sales database={database} store={store} version={version} page={route.page} id={route.id} nav={{ ...nav, home: salesHome }} onDirty={onDirty} />
+        <Sales database={database} store={store} version={version} page={route.page} id={route.id} filter={route.filter} nav={{ ...nav, home: salesHome }} onDirty={onDirty} />
       ) : isClosingsRoute(route) ? (
         route.page.startsWith("cash")
           ? <Cash database={database} version={version} page={route.page} nav={nav} onDirty={onDirty} />
@@ -165,9 +185,12 @@ export function Shell({ database, keys, onKeys, store, onStore, lock }: {
       ) : isMoneyRoute(route) ? (
         <Money database={database} version={version} page={route.page} id={route.id} nav={{ ...nav, home: () => backOr(route.page.startsWith("fixed") ? `${MONEY}/fijos` : MONEY, go) }} onDirty={onDirty} />
       ) : isInventoryRoute(route) ? (
-        <Inventory database={database} version={version} page={route.page} id={route.id} nav={{ ...nav, home: inventoryHome }} onDirty={onDirty} />
+        <Inventory database={database} version={version} page={route.page} id={route.id} filter={route.filter} nav={{ ...nav, home: inventoryHome }} onDirty={onDirty} />
+      ) : route.page === "home" ? (
+        <Home database={database} version={version} lastBackup={status.last?.time} notice={setupNotice} go={go}
+          onSearch={(typed) => { setQuery(typed); go(PATIENTS); }} />
       ) : (
-        <Patients database={database} version={version} page={route.page} id={route.id} examId={route.examId} nav={nav} onDirty={onDirty} invite={invite} onSetup={openSettings} exams={(patient) => {
+        <Patients database={database} version={version} page={route.page} id={route.id} examId={route.examId} nav={nav} onDirty={onDirty} invite={invite} onSetup={openSettings} query={query} onQueryTaken={onQueryTaken} exams={(patient) => {
           const record = `#paciente/${patient.id}`;
           return route.page === "exam" ? (
             <ExamForm key={`${patient.id}-${route.examId}`} database={database} patient={patient} examId={route.examId} onDirty={onDirty} guard={guard}
@@ -177,13 +200,7 @@ export function Shell({ database, keys, onKeys, store, onStore, lock }: {
           );
         }} sales={(patient) => (
           <PatientSales key={patient.id} database={database} version={version} patientId={patient.id} onNew={() => go(`#venta-nueva/${patient.id}`)} />
-        )} notice={store.name === null && (
-          <div className="setup-notice">
-            <h2>Configura tu óptica</h2>
-            <p>Pon el nombre, el logo y los colores.</p>
-            <Button onClick={openSettings}>Ir a Configuración</Button>
-          </div>
-        )} />
+        )} notice={setupNotice} />
       )}
       <Dialog open={!!leaving} onClose={() => setLeaving(undefined)} title="¿Salir sin guardar?">
         <p>Perderás los cambios que no has guardado.</p>

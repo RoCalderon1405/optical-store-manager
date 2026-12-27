@@ -10,7 +10,7 @@ import { pesos } from "../../../shared/money";
 import { activeMethods, beside, monthOf, type Period, weekOf } from "../domain";
 import { readClosing } from "../use-cases";
 import "./closings.css";
-import { useRead } from "./useRead";
+import { useRead } from "../../../common/useRead";
 
 type Closing = Awaited<ReturnType<typeof readClosing>>;
 

@@ -6,6 +6,9 @@ import { insertPatient, readPatient, readPatients, writePatient } from "./reposi
 
 export const listPatients = (database: Database): Promise<Patient[]> => readPatients(database);
 
+/** For whoever needs one inside its own transaction. */
+export const findPatient = readPatient;
+
 /** For whoever refers to a patient inside its own transaction. */
 export const hasPatient = async (tx: Transaction, id: string) => !!(await readPatient(tx, id));
 

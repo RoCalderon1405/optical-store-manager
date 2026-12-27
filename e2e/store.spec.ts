@@ -1,6 +1,6 @@
 /** Name, brand and Configuración under the production headers. Fictional store and logos. */
 import { expect, test, type Page } from "@playwright/test";
-import { captureDatabase, createAccess, field, heading, PASSWORD, press, register, secret, watch, write } from "./helpers";
+import { captureDatabase, createAccess, field, heading, PASSWORD, press, register, secret, toPatients, watch, write } from "./helpers";
 
 const NAME = "Óptica Horizonte";
 const COLOR_LOGO = "disenos/public/logos/horizonte-color.svg";
@@ -302,6 +302,7 @@ test("the store's time zone decides which day is today, survives locking and can
   };
   const examDate = async () => {
     await page.getByRole("link", { name: "Gestor óptica, inicio" }).or(page.getByRole("link", { name: `${NAME}, inicio` })).click();
+    await toPatients(page);
     await page.getByRole("link", { name: /Persona Ficticia/ }).click();
     await press(page, "Nuevo examen");
     return page.getByLabel("Fecha del examen");

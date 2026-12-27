@@ -124,7 +124,7 @@ test("record, view, edit and a second exam; kept after reloading and locking", a
   await expect(older.locator("summary")).toHaveText(["Examen del 2 de febrero de 2025", "Examen del 1 de julio de 2024"]);
   // Back does not return to a form.
   await page.goBack();
-  await expect(page).not.toHaveURL(/#/);
+  await expect(page).toHaveURL(/#pacientes$/);
   await page.goForward();
 
   await reopen(page);
