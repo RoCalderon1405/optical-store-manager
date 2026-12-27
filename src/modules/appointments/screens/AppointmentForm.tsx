@@ -2,6 +2,7 @@
 import { Form } from "@base-ui/react/form";
 import { type ChangeEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "../../../common/Button";
+import { Checkbox } from "../../../common/Checkbox";
 import { today } from "../../../common/dates";
 import { Field } from "../../../common/Field";
 import { errorsOf, FormEnd, useSave } from "../../../common/form";
@@ -14,11 +15,14 @@ import { useOpened } from "../../../common/useOpened";
 import { useRead } from "../../../common/useRead";
 import { useToday } from "../../../common/useToday";
 import type { Database } from "../../../core/database/connection";
+import { isConfigured } from "../../../core/google/auth";
+import { email } from "../../../shared/validation";
 import { type Patient, searchPatients } from "../../patients/domain";
 import { listPatients } from "../../patients/use-cases";
 import { type Appointment, appointmentData, appointmentSchema } from "../domain";
 import { createAppointment, findAppointment, updateAppointment } from "../use-cases";
 import { AppointmentValue } from "./AppointmentValue";
+import { sendAfterSave } from "./Invitations";
 
 const DURATIONS = [15, 20, 30, 45, 60, 90];
 
@@ -60,15 +64,15 @@ export function AppointmentForm(props: Props) {
   return <Fields {...props} patients={data.patients} appointment={data.appointment} onRead={async () => setAgain((n) => n + 1)} />;
 }
 
-/** As it is in the fields. */
-const typed = (a: Appointment) => ({ patientId: a.patientId, date: a.date, start: a.start, minutes: a.minutes, reason: a.reason });
+/** As it is in the fields. `invite` is null in a new one until the person touches it: it follows the patient. */
+const typed = (a: Appointment) => ({ patientId: a.patientId, date: a.date, start: a.start, minutes: a.minutes, reason: a.reason, invite: a.invite as boolean | null });
 
 function Fields({ database, patients, appointment, patientId, date, nav, onDirty, onRead }: Props & { patients: Patient[]; appointment?: Appointment; onRead: () => Promise<void> }) {
   // Made when the form opens: saving it twice books one.
   const [newId] = useState(() => crypto.randomUUID());
   const { opened, draft, setDraft, dirty, stale, forget, refused } = useOpened({
     current: appointment, data: appointmentData, typed, onRead,
-    blank: () => ({ patientId: patients.some((p) => p.id === patientId) ? patientId! : "", date: date ?? today(), start: "", minutes: 30, reason: "" }),
+    blank: () => ({ patientId: patients.some((p) => p.id === patientId) ? patientId! : "", date: date ?? today(), start: "", minutes: 30, reason: "", invite: null as boolean | null }),
     read: (before) => findAppointment(database, before.id),
   });
   const form = useRef<HTMLFormElement>(null);
@@ -81,18 +85,24 @@ function Fields({ database, patients, appointment, patientId, date, nav, onDirty
   const bind = (key: "date" | "start" | "reason") => ({
     name: key, value: draft[key], autoComplete: "off", onChange: (e: ChangeEvent<HTMLInputElement>) => set({ [key]: e.target.value }),
   });
+  const hasEmail = email.safeParse(patients.find((p) => p.id === draft.patientId)?.email).success;
+  // A stored one stays as it is until the person changes it, even without an email or without Google.
+  const invite = opened ? draft.invite ?? opened.invite : isConfigured() && hasEmail && (draft.invite ?? true);
   const durations = [...new Set([...DURATIONS, draft.minutes])].sort((a, b) => a - b);
 
   function save() {
-    const found = errorsOf(appointmentSchema.safeParse({ ...draft, status: "Programada" }).error);
+    const value = { ...draft, invite };
+    const found = errorsOf(appointmentSchema.safeParse({ ...value, status: "Programada" }).error);
     if (!draft.date) found.date = "Escribe la fecha";
     if (!draft.start) found.start = "Escribe la hora de inicio";
     if (Object.keys(found).length) return setErrors(found);
     forget();
     void run(async () => {
-      // The status and whether to invite stay as they are stored.
-      const saved = opened ? await updateAppointment(database, opened.id, opened, draft) : await createAppointment(database, { ...draft, id: newId });
+      // The status stays as it is stored.
+      const saved = opened ? await updateAppointment(database, opened.id, opened, value) : await createAppointment(database, { ...value, id: newId });
       notify(opened ? "Cambios guardados" : "Cita guardada");
+      // Not awaited: saving never waits for Google.
+      sendAfterSave(database, saved.id);
       // If the form is already gone, the unsaved flag belongs to whatever is open now.
       if (!alive.current) return;
       onDirty(false);
@@ -117,6 +127,16 @@ function Fields({ database, patients, appointment, patientId, date, nav, onDirty
           {errors.minutes && <p role="alert" className="ui-error">{errors.minutes}</p>}
         </div>
         <Field {...bind("reason")} label="Motivo (opcional)" hint="Se queda en la app: nunca se envía." />
+        {isConfigured() && (
+          <div className="mt-4">
+            <Checkbox label="Enviar invitación por correo" checked={invite} disabled={!hasEmail} aria-describedby="invite-hint"
+              onChange={(e) => set({ invite: e.target.checked })} />
+            <p id="invite-hint" className="ui-hint">
+              {hasEmail ? "El correo solo dice la óptica, la fecha, la hora y la dirección; nunca el motivo."
+                : draft.patientId ? "El paciente no tiene un correo válido: agrégalo en su ficha." : "Elige primero al paciente."}
+            </p>
+          </div>
+        )}
         {stale && (
           <StaleNotice message={stale.message}>
             <p>Paciente: <b>{nameOf(stale.now.patientId) ?? "Paciente"}</b></p>

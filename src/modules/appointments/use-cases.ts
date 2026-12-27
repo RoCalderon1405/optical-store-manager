@@ -6,6 +6,7 @@
  */
 import type { Database, Transaction } from "../../core/database/connection";
 import { GoogleError } from "../../core/google/auth";
+import { email } from "../../shared/validation";
 import type { Calendar, CalendarEvent } from "../../core/google/calendar";
 import type { Patient } from "../patients/domain";
 import { findPatient, hasPatient } from "../patients/use-cases";
@@ -184,6 +185,42 @@ export function sendInvitation(context: Sending, id: string, { force = false } =
   const result = sending.then(() => send(context, id, force));
   sending = result.catch(() => {});
   return result;
+}
+
+export type InvitationStatus = {
+  /** "none": nothing was asked of Google and there is nothing to tell it. "cancelled": the cancellation is there. */
+  state: "pending" | "different" | "sent" | "cancelled" | "none";
+  /** What sending would tell the patient. */
+  kind?: "invitation" | "change" | "cancellation";
+  /** Scheduled and not past, without invitation: it can be asked for. */
+  canAsk: boolean;
+  /** Asked for, but the patient has no valid email. */
+  noEmail: boolean;
+};
+
+/** Of one appointment, as far as this device knows. Nothing when there is no such appointment. */
+export function invitationStatus(database: Database, id: string, when: When): Promise<InvitationStatus | undefined> {
+  return database.db.transaction(async (tx) => {
+    const row = await readAppointmentRow(tx, id);
+    const [a] = row ? appointments.readable([row]).values : [];
+    if (!a) return undefined;
+    const mail = (await findPatient(tx, a.patientId))?.email ?? "";
+    const valid = email.safeParse(mail).success;
+    const open = a.status === "Programada" && a.date >= when.today;
+    const asking = { canAsk: open && !a.invite && valid, noEmail: open && a.invite && !valid };
+    const pending = await due(tx, a, when);
+    if (pending) {
+      const { note, invitation, print } = pending;
+      return {
+        ...asking,
+        state: note.different === print ? "different" : "pending",
+        kind: !invitation ? "cancellation" : note.sent && note.sent !== CANCELLED ? "change" : "invitation",
+      };
+    }
+    const note = await readNote(tx, id);
+    const wanted = wantedInvitation(a, mail, when.today, !!(note.sent || note.trying));
+    return { ...asking, state: wanted === undefined ? "none" : wanted === "none" ? "cancelled" : "sent" };
+  });
 }
 
 export type PendingInvitation = ListedAppointment & { state: "pending" | "different" };

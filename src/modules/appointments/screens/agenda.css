@@ -31,7 +31,7 @@
 .agenda-nothing { padding: var(--s2) 0; color: var(--gris); font-size: var(--t1); }
 .shell .page.agenda[data-view="week"] { max-width: 1240px; }
 /* Only the days use the whole width: the controls keep that of the day view. */
-.agenda > :is(.subnav, .agenda-head, .agenda-actions) { max-width: 560px; }
+.agenda > :is(.subnav, .agenda-head, .agenda-actions, .agenda-invitations) { max-width: 560px; }
 /* Seven columns only where a name still reads; otherwise the days go one under the other. */
 @container (min-width: 1000px) {
   .agenda-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); column-gap: var(--s3); align-items: start; }
@@ -57,6 +57,14 @@
 .agenda-notice .ui-button { text-align: center; }
 .agenda-notice .ui-hint { margin-top: var(--s2); }
 .agenda-notice .ui-hint a { color: var(--acento); font-weight: 700; text-decoration: underline; }
+
+/* Invitations: what is left to email, in the agenda, and the state of one in its record. */
+.agenda-notice > p, .agenda-notice > .ui-button, .agenda-invitations > * + * { margin-top: var(--s2); }
+.agenda-notice a:not(.ui-button), .agenda-invitations a { color: var(--acento); font-weight: 700; text-decoration: underline; }
+.agenda-invitations:has(> :not(:empty)) { margin-top: var(--s3); padding: var(--s3); border: 1.5px solid var(--primario); border-radius: 10px; background: var(--suave); }
+.agenda-invitations > :empty { margin: 0; }
+.agenda-invitations a { display: inline-flex; align-items: center; min-height: 44px; }
+.agenda-invitations > .ui-button { width: 100%; }
 
 .appointment-form section { margin-top: var(--s4); }
 .appointment-form section h2 { font-weight: 700; }

@@ -10,6 +10,20 @@ export const field = (page: Page, name: string) => page.getByRole("textbox", { n
 export const secret = (page: Page, name: string) => page.getByLabel(name, { exact: true });
 export const press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();
 
+/** What the person does in Google's window. */
+export type Answer = "grant" | "deny" | "nothing";
+/** Google's permission page, simulated: it goes back to /google with `token` and what was asked. */
+export const simulateSignIn = (context: BrowserContext, token: () => string, answer: () => Answer) =>
+  context.route("https://accounts.google.com/**", (route) => {
+    const asked = new URL(route.request().url()).searchParams;
+    if (answer() === "nothing") return route.fulfill({ contentType: "text/html", body: "<p>Google simulado</p>" });
+    const reply = new URLSearchParams({
+      state: asked.get("state")!,
+      ...(answer() === "deny" ? { error: "access_denied" } : { access_token: token(), expires_in: "3600", scope: asked.get("scope")! }),
+    });
+    return route.fulfill({ status: 302, headers: { location: `${asked.get("redirect_uri")}#${reply}` } });
+  });
+
 /** Collects console errors, uncaught errors and CSP violations of the page. */
 export async function watch(page: Page) {
   const problems: string[] = [];

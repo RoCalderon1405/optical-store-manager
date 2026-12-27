@@ -15,6 +15,7 @@ import { contactPhone } from "../../patients/domain";
 import type { Store } from "../../store/domain";
 import { calendarLink, endOf, reminderText, type Status } from "../domain";
 import { findAppointment, type ListedAppointment, updateAppointment } from "../use-cases";
+import { InvitationSection, sendAfterSave } from "./Invitations";
 import { dayAddress } from "./words";
 
 /** The button that leads to each status, and what is said after. */
@@ -53,6 +54,7 @@ export function AppointmentRecord({ database, store, version, id, nav, onDirty }
     void save.run(async () => {
       await updateAppointment(database, found.id, found, { status });
       notify(TO[status][1]);
+      sendAfterSave(database, found.id);
       setChanges((n) => n + 1);
       setAsking(false);
       // The button that was pressed is gone.
@@ -115,6 +117,7 @@ export function AppointmentRecord({ database, store, version, id, nav, onDirty }
           {!store.address && <p className="ui-hint">Agrega la dirección en <a href="#configuracion">Configuración</a> para que vaya en el mensaje.</p>}
         </section>
       )}
+      <InvitationSection database={database} appointment={a} version={version} onChanged={() => setChanges((n) => n + 1)} />
       <Dialog open={asking} onClose={() => { if (!save.saving) setAsking(false); }} title="¿Cancelar la cita?" finalFocus={() => heading.current}>
         <p className="mt-3">El horario queda libre. La cita se sigue viendo en la agenda como cancelada.</p>
         <div className="form-actions">

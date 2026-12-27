@@ -9,6 +9,7 @@ import type { Database } from "../../../core/database/connection";
 import { beside, weekOf } from "../../closings/domain";
 import { endOf, overlapping, takesTime } from "../domain";
 import { type ListedAppointment, listAppointments } from "../use-cases";
+import { PendingInvitations } from "./Invitations";
 import { dayAddress, newAddress, UNREADABLE, weekAddress } from "./words";
 
 const dayOf = (date: string) => ({ from: date, to: date });
@@ -67,6 +68,7 @@ export function Agenda({ database, version, week, date, nav }: {
         <h1 ref={heading} tabIndex={-1}>Agenda</h1>
         <Button variant="solid" onClick={book}>Nueva cita</Button>
       </div>
+      <PendingInvitations database={database} version={version} />
       <h2 className="agenda-period" aria-live="polite">
         {week ? rangeName(from, to) : day === now ? `Hoy: ${dayName(day).toLowerCase()}` : dayName(day)}
       </h2>
