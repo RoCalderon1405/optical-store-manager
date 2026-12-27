@@ -1,6 +1,6 @@
 /** Sign-in and the Drive client, against a simulated Google. Nothing leaves the computer. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { accessToken, authUrl, CHANNEL, DRIVE_SCOPE, forgetToken, hasPermission, isConfigured, readReply, signIn } from "../src/core/google/auth";
+import { accessToken, authUrl, CALENDAR_SCOPE, CHANNEL, DRIVE_SCOPE, forgetToken, hasPermission, isConfigured, readReply, signIn } from "../src/core/google/auth";
 import { createDrive } from "../src/core/google/drive";
 import { SimulatedDrive } from "./google-drive";
 
@@ -73,6 +73,25 @@ describe("sign-in", () => {
     vi.advanceTimersByTime(1000);
     expect(hasPermission(DRIVE_SCOPE)).toBe(false);
     expect(() => accessToken(DRIVE_SCOPE)).toThrow(expect.objectContaining({ code: "expired" }));
+  });
+
+  it("keeps each permission: another one, or a 401, does not drop the rest", async () => {
+    const connect = async (asked: string, token: string, given = asked) => {
+      const done = signIn(asked);
+      answer(reply(state(), { access_token: token, scope: given }));
+      await done;
+    };
+    await connect(DRIVE_SCOPE, "drive-token");
+    await connect(CALENDAR_SCOPE, "calendar-token");
+    expect([accessToken(DRIVE_SCOPE), accessToken(CALENDAR_SCOPE)]).toEqual(["drive-token", "calendar-token"]);
+    const rejected = async () => new Response("{}", { status: 401 });
+    await expect(createDrive({ fetch: rejected }).list()).rejects.toMatchObject({ code: "expired" });
+    expect([hasPermission(DRIVE_SCOPE), hasPermission(CALENDAR_SCOPE)]).toEqual([false, true]);
+    // One that covers both takes their place.
+    await connect(DRIVE_SCOPE, "both-token", `${DRIVE_SCOPE} ${CALENDAR_SCOPE}`);
+    expect([accessToken(DRIVE_SCOPE), accessToken(CALENDAR_SCOPE)]).toEqual(["both-token", "both-token"]);
+    forgetToken();
+    expect([hasPermission(DRIVE_SCOPE), hasPermission(CALENDAR_SCOPE)]).toEqual([false, false]);
   });
 
   it("never waits forever and says why it could not start", async () => {

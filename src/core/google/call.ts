@@ -12,7 +12,7 @@ export type CallOptions = {
 
 export function createCall(service: string, scope: string, {
   token = () => accessToken(scope),
-  expired = forgetToken,
+  expired = () => forgetToken(scope),
   fetch: request = (input, init) => fetch(input, init),
   wait = (ms) => new Promise((r) => setTimeout(r, ms)),
 }: CallOptions) {
@@ -27,7 +27,7 @@ export function createCall(service: string, scope: string, {
         const response = await request(API + path, { ...init, headers, signal: AbortSignal.timeout(timeout) });
         if (response.ok) return await read(response);
         status = response.status;
-        reason = await response.json().then((b) => String(b.error.errors[0].reason), () => "");
+        reason = await response.json().then((b) => String(b?.error?.errors?.[0]?.reason ?? ""), () => "");
       } catch (e) {
         throw new GoogleError((e as Error).name === "TimeoutError" ? "timeout" : "offline");
       }

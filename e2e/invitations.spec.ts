@@ -36,6 +36,7 @@ const patients = (page: Page) =>
   write(page, `INSERT INTO patient (id, name, phone, email) VALUES ('${id(1)}', '${ANA}', '4495550101', '${MAIL}'), ('${id(2)}', '${BETO}', '4495550102', '')`);
 const insert = (page: Page, n: number, data: Record<string, unknown>) =>
   write(page, `INSERT INTO appointment VALUES ('${id(n)}', '${JSON.stringify({ patientId: id(1), date: "2026-12-24", start: "10:00", minutes: 30, reason: REASON, status: "Programada", invite: true, ...data })}')`);
+const setZone = (page: Page) => write(page, "INSERT INTO setting VALUES ('store-time-zone', 'America/Mexico_City')");
 const toAgenda = (page: Page) => page.getByRole("navigation", { name: "Secciones" }).getByRole("button", { name: "Agenda", exact: true }).click();
 /** Reloads on that address, which also drops Google's permission. */
 async function open(page: Page, hash: string) {
@@ -84,6 +85,26 @@ test("pending without permission, sent from the agenda, then moved, cancelled an
   await press(page, "Guardar cita");
   await expect(heading(page, ANA)).toBeFocused();
   await expect(status(page)).toHaveText(NOT_YET);
+  // Without the store's time zone there is nothing to send with.
+  await expect(section(page)).toContainText("elige la zona horaria de la óptica");
+  await expect(section(page).getByRole("button")).toHaveCount(0);
+  await section(page).scrollIntoViewIfNeeded();
+  await shot(page, "0-no-zone");
+  await toAgenda(page);
+  await expect(notice(page)).toContainText("1 invitación por enviar");
+  await expect(notice(page).getByRole("button")).toHaveCount(0);
+  await shot(page, "0-no-zone-agenda");
+  await notice(page).getByRole("link", { name: "Configuración" }).click();
+  await expect(page.getByText("Las invitaciones de las citas la necesitan.")).toBeVisible();
+  await expect(page.getByText("Las invitaciones ya enviadas no cambian.")).toBeVisible();
+  await setZone(page);
+  await page.getByRole("link", { name: /, inicio$/ }).click();
+  const left = page.getByRole("link", { name: "1 invitación por enviar o revisar" });
+  await expect(left).toHaveAttribute("href", "#agenda");
+  await left.scrollIntoViewIfNeeded();
+  await shot(page, "0-home");
+  await left.click();
+  await page.locator(".agenda-rows a", { hasText: ANA }).click();
   await expect(section(page).getByRole("button", { name: "Conectar con Google y enviar invitación" })).toBeVisible();
   await section(page).scrollIntoViewIfNeeded();
   await shot(page, "2-pending");
@@ -91,6 +112,7 @@ test("pending without permission, sent from the agenda, then moved, cancelled an
 
   await toAgenda(page);
   await expect(notice(page)).toContainText("1 invitación por enviar");
+  await expect(notice(page)).toContainText("Si otro dispositivo ya la envió, no se repite el correo.");
   await shot(page, "3-agenda");
   await press(page, "Conectar con Google y enviar");
   await expect(notice(page).getByRole("status")).toHaveText("Se envió 1 invitación.");
@@ -136,7 +158,19 @@ test("denied, no connection, asking from the record and an event changed in Goog
   const { calendar } = google;
   await createAccess(page);
   await patients(page);
+  await setZone(page);
   await insert(page, 11, { invite: false });
+  await insert(page, 12, { patientId: id(2), start: "16:00" });
+  // Asked for without a valid email: it can be unticked.
+  await open(page, `#cita/${id(12)}`);
+  await press(page, "Editar o mover");
+  await expect(checkbox(page)).toBeChecked();
+  await checkbox(page).uncheck();
+  await expect(checkbox(page)).not.toBeChecked();
+  await expect(checkbox(page)).toBeDisabled();
+  await press(page, "Guardar cambios");
+  await expect(heading(page, BETO)).toBeFocused();
+  expect(await write(page, `SELECT json_extract(data, '$.invite') FROM appointment WHERE id = '${id(12)}'`, "values")).toEqual([[0]]);
   await open(page, `#cita/${id(11)}`);
   await expect(status(page)).toHaveText("No se ha pedido enviar invitación.");
 
@@ -150,7 +184,7 @@ test("denied, no connection, asking from the record and an event changed in Goog
   await press(page, "Conectar con Google y enviar invitación");
   await expect(section(page).getByRole("alert")).toContainText("No hay conexión con Google.");
   await expect(status(page)).toHaveText(NOT_YET);
-  expect(await write(page, "SELECT json_extract(data, '$.invite') FROM appointment", "values")).toEqual([[1]]);
+  expect(await write(page, `SELECT json_extract(data, '$.invite') FROM appointment WHERE id = '${id(11)}'`, "values")).toEqual([[1]]);
   await section(page).scrollIntoViewIfNeeded();
   await shot(page, "5-failed");
   calendar.fail = () => undefined;
@@ -163,7 +197,11 @@ test("denied, no connection, asking from the record and an event changed in Goog
   calendar.edit(event!, { start: { dateTime: "2026-12-24T12:00:00", timeZone: "America/Mexico_City" }, end: { dateTime: "2026-12-24T12:30:00", timeZone: "America/Mexico_City" } });
   await press(page, "Editar o mover");
   await page.getByLabel("Hora de inicio").fill("11:00");
+  calendar.fail = () => "offline";
   await press(page, "Guardar cambios");
+  await expect(page.getByText("La cita se guardó, pero no se pudo enviar la invitación")).toBeVisible();
+  calendar.fail = () => undefined;
+  await press(page, "Enviar cambio");
   await expect(status(page)).toContainText("El evento en Google Calendar no es el que envió este dispositivo");
   expect(calendar.emails).toHaveLength(1);
   await section(page).scrollIntoViewIfNeeded();
@@ -174,9 +212,11 @@ test("denied, no connection, asking from the record and an event changed in Goog
   await shot(page, "7-agenda-different");
   await notice(page).getByRole("link", { name: new RegExp(ANA) }).click();
 
-  await press(page, "Enviar la de aquí");
-  await expect(page.locator(".ui-dialog")).toContainText("el paciente recibirá un correo");
-  await page.locator(".ui-dialog").getByRole("button", { name: "Sí, enviar" }).click();
+  await press(page, "Reemplazar en Google");
+  await expect(page.locator(".ui-dialog")).toContainText("se reemplazará por esta cita y el paciente recibirá un correo");
+  await expect(page.locator(".ui-dialog")).toContainText("«Buscar cambios»");
+  await shot(page, "8-replace");
+  await page.locator(".ui-dialog").getByRole("button", { name: "Sí, reemplazar" }).click();
   await expect(status(page)).toHaveText(HAS_IT);
   await expect(status(page)).toBeFocused();
   expect(calendar.emails).toHaveLength(2);
@@ -188,10 +228,14 @@ test("denied, no connection, asking from the record and an event changed in Goog
   await checkbox(page).uncheck();
   await press(page, "Guardar cambios");
   await expect(status(page)).toHaveText("Falta enviar la cancelación.");
+  calendar.edit(event!, { start: { dateTime: "2026-12-24T15:00:00", timeZone: "America/Mexico_City" } });
   await press(page, "Conectar con Google y enviar cancelación");
+  await press(page, "Reemplazar en Google");
+  await expect(page.locator(".ui-dialog")).toContainText("Se cancelará el evento en Google Calendar");
+  await page.locator(".ui-dialog").getByRole("button", { name: "Sí, cancelar el evento" }).click();
   await expect(status(page)).toHaveText("La cancelación ya está en Google Calendar.");
   expect(calendar.emails.map((e) => e.method)).toEqual(["POST", "PATCH", "DELETE"]);
-  expect(await write(page, "SELECT json_extract(data, '$.invite') FROM appointment", "values")).toEqual([[0]]);
+  expect(await write(page, `SELECT json_extract(data, '$.invite') FROM appointment WHERE id = '${id(11)}'`, "values")).toEqual([[0]]);
   await expect(section(page).getByRole("button", { name: "Enviar invitación" })).toBeVisible();
   checkPrivacy(calendar);
 });

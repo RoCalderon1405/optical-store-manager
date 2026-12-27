@@ -1,7 +1,7 @@
 /** Everything Inicio shows, read at one moment. Each figure comes from the function of its list or closing. */
 import type { Database } from "../../core/database/connection";
 import { overlapping, takesTime } from "../appointments/domain";
-import { readAppointments } from "../appointments/use-cases";
+import { readAppointments, readInvitations } from "../appointments/use-cases";
 import { collectedOf, monthOf, weekOf } from "../closings/domain";
 import { closingFrom, readClosingRows } from "../closings/use-cases";
 import { searchProducts } from "../inventory/domain";
@@ -32,7 +32,9 @@ export const readDashboard = (database: Database, today: string) =>
     const week = closingFrom(rows, weekOf(today), today);
     const month = closingFrom(rows, monthOf(today), today);
     const low = searchProducts("", stock.products.filter((p) => p.active && p.low));
+    const invitations = (await readInvitations(tx, { today })).length;
     return {
+      invitations,
       appointments: coming.slice(0, SHOWN).map((a) => ({ id: a.id, start: a.start, name: a.patientName, overlaps: clashing.includes(a) })),
       appointmentCount: coming.length,
       noAppointments: !agenda.values.length,

@@ -27,6 +27,7 @@
 .home-money a > b, .home-stock a > b { min-width: 0; text-align: right; overflow-wrap: anywhere; }
 .home-stock a > b { flex: none; }
 .home-more { display: inline-flex; align-items: center; min-height: 44px; color: var(--acento); font-weight: 700; }
+.home-more + .home-more { display: flex; width: fit-content; }
 .home-backup { margin-top: var(--s6); font-size: var(--t1); }
 .home-backup a { display: inline-flex; align-items: center; min-height: 44px; color: var(--gris); text-decoration: underline; }
 @container (min-width: 640px) { .home-columns { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }

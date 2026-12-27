@@ -129,7 +129,7 @@ function Fields({ database, patients, appointment, patientId, date, nav, onDirty
         <Field {...bind("reason")} label="Motivo (opcional)" hint="Se queda en la app: nunca se envía." />
         {isConfigured() && (
           <div className="mt-4">
-            <Checkbox label="Enviar invitación por correo" checked={invite} disabled={!hasEmail} aria-describedby="invite-hint"
+            <Checkbox label="Enviar invitación por correo" checked={invite} disabled={!hasEmail && !invite} aria-describedby="invite-hint"
               onChange={(e) => set({ invite: e.target.checked })} />
             <p id="invite-hint" className="ui-hint">
               {hasEmail ? "El correo solo dice la óptica, la fecha, la hora y la dirección; nunca el motivo."

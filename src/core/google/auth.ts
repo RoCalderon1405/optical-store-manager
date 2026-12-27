@@ -37,17 +37,21 @@ export class GoogleError extends Error {
 }
 
 type Token = { value: string; expiresAt: number; scopes: string[] };
-let session: Token | undefined;
+/** One for each permission given: connecting one service with another account keeps the other's. */
+let tokens: Token[] = [];
 
 export const isConfigured = () => !!import.meta.env.VITE_GOOGLE_CLIENT_ID;
-export const forgetToken = () => {
-  session = undefined;
+/** Without a scope, all of them. */
+export const forgetToken = (scope?: string) => {
+  tokens = scope ? tokens.filter((t) => !covers(t.scopes, scope)) : [];
 };
 const covers = (granted: string[], scope: string) => scope.split(" ").every((s) => granted.includes(s));
-export const hasPermission = (scope: string) => !!session && Date.now() < session.expiresAt && covers(session.scopes, scope);
+const usable = (scope: string) => tokens.find((t) => Date.now() < t.expiresAt && covers(t.scopes, scope));
+export const hasPermission = (scope: string) => !!usable(scope);
 export function accessToken(scope: string) {
-  if (!hasPermission(scope)) throw new GoogleError("expired");
-  return session!.value;
+  const token = usable(scope);
+  if (!token) throw new GoogleError("expired");
+  return token.value;
 }
 
 export const authUrl = (clientId: string, origin: string, scope: string, state: string) =>
@@ -102,7 +106,8 @@ export function signIn(scope: string, { signal, timeoutMs = 5 * 60_000 }: { sign
       try {
         const token = readReply(String(data), state, scope);
         if (!token) return;
-        session = token;
+        // It takes the place of those it covers.
+        tokens = [...tokens.filter((old) => !old.scopes.every((s) => token.scopes.includes(s))), token];
         end();
       } catch (e) {
         end(e);

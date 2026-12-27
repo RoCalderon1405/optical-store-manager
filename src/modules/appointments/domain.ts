@@ -143,6 +143,8 @@ export function invitationOfEvent(event: Event, timeZone: string): Invitation | 
 
 /** In place of a fingerprint: the event is cancelled. */
 export const CANCELLED = "cancelled";
+/** In place of a fingerprint: the data was replaced by a file (worker.ts), so what this device sent is not known. */
+export const UNKNOWN = "unknown";
 /** Fingerprints: the last one Google confirmed, the one being attempted and the one refused as different. '' is none. */
 export type Note = { sent: string; trying: string; different: string };
 
@@ -154,7 +156,7 @@ export const isPending = ({ sent, trying }: Note, wanted: string) => sent !== wa
  */
 export function nextStep(wanted: string, { sent, trying }: Note, google: string | undefined, force: boolean) {
   if (google === wanted || (wanted === CANCELLED && google === undefined)) return "note";
-  const ours = google === undefined ? sent === "" || sent === CANCELLED : google === sent || google === trying;
+  const ours = google === undefined ? sent === "" || sent === CANCELLED || sent === UNKNOWN : google === sent || google === trying;
   if (!ours && !force) return "different";
   if (google === undefined) return "insert";
   return wanted === CANCELLED ? "delete" : "patch";

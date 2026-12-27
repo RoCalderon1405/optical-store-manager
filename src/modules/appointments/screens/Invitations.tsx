@@ -4,7 +4,7 @@
  */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "../../../common/Button";
-import { longDate, timeZone, today } from "../../../common/dates";
+import { longDate, today } from "../../../common/dates";
 import { Dialog } from "../../../common/Dialog";
 import { notify } from "../../../common/Toast";
 import { useRead } from "../../../common/useRead";
@@ -17,7 +17,7 @@ import type { Appointment } from "../domain";
 import { type InvitationStatus, invitationStatus, listInvitations, sendInvitation, sendInvitations, updateAppointment } from "../use-cases";
 
 const calendar = createCalendar();
-const context = (database: Database) => ({ database, calendar, today: today(), timeZone: timeZone() });
+const context = (database: Database) => ({ database, calendar, today: today() });
 const messageOf = (e: unknown) => (e instanceof GoogleError || e instanceof UserError ? e.message : "No se pudo enviar la invitación.");
 const permitted = () => hasPermission(CALENDAR_SCOPE);
 
@@ -45,7 +45,7 @@ async function send(database: Database, id: string, force = false) {
   }
 }
 
-/** With permission it goes now; without it, it stays pending and visible. It never fails: what failed is shown in the record. */
+/** With permission it goes now; without it, it stays pending and visible. It never fails: what failed is told and shown in the record. */
 export function sendAfterSave(database: Database, id: string) {
   runs.delete(id);
   if (!isConfigured() || !permitted()) return;
@@ -54,7 +54,7 @@ export function sendAfterSave(database: Database, id: string) {
       if (result === "sent") notify("Se envió el correo al paciente");
       else if (result === "different") notify("La invitación necesita revisión");
     },
-    () => {},
+    () => notify("La cita se guardó, pero no se pudo enviar la invitación"),
   );
 }
 
@@ -92,8 +92,11 @@ function useConnect(failed: (message: string) => void) {
 const WAITING = "Completa el permiso en la ventana de Google.";
 const WHAT = { invitation: "invitación", change: "cambio", cancellation: "cancelación" };
 
-function describe({ state, kind, canAsk, noEmail }: InvitationStatus) {
+const NoZone = () => <p>Para enviar invitaciones, elige la zona horaria de la óptica en <a href="#configuracion">Configuración</a>.</p>;
+
+function describe({ state, kind, canAsk, noEmail, unknown }: InvitationStatus) {
   if (state === "different") return "El evento en Google Calendar no es el que envió este dispositivo: se cambió allá o desde otro dispositivo. No se cambió nada.";
+  if (state === "pending" && unknown && kind === "invitation") return "Se recuperaron datos anteriores: falta comprobar la invitación en Google Calendar.";
   if (state === "pending") return kind === "invitation" ? "Este dispositivo todavía no ha enviado la invitación." : `Falta enviar ${kind === "change" ? "el cambio" : "la cancelación"}.`;
   if (state === "sent") return "Google Calendar ya tiene esta invitación.";
   if (noEmail) return "Falta un correo válido del paciente para enviar la invitación.";
@@ -121,7 +124,7 @@ function OneInvitation({ database, appointment, version, onChanged }: Parameters
 
   if (failed) return <p role="alert" className="ui-error mt-4">No se pudo revisar la invitación. <Button onClick={retry}>Reintentar</Button></p>;
   if (!data) return null;
-  const { state, kind, canAsk, noEmail } = data;
+  const { state, kind, canAsk, noEmail, noZone } = data;
   // Past, attended or never asked for: there is nothing to say.
   if (state === "none" && !canAsk && !noEmail && !(appointment.status === "Programada" && appointment.date >= now)) return null;
   const left = state === "pending" || state === "different";
@@ -160,16 +163,18 @@ function OneInvitation({ database, appointment, version, onChanged }: Parameters
       {noEmail && <p><a href={`#paciente/${appointment.patientId}`}>Agregar el correo en su ficha</a></p>}
       {error && <p role="alert" className="ui-error">{error}</p>}
       {signing ? <Button onClick={() => signing.abort()}>Cancelar</Button> : !run?.running && (
-        state === "different" ? <Button onClick={() => { confirmed.current = false; setAsking(true); }}>Enviar la de aquí</Button>
+        noZone && (left || ask) ? <NoZone />
+          : state === "different" ? <Button onClick={() => { confirmed.current = false; setAsking(true); }}>Reemplazar en Google</Button>
           : (state === "pending" || ask) && (
             <Button variant="solid" onClick={() => press()}>{permitted() ? `Enviar ${label}` : `Conectar con Google y enviar ${label}`}</Button>
           )
       )}
-      <Dialog open={asking} onClose={() => setAsking(false)} title="¿Enviar la de aquí?" finalFocus={() => (confirmed.current ? line.current : true)}>
-        <p className="mt-3">Google Calendar quedará como la cita de este dispositivo y el paciente recibirá un correo.</p>
+      <Dialog open={asking} onClose={() => setAsking(false)} title="¿Reemplazar en Google?" finalFocus={() => (confirmed.current ? line.current : true)}>
+        <p className="mt-3">{kind === "cancellation" ? "Se cancelará el evento en Google Calendar" : "Lo que hay en Google Calendar se reemplazará por esta cita"} y el paciente recibirá un correo.</p>
+        <p className="mt-3">Si la cita se cambió en otro dispositivo, primero sincroniza con «Buscar cambios» en Respaldo.</p>
         <div className="form-actions">
           <Button onClick={() => setAsking(false)}>Volver</Button>
-          <Button variant="solid" onClick={() => { confirmed.current = true; setAsking(false); press(true); }}>{permitted() ? "Sí, enviar" : "Conectar con Google y enviar"}</Button>
+          <Button variant="solid" onClick={() => { confirmed.current = true; setAsking(false); press(true); }}>{`${permitted() ? "Sí, " : "Conectar con Google y "}${kind === "cancellation" ? "cancelar el evento" : "reemplazar"}`}</Button>
         </div>
       </Dialog>
     </section>
@@ -205,6 +210,7 @@ function Pending({ database, version }: { database: Database; version: number })
 
   const pending = (data ?? []).filter((a) => a.state === "pending" && !runs.get(a.id)?.running).length;
   const different = (data ?? []).filter((a) => a.state === "different");
+  const noZone = !!data?.[0]?.noZone;
 
   async function sendAll() {
     setSending(true);
@@ -230,9 +236,12 @@ function Pending({ database, version }: { database: Database; version: number })
       <p ref={line} tabIndex={-1} role={result?.error ? "alert" : "status"} className={result?.error ? "ui-error" : undefined}>
         {signing ? WAITING : sending ? "Enviando…" : result?.text}
       </p>
-      {signing ? <Button onClick={() => signing.abort()}>Cancelar</Button> : pending > 0 && !sending && (
-        <Button variant="solid" onClick={press}>{permitted() ? "Enviar invitaciones" : "Conectar con Google y enviar"}</Button>
-      )}
+      {signing ? <Button onClick={() => signing.abort()}>Cancelar</Button> : pending > 0 && !sending && (noZone ? <NoZone /> : (
+        <>
+          <Button variant="solid" onClick={press}>{permitted() ? "Enviar invitaciones" : "Conectar con Google y enviar"}</Button>
+          <p className="ui-hint">Si otro dispositivo ya {pending === 1 ? "la" : "las"} envió, no se repite el correo.</p>
+        </>
+      ))}
       {different.length > 0 && (
         <div>
           <p><b>{invitations(different.length)} por revisar</b>: Google Calendar no coincide con este dispositivo.</p>

@@ -2,7 +2,8 @@
  * Booking, moving and changing the status of appointments. None is deleted. Each action is one transaction.
  * A new one takes the id that the form created: saving it again with the same data succeeds without writing,
  * and with other data fails.
- * Invitations are sent apart: saving never depends on Google.
+ * Invitations are sent apart: saving never depends on Google. They need the store's saved time zone: the device's
+ * would tell the patient another hour.
  */
 import type { Database, Transaction } from "../../core/database/connection";
 import { GoogleError } from "../../core/google/auth";
@@ -13,7 +14,7 @@ import { findPatient, hasPatient } from "../patients/use-cases";
 import { readStore } from "../store/use-cases";
 import {
   type Appointment, type AppointmentData, appointmentData, type AppointmentDraft, AppointmentError, appointmentSchema, CANCELLED, endOf,
-  eventOf, guestsOf, invitationOfEvent, invitationText, isPending, newId, nextStep, type Note, overlap, takesTime, wantedInvitation,
+  eventOf, guestsOf, invitationOfEvent, invitationText, isPending, newId, nextStep, type Note, overlap, takesTime, UNKNOWN, wantedInvitation,
 } from "./domain";
 import { appointments, readAppointmentRow, readAppointmentRows, readNote, writeNote } from "./repository";
 
@@ -95,8 +96,8 @@ export function findAppointment(database: Database, id: string): Promise<(Listed
 
 /* Invitations through Google Calendar. */
 
-/** `today` and `timeZone` are the store's. */
-type When = { today: string; timeZone: string };
+/** `today` is the store's. */
+type When = { today: string };
 type Sending = When & { database: Database; calendar: Calendar };
 /** "current": Google already had it, nobody was emailed. "different": it was changed elsewhere and nothing was written. */
 export type Sent = "sent" | "current" | "different" | "nothing";
@@ -107,8 +108,11 @@ async function fingerprint(text: string) {
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** What is left to tell Google about an appointment; nothing when there is nothing. */
-async function due(tx: Transaction, a: Appointment, { today, timeZone }: When) {
+/** '' when none was chosen. */
+const zoneOf = async (tx: Transaction) => (await readStore(tx)).timeZone ?? "";
+
+/** What is left to tell Google about an appointment; nothing when there is nothing. Without a zone, an invitation stays pending. */
+async function due(tx: Transaction, a: Appointment, { today }: When, timeZone: string) {
   const note = await readNote(tx, a.id);
   const patient = await findPatient(tx, a.patientId);
   const wanted = wantedInvitation(a, patient?.email ?? "", today, !!(note.sent || note.trying));
@@ -118,10 +122,14 @@ async function due(tx: Transaction, a: Appointment, { today, timeZone }: When) {
   return isPending(note, print) ? { note, invitation, print } : undefined;
 }
 
-async function dueById(tx: Transaction, id: string, when: When) {
+/** What can be sent now: nothing without the store's zone, not even a cancellation. */
+async function sendable(tx: Transaction, id: string, when: When) {
+  const store = await readStore(tx);
+  if (!store.timeZone) return undefined;
   const row = await readAppointmentRow(tx, id);
   const [a] = row ? appointments.readable([row]).values : [];
-  return a && due(tx, a, when);
+  const found = a && (await due(tx, a, when, store.timeZone));
+  return found && { ...found, store, timeZone: store.timeZone };
 }
 
 async function printOfEvent(event: CalendarEvent, timeZone: string) {
@@ -136,14 +144,14 @@ async function send({ database, calendar, ...when }: Sending, id: string, force:
   const eventId = id.replaceAll("-", "");
   // Twice: the second when the event changed between reading and writing it.
   for (let attempt = 0; attempt < 2; attempt++) {
-    if (!(await database.db.transaction((tx) => dueById(tx, id, when)))) return "nothing";
+    if (!(await database.db.transaction((tx) => sendable(tx, id, when)))) return "nothing";
     const event = await calendar.get(eventId);
     // Read again: the appointment may have changed while Google answered. What is being tried is noted before writing.
     const step = await database.db.transaction(async (tx) => {
-      const found = await dueById(tx, id, when);
+      const found = await sendable(tx, id, when);
       if (!found) return undefined;
       const { note, print } = found;
-      const google = event && (await printOfEvent(event, when.timeZone));
+      const google = event && (await printOfEvent(event, found.timeZone));
       const action = nextStep(print, note, google, force);
       if (action === "note") await writeNote(tx, id, settled(print));
       else if (action === "different") await writeNote(tx, id, { ...note, different: print });
@@ -152,7 +160,7 @@ async function send({ database, calendar, ...when }: Sending, id: string, force:
         const sent = google && (google === note.sent || google === note.trying) ? google : note.sent;
         await writeNote(tx, id, { sent, trying: print, different: "" });
       }
-      return { ...found, action, store: await readStore(tx) };
+      return { ...found, action };
     });
     if (!step) return "nothing";
     const { action, invitation, print, store } = step;
@@ -196,6 +204,10 @@ export type InvitationStatus = {
   canAsk: boolean;
   /** Asked for, but the patient has no valid email. */
   noEmail: boolean;
+  /** The store has no time zone chosen: nothing can be sent. */
+  noZone: boolean;
+  /** The data came from a file: what Google has is not known until it is asked. */
+  unknown?: boolean;
 };
 
 /** Of one appointment, as far as this device knows. Nothing when there is no such appointment. */
@@ -207,14 +219,16 @@ export function invitationStatus(database: Database, id: string, when: When): Pr
     const mail = (await findPatient(tx, a.patientId))?.email ?? "";
     const valid = email.safeParse(mail).success;
     const open = a.status === "Programada" && a.date >= when.today;
-    const asking = { canAsk: open && !a.invite && valid, noEmail: open && a.invite && !valid };
-    const pending = await due(tx, a, when);
+    const zone = await zoneOf(tx);
+    const asking = { canAsk: open && !a.invite && valid, noEmail: open && a.invite && !valid, noZone: !zone };
+    const pending = await due(tx, a, when, zone);
     if (pending) {
       const { note, invitation, print } = pending;
       return {
         ...asking,
-        state: note.different === print ? "different" : "pending",
-        kind: !invitation ? "cancellation" : note.sent && note.sent !== CANCELLED ? "change" : "invitation",
+        state: zone && note.different === print ? "different" : "pending",
+        unknown: note.sent === UNKNOWN,
+        kind: !invitation ? "cancellation" : note.sent && note.sent !== CANCELLED && note.sent !== UNKNOWN ? "change" : "invitation",
       };
     }
     const note = await readNote(tx, id);
@@ -223,18 +237,20 @@ export function invitationStatus(database: Database, id: string, when: When): Pr
   });
 }
 
-export type PendingInvitation = ListedAppointment & { state: "pending" | "different" };
+export type PendingInvitation = ListedAppointment & { state: "pending" | "different"; noZone: boolean };
 
-export function listInvitations(database: Database, when: When): Promise<PendingInvitation[]> {
-  return database.db.transaction(async (tx) => {
-    const found: PendingInvitation[] = [];
-    for (const a of (await readAppointments(tx, when.today, "9999-12-31")).values) {
-      const pending = await due(tx, a, when);
-      if (pending) found.push({ ...a, state: pending.note.different === pending.print ? "different" : "pending" });
-    }
-    return found;
-  });
+/** Every one from `today` on that is left to send or to look at. For whoever has its own transaction. */
+export async function readInvitations(tx: Transaction, when: When) {
+  const zone = await zoneOf(tx);
+  const found: PendingInvitation[] = [];
+  for (const a of (await readAppointments(tx, when.today, "9999-12-31")).values) {
+    const pending = await due(tx, a, when, zone);
+    if (pending) found.push({ ...a, state: zone && pending.note.different === pending.print ? "different" : "pending", noZone: !zone });
+  }
+  return found;
 }
+
+export const listInvitations = (database: Database, when: When) => database.db.transaction((tx) => readInvitations(tx, when));
 
 /** Without permission or connection, the others would fail the same way. */
 const STOPS = new Set(["expired", "scope-missing", "denied", "not-configured", "offline", "timeout"]);

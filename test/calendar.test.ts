@@ -70,6 +70,16 @@ describe("Calendar client", () => {
     expect(expired).toBe(code === "expired" ? 1 : 0);
   });
 
+  it.each(['{"error":{"code":401}}', '{"error":"invalid_token"}', "{}", "null"])("treats an error without the usual list by its status: %s", async (body) => {
+    let status = 401;
+    let asked = 0;
+    const calendar = createCalendar({ token: () => "t", expired: () => void expired++, wait: async () => {}, fetch: async () => (asked++, new Response(body, { status })) });
+    await expect(calendar.get("abc123")).rejects.toMatchObject({ code: "expired" });
+    status = 503;
+    await expect(calendar.get("abc123")).rejects.toMatchObject({ code: "failure" });
+    expect([expired, asked]).toEqual([1, 5]);
+  });
+
   it("without permission it does not even try", async () => {
     await expect(createCalendar({ fetch: google.fetch }).get("abc123")).rejects.toMatchObject({ code: "expired" });
     expect(google.requests).toEqual([]);

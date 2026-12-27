@@ -194,7 +194,7 @@ type Invite = { id?: string; force?: boolean; during?: Record<string, unknown> }
 /** `during`: changes made to the appointment while Google is being asked. */
 const invitations = (p: Page, action: "sendInvitation" | "sendInvitations" | "listInvitations", { id, force, during }: Invite = {}) =>
   p.evaluate(
-    async ({ action, id, force, during, zone }) => {
+    async ({ action, id, force, during }) => {
       const { appointments, createCalendar } = window.testApi;
       const google = createCalendar({ token: () => "simulated-token", wait: async () => {} });
       const calendar: typeof google = !during ? google : {
@@ -207,7 +207,7 @@ const invitations = (p: Page, action: "sendInvitation" | "sendInvitations" | "li
           return event;
         },
       };
-      const context = { database: window.database, calendar, today: "2026-12-23", timeZone: zone };
+      const context = { database: window.database, calendar, today: "2026-12-23" };
       try {
         const value =
           action === "sendInvitation" ? await appointments.sendInvitation(context, id!, { force })
@@ -218,7 +218,7 @@ const invitations = (p: Page, action: "sendInvitation" | "sendInvitations" | "li
         return { value: undefined, code: (e as { code: string }).code };
       }
     },
-    { action, id, force, during, zone: ZONE },
+    { action, id, force, during },
   );
 const send = async (p: Page, id: string, more: Invite = {}) => {
   const r = await invitations(p, "sendInvitation", { ...more, id });
@@ -241,6 +241,7 @@ async function invited(launch: Parameters<typeof opened>[0]) {
   await connect(page, google);
   await setMail(page, MAIL);
   await setStore(page, "store-name", "Óptica Ficticia");
+  await setStore(page, "store-time-zone", ZONE);
   const id = uuid();
   await run(page, "createAppointment", { ...draft, id, reason: "Revisión secreta", invite: true });
   return { page, draft, google, id, eventId: id.replaceAll("-", "") };
@@ -297,6 +298,9 @@ test("an invitation is created, moved, cancelled and restored, one email each, a
 
   // Another email: that guest is written. Without it, the invitation is withdrawn.
   await setMail(page, "otra@example.com");
+  // A corrected email is left to send, and Inicio counts it.
+  expect(await pending(page)).toEqual([[id, "pending"]]);
+  expect(await page.evaluate(async () => (await window.testApi.dashboard.readDashboard(window.database, "2026-12-23")).invitations)).toBe(1);
   expect(await send(page, id)).toBe("sent");
   expect(writes(google).at(-1)!.body!.attendees).toEqual([{ email: "otra@example.com" }]);
   await setMail(page, "");
@@ -349,11 +353,11 @@ test("a lost reply and a retry email once; what never left needs nothing when ca
 test("two calls at once send once, and a change made while Google answers is what goes", async ({ launch }) => {
   const { page, google, id, eventId } = await invited(launch);
   const both = await page.evaluate(
-    async ({ id, zone }) => {
-      const context = { database: window.database, calendar: window.testApi.createCalendar({ token: () => "simulated-token" }), today: "2026-12-23", timeZone: zone };
+    async (id) => {
+      const context = { database: window.database, calendar: window.testApi.createCalendar({ token: () => "simulated-token" }), today: "2026-12-23" };
       return Promise.all([id, id].map((i) => window.testApi.appointments.sendInvitation(context, i)));
     },
-    { id, zone: ZONE },
+    id,
   );
   expect(both).toEqual(["sent", "nothing"]);
   expect(google.emails).toHaveLength(1);
@@ -449,4 +453,63 @@ test("sending all goes on after one failure and stops without connection or perm
   google.fail = () => undefined;
   expect(await all()).toEqual({ sent: 1, current: 0, different: 0, failed: 0, messages: [] });
   expect(google.emails).toHaveLength(2);
+});
+
+test("without the store's time zone nothing is sent or written, and the saved one is what goes", async ({ launch }) => {
+  const { page, google, id } = await invited(launch);
+  const status = () => page.evaluate((id) => window.testApi.appointments.invitationStatus(window.database, id, { today: "2026-12-23" }), id);
+  await sqlRun(page, "DELETE FROM setting WHERE key = 'store-time-zone'");
+  expect(await status()).toMatchObject({ state: "pending", noZone: true });
+  expect(await pending(page)).toEqual([[id, "pending"]]);
+  expect(await send(page, id)).toBe("nothing");
+  expect(google.requests).toEqual([]);
+
+  await setStore(page, "store-time-zone", "America/Tijuana");
+  expect(await send(page, id)).toBe("sent");
+  expect(writes(google)[0]!.body!.start).toEqual({ dateTime: "2026-12-23T10:00:00", timeZone: "America/Tijuana" });
+
+  // Nor a cancellation.
+  await sqlRun(page, "DELETE FROM setting WHERE key = 'store-time-zone'");
+  await change(page, id, { status: "Cancelada" });
+  const asked = google.requests.length;
+  expect(await send(page, id, { force: true })).toBe("nothing");
+  expect(await status()).toMatchObject({ state: "pending", kind: "cancellation", noZone: true });
+  expect(google.requests).toHaveLength(asked);
+});
+
+test("after undoing or opening a file, what Google has is asked again and nobody is emailed twice", async ({ launch }) => {
+  const { page, draft, google, id, eventId } = await invited(launch);
+  const [gone, unsent] = [uuid(), uuid()];
+  await run(page, "createAppointment", { ...draft, id: gone, start: "16:00", invite: true });
+  await run(page, "createAppointment", { ...draft, id: unsent, start: "17:00", invite: true });
+  await send(page, id);
+  await send(page, gone);
+  await change(page, gone, { status: "Cancelada" });
+  // The copy has the cancellation still to send.
+  const copy = await page.evaluate(async () => {
+    await window.database.withCopy(async (_tx, make) => make(), "merge");
+    return (await window.database.copies()).find((n) => n.startsWith("/copy-before-merge-"))!;
+  });
+  await send(page, gone);
+  await change(page, id, { start: "12:00" });
+  await send(page, id);
+  const emails = google.emails.length;
+  const undo = () => page.evaluate(async (name) => window.database.replace(await window.database.exportCopy(name)), copy);
+
+  await undo();
+  expect(await pending(page)).toEqual([[id, "pending"], [gone, "pending"], [unsent, "pending"]]);
+  expect(await page.evaluate((id) => window.testApi.appointments.invitationStatus(window.database, id, { today: "2026-12-23" }), id))
+    .toMatchObject({ state: "pending", kind: "invitation", unknown: true });
+  // Google has the newer hour, not the one that came back.
+  expect(await send(page, id)).toBe("different");
+  expect(await send(page, gone)).toBe("current");
+  expect(google.emails).toHaveLength(emails);
+  // One that never left has no event: it is sent.
+  expect(await send(page, unsent)).toBe("sent");
+
+  // Where Google matches, it is only noted.
+  await change(page, id, { start: "12:00" });
+  expect(await send(page, id)).toBe("current");
+  expect(google.emails).toHaveLength(emails + 1);
+  expect(google.events.get(eventId)!.start!.dateTime).toBe("2026-12-23T18:00:00.000Z");
 });

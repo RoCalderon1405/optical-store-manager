@@ -5,6 +5,7 @@ import { dateTime, monthWord, shortDate } from "../../../common/dates";
 import { useRead } from "../../../common/useRead";
 import { useToday } from "../../../common/useToday";
 import type { Database } from "../../../core/database/connection";
+import { isConfigured } from "../../../core/google/auth";
 import { pesos } from "../../../shared/money";
 import { PRODUCT_LISTS } from "../../inventory/domain";
 import { SALE_LISTS } from "../../sales/domain";
@@ -96,6 +97,9 @@ function Appointments({ data }: { data: Data }) {
         </ul>
       )}
       <a className="home-more" href="#agenda">Ver la agenda{data.appointmentCount > 0 && ` (${data.appointmentCount})`}</a>
+      {isConfigured() && data.invitations > 0 && (
+        <a className="home-more" href="#agenda">{data.invitations === 1 ? "1 invitación" : `${data.invitations} invitaciones`} por enviar o revisar</a>
+      )}
     </section>
   );
 }

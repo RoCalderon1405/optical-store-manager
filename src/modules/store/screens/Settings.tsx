@@ -141,12 +141,12 @@ export function Settings({ database, store, onSaved, onDirty, onBackup }: {
           onChange={(e) => type("name", e.target.value)} />
         <Field name="phone" label="WhatsApp de la óptica (opcional)" hint="10 dígitos. Aquí te llegan los registros de tus pacientes."
           type="tel" autoComplete="tel" value={draft.phone} onChange={(e) => type("phone", e.target.value)} />
-        <Field name="address" label="Dirección de la óptica (opcional)" hint="Va en los mensajes de las citas."
+        <Field name="address" label="Dirección de la óptica (opcional)" hint="Va en los mensajes y las invitaciones de las citas. Las invitaciones ya enviadas no cambian."
           autoComplete="street-address" maxLength={MAX_ADDRESS} value={draft.address} onChange={(e) => type("address", e.target.value)} />
         <div className="ui-field">
           <span className="label" aria-hidden="true">Zona horaria</span>
           <Select label="Zona horaria" describedBy="time-zone-hint" value={draft.timeZone} options={ZONES} onValueChange={(v) => type("timeZone", v)} />
-          <p id="time-zone-hint" className="ui-hint">Define en qué día cuenta una venta, un pago o un corte.</p>
+          <p id="time-zone-hint" className="ui-hint">Define en qué día cuenta una venta, un pago o un corte. Las invitaciones de las citas la necesitan.</p>
         </div>
       </section>
 
