@@ -365,3 +365,20 @@ test("a list of more than 100 expenses and retrying a failed read", async ({ pag
   await press(page, "Mostrar más");
   await expect(rows(page)).toHaveCount(150);
 });
+
+test("a fixed expense recorded twice in a month is pointed out until one is voided", async ({ page }) => {
+  await write(page, `INSERT INTO fixed_expense VALUES ('rent', '{"category":"","description":"Renta ficticia","amount":100,"firstDay":"2026-01-01","lastDay":""}')`);
+  await write(page, `INSERT INTO expense SELECT v.i, json_object('date', '2026-01-02', 'category', '', 'description', 'Renta ficticia', 'supplier', '', 'amount', 100,
+    'method', 'Efectivo', 'paidDate', '2026-01-02', 'affectsResult', json('false'), 'fixedId', 'rent', 'voided', json('false')) FROM (SELECT '33333333-3333-4333-8333-333333333333' AS i UNION ALL SELECT '44444444-4444-4444-8444-444444444444') v`);
+  await toMoney(page);
+  const notice = page.getByText("Hay un gasto fijo registrado más de una vez en el mismo mes.");
+  await expect(notice).toBeVisible();
+  await shot(page, "15-twice");
+  await notice.getByRole("link").first().click();
+  await press(page, "Anular gasto");
+  await page.getByRole("button", { name: "Sí, anular" }).click();
+  await expect(record(page)).toContainText("Anulado");
+  await toList(page);
+  await expect(rows(page)).toHaveCount(1);
+  await expect(notice).toHaveCount(0);
+});

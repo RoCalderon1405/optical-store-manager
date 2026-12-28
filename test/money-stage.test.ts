@@ -2,7 +2,7 @@
 import { describe, expect, test } from "vitest";
 import { subjectOf } from "../src/modules/backup/screens/describe";
 import { type CashCount, countSchema, expectedCash, movementSchema } from "../src/modules/closings/domain";
-import { dayBefore, type ExpenseData, expenseData, expenseSchema, fixedData, fixedSchema, parseExpense, parseFixed, shareOf } from "../src/modules/expenses/domain";
+import { paidTwice, dayBefore, type ExpenseData, expenseData, expenseSchema, fixedData, fixedSchema, parseExpense, parseFixed, shareOf } from "../src/modules/expenses/domain";
 
 const TODAY = "2026-12-23";
 const expense: ExpenseData = {
@@ -106,4 +106,11 @@ describe("expected cash", () => {
     expect(countSchema(TODAY).safeParse({ id, counted: 0 }).success).toBe(true);
     expect(countSchema(TODAY).safeParse({ id, counted: -1 }).success).toBe(false);
   });
+});
+
+test("a fixed expense recorded twice in a month is pointed out; voided ones and other months are not", () => {
+  const paid = (id: string, date: string, fixedId: string | null = "rent", voided = false) => ({ id, date, fixedId, voided });
+  const found = paidTwice([paid("a", "2026-12-01"), paid("b", "2026-12-28"), paid("c", "2027-01-01"), paid("d", "2027-01-02", "rent", true),
+    paid("e", "2026-12-05", "light"), paid("f", "2026-12-06", null), paid("g", "2026-12-07", null)]);
+  expect(found.map((e) => e.id)).toEqual(["a", "b"]);
 });

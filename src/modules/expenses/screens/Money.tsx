@@ -9,7 +9,7 @@ import { useListDetail } from "../../../common/useListDetail";
 import type { Database } from "../../../core/database/connection";
 import { pesos } from "../../../shared/money";
 import { plain } from "../../../shared/validation";
-import { expenseState, fixedData, type FixedExpense, hasEnded, inForce } from "../domain";
+import { expenseState, fixedData, type FixedExpense, hasEnded, inForce, paidTwice } from "../domain";
 import { listExpenses, listFixedExpenses } from "../use-cases";
 import { ExpenseForm } from "./ExpenseForm";
 import { ExpenseRecord } from "./ExpenseRecord";
@@ -236,6 +236,11 @@ export function Money({ database, version, page, id, nav, onDirty }: {
               )}
               {!fixedView ? (
                 <>
+                  {paidTwice(all).length > 0 && (
+                    <p role="alert" className="ui-warning list-notice">
+                      Hay un gasto fijo registrado más de una vez en el mismo mes. Si está repetido, anula uno: {paidTwice(all).map((e) => <a key={e.id} className="patient-link" href={`#dinero/gasto/${e.id}`}>{e.description}, {longDate(e.date)} </a>)}
+                    </p>
+                  )}
                   {owed > 0 && <p className="money-total"><span>Por pagar</span><span>{pesos(owed)}</span></p>}
                   {expenseRows()}
                 </>
