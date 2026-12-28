@@ -181,6 +181,11 @@ export function Sales({ database, store, version, page, id, filter: asked, nav, 
                     : `No se pudieron leer ${data.unreadable} ventas. No se borraron: siguen guardadas.`}
                 </p>
               )}
+              {all.some((s) => s.toReview) && (
+                <p role="alert" className="ui-warning list-notice">
+                  Puede haber una devolución registrada dos veces. Revisa: {all.filter((s) => s.toReview).map((s) => <a key={s.id} className="patient-link" href={`#venta/${s.id}`}>venta {s.folio} </a>)}
+                </p>
+              )}
               {found.length ? (
                 <>
                   {rows}

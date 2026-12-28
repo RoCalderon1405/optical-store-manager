@@ -9,15 +9,23 @@ import { NotEnoughStockError } from "../inventory/domain";
 import { readStock } from "../inventory/use-cases";
 import { hasPatient } from "../patients/use-cases";
 import {
-  balanceOf, type Balance, type CancelDraft, cancelSchema, checkDueDates, checkTotal, feeOf, type Fees, feesSchema, folio, lineOf, netFee, overdueOf, parseFees,
-  parseProgress, parseReturn, parseSale, type Payment, type PaymentDraft, paymentSchema, type Progress, progressData, type ProgressDraft, progressSchema,
-  quantities, type RefundDraft, returnData, type ReturnDraft, returnSchema, type Sale, saleData, type SaleDraft, SaleError, type SaleReturn,
+  alike, balanceOf, distinctWith, type Balance, type CancelDraft, cancelSchema, checkDueDates, checkTotal, feeOf, type Fees, feesSchema, folio, lineOf, netFee, overdueOf, parseFees,
+  parseProgress, parseReturn, parseReview, parseSale, type Payment, type PaymentDraft, paymentSchema, type Progress, progressData, type ProgressDraft, progressSchema,
+  quantities, type RefundDraft, repeatedReturns, type Review, reviewData, returnData, type ReturnDraft, returnSchema, type Sale, saleData, type SaleDraft, SaleError, type SaleReturn,
   saleSchema, statusOf, totalOf,
 } from "./domain";
-import { insertPayment, insertReturn, insertSale, progresses, readAllPayments, readPayment, readReturn, readRows, readStoredFees, writeFees } from "./repository";
+import { insertPayment, insertReturn, insertSale, progresses, readAllPayments, readPayment, readReturn, readRows, readStoredFees, reviews, writeFees } from "./repository";
 
-export type SaleSummary = Sale & Balance & { folio: string; status: ReturnType<typeof statusOf>; progress: Progress; overdue: number };
-export type SaleDetail = { sale: SaleSummary; payments: Payment[]; returns: SaleReturn[]; warranties: SaleSummary[]; unreadableReturns: number };
+export type SaleSummary = Sale & Balance & { folio: string; status: ReturnType<typeof statusOf>; progress: Progress; overdue: number;
+  /** It has a return that may be a second record of another. */
+  toReview: boolean;
+};
+export type SaleDetail = { sale: SaleSummary; payments: Payment[]; returns: SaleReturn[];
+  /** Said to be repeated: kept, and counted nowhere. */
+  voided: SaleReturn[];
+  /** Ids in `returns` that may be a second record of another; they count until someone says so. */
+  repeated: string[];
+  warranties: SaleSummary[]; unreadableReturns: number };
 export type SaleList = { sales: SaleSummary[]; unreadable: number };
 
 export class NotEnoughSaleStockError extends NotEnoughStockError {
@@ -54,6 +62,10 @@ export async function readSales(tx: Transaction, today: string) {
   // Once, not for every sale: that was quadratic.
   const paymentsOf = bySale(rows.payments);
   const returnsOf = bySale(rows.returns);
+  const reviewed = new Map(rows.reviews.flatMap((r) => {
+    const review = parseReview(r.data);
+    return review ? [[r.id, review] as const] : [];
+  }));
   let unreadable = 0;
   for (const { id, patientId, date, data } of rows.sales) {
     const agreed = parseSale(data);
@@ -64,14 +76,19 @@ export async function readSales(tx: Transaction, today: string) {
     }
     const payments = paymentsOf.get(id) ?? [];
     const stored = returnsOf.get(id) ?? [];
-    const returns = stored.map((r) => ({ ...r, products: parseReturn(r.products) ?? [] }));
+    const all = stored.map((r) => ({ ...r, products: parseReturn(r.products) ?? [] }));
+    const returns = all.filter((r) => !reviewed.get(r.id)?.voided);
+    // One that cannot be read is not compared: nothing says what it returned.
+    const repeated = repeatedReturns(returns.filter((r) => parseReturn(stored.find((s) => s.id === r.id)!.products)), reviewed);
     const money = balanceOf({ total: totalOf(agreed), credited: returns.map((r) => r.credited), payments: payments.map((p) => p.cents), cancelled: !!state.cancelled });
     const sale: SaleSummary = {
-      ...agreed, id, patientId, date, ...money, folio: folio(date, id), status: statusOf(state), progress: state, overdue: overdueOf(state, money, today),
+      ...agreed, id, patientId, date, ...money, folio: folio(date, id), status: statusOf(state), progress: state, overdue: overdueOf(state, money, today), toReview: repeated.length > 0,
     };
-    found.set(id, { sale, payments, returns, unreadableReturns: stored.filter((r) => !parseReturn(r.products)).length });
+    found.set(id, {
+      sale, payments, returns, repeated, voided: all.filter((r) => reviewed.get(r.id)?.voided), unreadableReturns: stored.filter((r) => !parseReturn(r.products)).length,
+    });
   }
-  return { found, unreadable, rows };
+  return { found, unreadable, rows, reviewed };
 }
 
 async function openSale(tx: Transaction, id: string, today: string, read?: Awaited<ReturnType<typeof readSales>>) {
@@ -91,8 +108,9 @@ export const salesOfPatient = (database: Database, patientId: string, today: str
 export const overdueSales = (database: Database, today: string) => list(database, today, (s) => s.overdue > 0);
 
 /** Which sale each id is, for whoever only has the id. */
-export const saleSubjects = async (database: Database) =>
-  (await list(database, "")).sales.map(({ id, folio, patientId }) => ({ id, folio, patientId: patientId ?? undefined }));
+export const saleSubjects = (database: Database) =>
+  database.db.transaction(async (tx) => [...(await readSales(tx, "")).found.values()].map(({ sale: { id, folio, patientId }, returns, voided }) =>
+    ({ id, folio, patientId: patientId ?? undefined, returnIds: [...returns, ...voided].map((r) => r.id) })));
 
 export function readSale(database: Database, id: string, today: string): Promise<SaleDetail> {
   return database.db.transaction(async (tx) => {
@@ -230,14 +248,15 @@ export const refund = (database: Database, draft: RefundDraft, today: string) =>
 
 export function addReturn(database: Database, draft: ReturnDraft, today: string): Promise<SaleReturn> {
   return database.db.transaction(async (tx) => {
-    const { id, saleId, date, credited, products, reason } = returnSchema(today).parse(draft);
+    const { id, saleId, date, credited, products, reason, seen } = returnSchema(today).parse(draft);
     const stored = await readReturn(tx, id);
     if (stored) {
       if (stored.saleId !== saleId || stored.credited !== credited || stored.products !== returnData(products) || stored.reason !== reason
         || (date && stored.date !== date)) throw new SaleError(REPEATED);
       return { ...stored, products };
     }
-    const { sale, returns, unreadableReturns } = await openSale(tx, saleId, today);
+    const read = await readSales(tx, today);
+    const { sale, returns, repeated, unreadableReturns } = await openSale(tx, saleId, today, read);
     if (sale.progress.cancelled) throw new SaleError(CANCELLED);
     if (unreadableReturns && products.length) throw new SaleError("No se puede leer una devolución anterior de esta venta; no se guardó nada.");
     const sold = quantities(sale.lines);
@@ -245,9 +264,34 @@ export function addReturn(database: Database, draft: ReturnDraft, today: string)
     if (products.some((p) => p.quantity > (sold.get(p.productId) ?? 0) - (back.get(p.productId) ?? 0)))
       throw new SaleError("Se devuelve más de lo que queda por devolver; no se guardó nada.");
     if (credited > sale.total - sale.returned) throw new SaleError("El abono es mayor que lo que queda de la venta; no se guardó nada.");
+    // One like another is only distinct if the form showed that other one: it may have arrived while typing.
+    const same = alike(returns, { credited, products });
+    if (same.some((r) => repeated.includes(r.id)))
+      throw new SaleError("Primero revisa en esta venta la devolución que puede estar repetida; no se guardó nada.");
     const row = { id, saleId, date: date || today, credited, reason };
     await insertReturn(tx, { ...row, products: returnData(products) });
+    if (same.length && same.every((r) => seen.includes(r.id))) await markDistinct(tx, [...same.map((r) => r.id), id], read.reviewed);
     return { ...row, products };
+  });
+}
+
+async function markDistinct(tx: Transaction, ids: string[], reviewed: ReadonlyMap<string, Review>) {
+  for (const id of ids) if (!reviewed.has(id)) await reviews.insert(tx, { id, data: reviewData({ voided: false }) });
+}
+
+/**
+ * Answers about a return that looks repeated: `voided` if it is, and then it stops counting; otherwise it is
+ * distinct. The return itself is never touched. Answering again the same way writes nothing.
+ */
+export function reviewReturn(database: Database, saleId: string, returnId: string, { voided }: Review, today: string): Promise<void> {
+  return database.db.transaction(async (tx) => {
+    const read = await readSales(tx, today);
+    const detail = await openSale(tx, saleId, today, read);
+    const done = read.reviewed.get(returnId);
+    if (done && done.voided === voided && [...detail.returns, ...detail.voided].some((r) => r.id === returnId)) return;
+    if (!detail.repeated.includes(returnId)) throw new SaleError("Esta devolución cambió desde que la viste; no se guardó nada. Revísala otra vez.");
+    if (voided) await reviews.insert(tx, { id: returnId, data: reviewData({ voided }) });
+    else await markDistinct(tx, distinctWith(detail.returns, read.reviewed, returnId), read.reviewed);
   });
 }
 

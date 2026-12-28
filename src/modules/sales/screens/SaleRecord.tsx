@@ -2,13 +2,14 @@
 import { useRef, useState } from "react";
 import { Button } from "../../../common/Button";
 import { longDate, today } from "../../../common/dates";
+import { Dialog } from "../../../common/Dialog";
 import { notify } from "../../../common/Toast";
 import type { Database } from "../../../core/database/connection";
 import { pesos } from "../../../shared/money";
 import { StaleError } from "../../../shared/stale";
 import type { Store } from "../../store/domain";
 import { balanceText, nextStatus, returnable, SaleError, totalOf } from "../domain";
-import { type SaleDetail, updateProgress } from "../use-cases";
+import { reviewReturn, type SaleDetail, updateProgress } from "../use-cases";
 import { Documents } from "./Documents";
 
 const MARK = { "En proceso": "Marcar en proceso", "Listo": "Marcar como listo", "Entregado": "Marcar como entregado" } as Record<string, string>;
@@ -26,7 +27,7 @@ export function SaleRecord({ database, detail, store, version, patientName, orig
   onChanged: () => Promise<void>;
   onAction: (action: "avance" | "pago" | "reembolso" | "devolucion" | "cancelar" | "garantia") => void;
 }) {
-  const { sale, payments, returns, warranties, unreadableReturns } = detail;
+  const { sale, payments, returns, voided, repeated, warranties, unreadableReturns } = detail;
   const { progress } = sale;
   const cancelled = !!progress.cancelled;
   const next = cancelled ? undefined : nextStatus(progress.status);
@@ -50,6 +51,25 @@ export function SaleRecord({ database, detail, store, version, patientName, orig
     await onChanged();
     // Kept a moment: the second tap of a double tap would advance the next step.
     setTimeout(() => { busy.current = false; setAdvancing(false); }, 800);
+  }
+
+  /** The return asked about before voiding it. */
+  const [voiding, setVoiding] = useState<string>();
+  async function review(returnId: string, isRepeated: boolean) {
+    if (busy.current) return;
+    busy.current = true;
+    setAdvancing(true);
+    setFailed("");
+    try {
+      await reviewReturn(database, sale.id, returnId, { voided: isRepeated }, today());
+      notify(isRepeated ? "Devolución anulada" : "Guardado: son dos distintas");
+    } catch (e) {
+      setFailed(e instanceof SaleError ? e.message : "No se pudo guardar y no se cambió nada. Vuelve a intentar.");
+    }
+    setVoiding(undefined);
+    await onChanged();
+    busy.current = false;
+    setAdvancing(false);
   }
 
   const description = (productId: string) => sale.lines.find((l) => l.productId === productId)?.description ?? "Producto";
@@ -79,6 +99,8 @@ export function SaleRecord({ database, detail, store, version, patientName, orig
       {sale.paid < 0 && <p role="alert" className="ui-warning">Se devolvió más de lo que se pagó: revisa los pagos.</p>}
       {sale.overdue > 0 && <p role="alert" className="ui-warning">Tiene {pesos(sale.overdue)} atrasado.</p>}
       {unreadableReturns > 0 && <p role="alert" className="ui-warning">No se pudo leer alguna devolución de esta venta. Sigue guardada; revisa las existencias.</p>}
+
+      {repeated.length > 0 && <p role="alert" className="ui-warning">Puede que una devolución esté registrada dos veces. Revísala en «Devoluciones».</p>}
 
       <div className="sale-actions">
         {sale.owed > 0 && <Button variant="solid" onClick={() => onAction("pago")}>Registrar pago</Button>}
@@ -146,16 +168,23 @@ export function SaleRecord({ database, detail, store, version, patientName, orig
         ) : <p>Todavía no hay pagos.</p>}
       </section>
 
-      {returns.length > 0 && (
+      {returns.length + voided.length > 0 && (
         <section aria-labelledby="sale-returns">
           <h2 id="sale-returns">Devoluciones</h2>
           <ul>
-            {returns.map((r) => (
+            {[...returns, ...voided].map((r) => (
               <li key={r.id}>
                 <div>
                   <b>{longDate(r.date)}</b>
                   {r.products.map((p) => <span key={p.productId}>{p.quantity} × {description(p.productId)}</span>)}
                   <span>Motivo: {r.reason}</span>
+                  {voided.includes(r) && <span>Anulada: estaba repetida</span>}
+                  {repeated.includes(r.id) && (
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <Button disabled={advancing} onClick={() => setVoiding(r.id)}>Anular la repetida</Button>
+                      <Button disabled={advancing} onClick={() => void review(r.id, false)}>Son dos distintas</Button>
+                    </div>
+                  )}
                 </div>
                 <strong>{pesos(r.credited)}</strong>
               </li>
@@ -172,6 +201,14 @@ export function SaleRecord({ database, detail, store, version, patientName, orig
           </ul>
         </section>
       )}
+
+      <Dialog open={!!voiding} onClose={() => { if (!advancing) setVoiding(undefined); }} title="¿Anular la devolución repetida?">
+        <p className="mt-3">Dejará de contar en el saldo, el inventario y los cierres. Seguirá visible como anulada. No se puede deshacer.</p>
+        <div className="form-actions">
+          <Button onClick={() => setVoiding(undefined)} disabled={advancing}>Volver</Button>
+          <Button variant="solid" disabled={advancing} onClick={() => void review(voiding!, true)}>Sí, anular</Button>
+        </div>
+      </Dialog>
 
       <Documents database={database} version={version} detail={detail} store={store} patientName={patientName} originalFolio={originalFolio} />
     </article>

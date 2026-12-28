@@ -48,7 +48,7 @@ export type SaleDraft = {
 };
 export type PaymentDraft = { id: string; saleId: string; cents: number; method: Method; date?: string };
 export type RefundDraft = PaymentDraft & { feeReturned?: number };
-export type ReturnDraft = { id: string; saleId: string; date?: string; credited: number; products: ReturnItem[]; reason: string };
+export type ReturnDraft = { id: string; saleId: string; date?: string; credited: number; products: ReturnItem[]; reason: string; seen?: string[] };
 export type CancelDraft = { restock: string[]; date?: string };
 
 export class SaleError extends UserError {
@@ -69,6 +69,10 @@ export const progressData = ({ status, laboratory, laboratoryCost, lens, treatme
     cancelled: cancelled && { date: cancelled.date, restock: cancelled.restock },
   });
 export const returnData = (products: readonly ReturnItem[]) => JSON.stringify(products.map(({ productId, quantity }) => ({ productId, quantity })));
+
+/** What the person said of a return that looked repeated: it was, so it does not count; or it was not. */
+export type Review = { voided: boolean };
+export const reviewData = ({ voided }: Review) => JSON.stringify({ voided });
 
 const cents = z.int().min(0);
 const count = z.int().min(1);
@@ -97,6 +101,8 @@ const storedReturn = z.array(z.object({ productId: z.string(), quantity: count }
 export const parseSale = parser<SaleData>(storedSale);
 export const parseProgress = parser<Progress>(storedProgress);
 export const parseReturn = parser<ReturnItem[]>(storedReturn);
+/** An unreadable one counts as no review: the return stays counted. */
+export const parseReview = parser<Review>(z.object({ voided: z.boolean() }));
 
 export const statusOf = (progress: Progress) => (progress.cancelled ? "Cancelado" : progress.status);
 
@@ -104,6 +110,35 @@ export function quantities(items: readonly { productId: string | null; quantity:
   const by = new Map<string, number>();
   for (const { productId, quantity } of items) if (productId !== null) by.set(productId, (by.get(productId) ?? 0) + quantity);
   return by;
+}
+
+type Recorded = { id: string; date: string; credited: number; products: readonly ReturnItem[] };
+const sameReturn = ({ credited, products }: Pick<Recorded, "credited" | "products">) =>
+  JSON.stringify([credited, products.map((p) => [p.productId, p.quantity]).sort()]);
+export const alike = <T extends Recorded>(returns: readonly T[], to: Pick<Recorded, "credited" | "products">) => returns.filter((r) => sameReturn(r) === sameReturn(to));
+
+const earlier = (a: Recorded, b: Recorded) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id);
+
+/**
+ * Which returns an answer of "they are distinct" covers: the one asked about and, if nothing like it was reviewed
+ * yet, the one taken as the original. Others like them are still asked about.
+ */
+export function distinctWith(live: readonly Recorded[], reviews: ReadonlyMap<string, Review>, id: string) {
+  const group = alike(live, live.find((r) => r.id === id)!);
+  return group.some((r) => reviews.has(r.id)) ? [id] : [[...group].sort(earlier)[0]!.id, id];
+}
+
+/**
+ * The returns of one sale, not voided, that may be a second record of another: two devices can each write down the
+ * same one. Of those nobody reviewed, the earliest (then the lowest id) is taken as the original, so that every
+ * device picks the same one and two never void both; with one already said to be distinct, all of them are asked about.
+ */
+export function repeatedReturns(live: readonly Recorded[], reviews: ReadonlyMap<string, Review>) {
+  return live.filter((r) => {
+    if (reviews.has(r.id) || !r.products.length && !r.credited) return false;
+    const group = alike(live, r);
+    return group.some((o) => reviews.has(o.id)) || group.some((o) => earlier(o, r) < 0);
+  }).map((r) => r.id);
 }
 
 /**
@@ -114,11 +149,13 @@ export function quantities(items: readonly { productId: string | null; quantity:
 export function soldStock(rows: {
   sales: readonly { id: string; data: string }[];
   progress: readonly { id: string; data: string }[];
-  returns: readonly { saleId: string; products: string }[];
+  returns: readonly { id: string; saleId: string; products: string }[];
+  reviews: readonly { id: string; data: string }[];
 }) {
   const progress = new Map(rows.progress.map((p) => [p.id, parseProgress(p.data)]));
   const returns = new Map<string, (ReturnItem[] | undefined)[]>();
-  for (const r of rows.returns) returns.set(r.saleId, [...(returns.get(r.saleId) ?? []), parseReturn(r.products)]);
+  const voided = new Set(rows.reviews.filter((r) => parseReview(r.data)?.voided).map((r) => r.id));
+  for (const r of rows.returns) if (!voided.has(r.id)) returns.set(r.saleId, [...(returns.get(r.saleId) ?? []), parseReturn(r.products)]);
   const changes: { productId: string; quantity: number }[] = [];
   let unreadable = 0;
   for (const { id, data } of rows.sales) {
@@ -293,6 +330,8 @@ export const returnSchema = (today: string) =>
     credited: money,
     products: z.array(z.object({ productId: z.string(), quantity: units })).max(100)
       .transform((list) => [...quantities(list)].map(([productId, quantity]) => ({ productId, quantity }))),
+    /** The returns the form showed. */
+    seen: z.array(z.string()).default([]),
     reason: z.string().transform(collapse).pipe(z.string().min(1, "Escribe el motivo").max(200, "Usa 200 caracteres como máximo")),
   }).refine((r) => r.credited > 0 || r.products.length > 0, "Indica qué se devuelve o cuánto se abona");
 

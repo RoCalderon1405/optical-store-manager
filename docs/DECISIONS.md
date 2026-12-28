@@ -22,7 +22,7 @@ One row per decision in force. If something changes, add a new row and mark the 
 | 2026-12-22 | `fallow` and hooks for repeated code; Claude fixes it | Detect it as soon as it appears | Scripts that rewrite code on their own |
 | 2026-12-22 | No harness for now; OpenSpec is tried in stage B with the backup | There are no new modules to specify yet | Superpowers and RSC (they repeat planning and agents) |
 | 2026-12-22 | Do not install `find-skills` | Snyk rates it critical: it can silently update skills and replace local changes | `--bypass-audit` |
-| 2026-12-22 | Agents: `orchestrator` Opus, `developer` Sonnet, `reviewer` Sonnet | `reviewer` replaced on 2026-12-25. Owner's request; almost everything touches data or money | `developer` on Haiku by default |
+| 2026-12-22 | Agents: `orchestrator` Opus, `developer` Sonnet, `reviewer` Sonnet | Replaced on 2026-12-27. `reviewer` replaced on 2026-12-25. Owner's request; almost everything touches data or money | `developer` on Haiku by default |
 | 2026-12-22 | Works on Android and iPhone | Owner's request. They have no iPhone: it is simulated, and tested on a borrowed one before offering it for iPhone | Accepting iPhone based on simulation alone |
 | 2026-12-22 | `ponytail` skill for all code, copied from `../marketing` | Owner's request; avoids unnecessary code | |
 | 2026-12-23 | Official SQLite (WASM) in a Worker, one tab at a time | The only proven way to keep a full database on the device without a server | Several tabs at once |
@@ -68,7 +68,7 @@ One row per decision in force. If something changes, add a new row and mark the 
 | 2026-12-24 | An exam recorded by mistake is voided and stays visible as such | Deleting it would make it reappear when merging | Deleting |
 | 2026-12-24 | A new version waits until the person taps Actualizar or closes the app; every file is checked by its hash before installing | Nothing reloads while someone types or backs up, and a deploy cut halfway leaves the previous version working | Updating alone |
 | 2026-12-24 | On iPhone and iPad the first run only explains how to install | The browser and the installed app keep data apart: what is captured before would be left behind | Only warning |
-| 2026-12-25 | `reviewer` on Haiku | Owner's choice, to spend less. The orchestrator checks each finding and reads the delicate parts itself | Sonnet |
+| 2026-12-25 | `reviewer` on Haiku | Replaced on 2026-12-27. Owner's choice, to spend less. The orchestrator checks each finding and reads the delicate parts itself | Sonnet |
 | 2026-12-25 | A product may have no price (`null`, "Sin precio") | In the reference Excel most products have none; a zero would look like a real price. A sale will have to ask for it. Not yet confirmed by the owner | Requiring the price; importing as zero |
 | 2026-12-25 | The payment schedule remembers what had been paid when it was set (`duePaid`) | Otherwise a down payment would hide a missed installment | Counting every payment against the schedule |
 | 2026-12-25 | The form creates the id of a sale, payment or return | A double tap or a retry cannot charge twice | Only disabling the button |
@@ -83,6 +83,9 @@ One row per decision in force. If something changes, add a new row and mark the 
 | 2026-12-26 | An invitation is written over only if Google still has what this device sent; otherwise the person decides. This also applies to cancelling | A device with old data would undo a newer change and email the patient wrong. Cost: a change made on a second device asks first | The last one to send wins |
 | 2026-12-26 | Invitations are sent only with a time zone chosen in Configuración | With the device's zone, a phone set to another one would email patients a wrong hour. Cost: one more step before the first invitation | The device's zone, as in the rest of the app |
 | 2026-12-26 | Replacing the database with a file marks the invitation notes as unknown instead of deleting them | They may be older than what Google has; deleted, a pending cancellation would never go out | Trusting the notes of the file; deleting them |
+| 2026-12-27 | Agents: `orchestrator` on Sonnet plans, codes and tests; `planner` and `reviewer` on Opus; `developer` only for independent worktrees | Owner's choice, to spend less: Opus coordinated every task and repeated the checks. The reviewer rises from Haiku because it covers data and money | Opus coordinating a Sonnet developer; `reviewer` on Haiku |
+| 2026-12-27 | Backups are compressed with the browser's `deflate-raw` before encrypting; format version 2 | 3.4 times smaller, with no dependency, while there are no real backups to keep opening | A reader for version 1; a size limit when decompressing (only a holder of the keys gets that far); remembering files already read (uploads would stay the same size) |
+| 2026-12-28 | A return that looks repeated (same sale, products and credit) is shown and the person answers: void it or both are distinct. The answer is its own mergeable table (`return_review`); the return is never edited. A voided one leaves the balance, the stock and the closing of its day | Two devices can record the same return, and both real and repeated ones are possible, so the app cannot decide. It never happened, as with a voided expense | A return id derived from its content (drops a real second one); removing it automatically |
 
 ## To be decided
 - Whether the price includes updates, or they are charged separately.

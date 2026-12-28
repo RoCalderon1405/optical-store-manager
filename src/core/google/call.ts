@@ -1,7 +1,7 @@
 /** One request to a Google API: time limit, retries and errors, the same for Drive and Calendar. */
 import { accessToken, forgetToken, GoogleError } from "./auth";
 
-const API = "https://www.googleapis.com";
+export const API = "https://www.googleapis.com";
 
 export type CallOptions = {
   token?: () => string;
@@ -33,8 +33,8 @@ export function createCall(service: string, scope: string, {
       }
       if (status in answers) return answers[status] as T;
       const busy = status === 429 || status >= 500 || (status === 403 && /ratelimitexceeded/i.test(reason));
-      // Never a POST: one that did arrive would be duplicated. The next attempt of the person does it again.
-      if (busy && method !== "POST" && attempt < 3) {
+      // Never a POST, which would be duplicated, nor an upload. The next attempt of the person does it again.
+      if (busy && method !== "POST" && !path.startsWith("/upload/") && attempt < 3) {
         await wait(500 * 2 ** attempt + Math.random() * 250);
         continue;
       }

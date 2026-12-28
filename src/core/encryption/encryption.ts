@@ -5,12 +5,13 @@
  * File (big-endian integers):
  *   0  magic (8) | 8  version (2) | 10  store UUID (16)
  *   26 password envelope (80) | 106 code envelope (80)
- *   186 content IV (12) | 198 encrypted content + GCM tag
+ *   186 content IV (12) | 198 encrypted content (deflate-raw) + GCM tag
  * Envelope: iterations (4) | salt (16) | IV (12) | encrypted key (48).
  * Bytes 0-197 are additional data of the content: changing any of them prevents opening it.
  */
 const MAGIC = new TextEncoder().encode("GOPTRESP");
-const VERSION = 1;
+/** 2: the content is compressed before encrypting. */
+const VERSION = 2;
 const ITERATIONS = 600_000;
 /** Limit when reading: a malicious file cannot hang the app by asking for billions. */
 const MAX_ITERATIONS = 3_000_000;
@@ -151,12 +152,21 @@ function read(file: Uint8Array) {
   };
 }
 
+const through = async (bytes: Uint8Array, stream: CompressionStream | DecompressionStream) =>
+  new Uint8Array(await new Response(new Blob([bytes as Bytes]).stream().pipeThrough(stream)).arrayBuffer());
+
 async function decryptRead(data: CryptoKey, { header, content }: ReturnType<typeof read>) {
   const plain = await authenticated(
     crypto.subtle.decrypt({ name: "AES-GCM", iv: header.slice(IV_START), additionalData: header }, data, content),
     () => invalid("Está dañado o se cifró con otras claves."),
   );
-  return new Uint8Array(plain);
+  // No size limit: only what a holder of the keys encrypted gets this far.
+  try {
+    return await through(new Uint8Array(plain), new DecompressionStream("deflate-raw"));
+  } catch (e) {
+    if ((e as Error).name === "TypeError") throw invalid("Está dañado.");
+    throw e;
+  }
 }
 
 /** The recovery code is only returned here; it is not stored anywhere. */
@@ -194,7 +204,8 @@ export async function encrypt(keys: Keys, content: Uint8Array): Promise<Uint8Arr
   const version = new Uint8Array([0, VERSION]);
   const iv = randomBytes(12);
   const header = concat(MAGIC, version, uuidToBytes(keys.store), keys.password, keys.recoveryCode, iv);
-  const encrypted = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: header }, keys.data, content as Bytes);
+  const compressed = await through(content, new CompressionStream("deflate-raw"));
+  const encrypted = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: header }, keys.data, compressed);
   return concat(header, new Uint8Array(encrypted));
 }
 

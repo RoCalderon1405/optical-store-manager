@@ -149,4 +149,5 @@ test("on stop, checks only when src/ has changes, and never twice", () => {
   assertFails(stop({ hook_event_name: "SubagentStop" }), /unused/);
   assertPasses(stop({ stop_hook_active: true }));
   assertPasses(stop({ hook_event_name: "SubagentStop", agent_type: "reviewer" }));
+  assertPasses(stop({ hook_event_name: "SubagentStop", agent_type: "planner" }));
 });

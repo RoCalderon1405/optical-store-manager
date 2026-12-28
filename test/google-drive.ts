@@ -7,7 +7,7 @@ import type { Route } from "@playwright/test";
 const FOLDER_TYPE = "application/vnd.google-apps.folder";
 export type SimulatedFile = { id: string; name: string; mimeType: string; parents: string[]; createdTime: string; trashed: boolean; bytes: Buffer };
 type Failure = { status: number; reason?: string } | "offline";
-type Reply = { status: number; body: Buffer | string };
+type Reply = { status: number; body: Buffer | string; location?: string };
 
 export class SimulatedDrive {
   files = new Map<string, SimulatedFile>();
@@ -18,6 +18,8 @@ export class SimulatedDrive {
   /** Return something to make a request fail. */
   fail: (method: string, url: URL) => Failure | undefined = () => undefined;
   private next = 0;
+  /** Uploads asked for and not yet sent: what each session was told of its file. */
+  private sessions = new Map<string, Partial<SimulatedFile> & { name: string }>();
 
   add(file: Partial<SimulatedFile> & { name: string }) {
     const id = `id${++this.next}`;
@@ -39,13 +41,15 @@ export class SimulatedDrive {
     if (headers.get("authorization") !== `Bearer ${this.token}`) return error(401, "authError");
 
     if (method === "POST" && url.pathname === "/drive/v3/files") return ok({ id: this.add(JSON.parse(body.toString())) });
-    if (method === "POST" && url.pathname === "/upload/drive/v3/files" && url.searchParams.get("uploadType") === "multipart") {
-      const boundary = /boundary=(.+)$/.exec(headers.get("content-type") ?? "")![1]!;
-      const metadataAt = body.indexOf("\r\n\r\n") + 4;
-      const metadataEnd = body.indexOf(`\r\n--${boundary}`, metadataAt);
-      const bytesAt = body.indexOf("\r\n\r\n", metadataEnd) + 4;
-      const bytes = Buffer.from(body.subarray(bytesAt, body.lastIndexOf(`\r\n--${boundary}--`)));
-      return ok({ id: this.add({ ...JSON.parse(body.subarray(metadataAt, metadataEnd).toString()), bytes }) });
+    if (url.pathname === "/upload/drive/v3/files" && url.searchParams.get("uploadType") === "resumable") {
+      if (method === "POST") {
+        const session = `s${this.sessions.size + 1}`;
+        this.sessions.set(session, JSON.parse(body.toString()));
+        return { status: 200, body: "", location: `${address}&upload_id=${session}` };
+      }
+      const metadata = this.sessions.get(url.searchParams.get("upload_id") ?? "");
+      if (method === "PUT" && metadata) return ok({ id: this.add({ ...metadata, bytes: Buffer.from(body) }) });
+      return error(404, "notFound");
     }
     if (method === "GET" && url.pathname === "/drive/v3/files") {
       const found = this.search(url.searchParams.get("q")!);
@@ -83,19 +87,20 @@ export class SimulatedDrive {
   }
 
   fetch: typeof fetch = async (input, init = {}) => {
-    const body = init.body === undefined || init.body === null ? undefined : Buffer.from(init.body as string);
+    const body = init.body === undefined || init.body === null ? undefined : Buffer.from(init.body as Uint8Array);
     const reply = this.handle(init.method ?? "GET", String(input), new Headers(init.headers), body);
     if (reply === "offline") throw new TypeError("Failed to fetch");
-    return new Response(reply.status === 204 ? null : new Uint8Array(Buffer.from(reply.body)), { status: reply.status });
+    const headers: Record<string, string> = reply.location ? { location: reply.location } : {};
+    return new Response(reply.status === 204 ? null : new Uint8Array(Buffer.from(reply.body)), { status: reply.status, headers });
   };
 
   /** For `context.route("https://www.googleapis.com/**", drive.route)`. */
   route = async (route: Route) => {
     const request = route.request();
-    const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, content-type", "access-control-allow-methods": "GET, POST, DELETE" };
+    const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, content-type", "access-control-allow-methods": "GET, POST, PUT, DELETE", "access-control-expose-headers": "location" };
     if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
     const reply = this.handle(request.method(), request.url(), new Headers(await request.allHeaders()), request.postDataBuffer() ?? undefined);
     if (reply === "offline") return route.abort("internetdisconnected");
-    await route.fulfill({ status: reply.status, headers: cors, body: reply.body });
+    await route.fulfill({ status: reply.status, headers: { ...cors, ...(reply.location && { location: reply.location }) }, body: reply.body });
   };
 }

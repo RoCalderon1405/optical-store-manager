@@ -373,3 +373,81 @@ test("each sale of a list gets only its own payments and returns", async ({ laun
   const list = (await run(page, "listSales", TODAY)).sales as { id: string; paid: number; returned: number }[];
   expect(Object.fromEntries(list.map((s) => [s.id, [s.paid, s.returned]]))).toEqual({ [one.id]: [130, 0], [two.id]: [200, 7] });
 });
+
+test("a return is only voided when it looks repeated, whole or not at all, and the original stays", async ({ launch }) => {
+  const page = await open(await withDatabase(await launch()));
+  const product = await addProduct(page);
+  const sale = await run(page, "createSale", sell(product, { lines: [{ productId: product, quantity: 3 }] }), TODAY);
+  const give = () => ({ id: uuid(), saleId: sale.id, credited: 50000, products: [{ productId: product, quantity: 1 }], reason: "Motivo ficticio" });
+  const first = give();
+  await run(page, "addReturn", first, TODAY);
+  const review = (returnId: string, voided: boolean) => page.evaluate(async ({ saleId, returnId, voided, today }) => {
+    try {
+      await window.testApi.sales.reviewReturn(window.database, saleId, returnId, { voided }, today);
+      return "";
+    } catch (e) {
+      return (e as Error).message;
+    }
+  }, { saleId: sale.id, returnId, voided, today: TODAY });
+  const read = () => run(page, "readSale", sale.id, TODAY);
+  expect(await review(first.id, true)).toContain("cambió desde que la viste");
+
+  // What a merge would bring: the same one with another id.
+  await rows(page, `INSERT INTO sale_return SELECT 'ffffffff', sale_id, date, credited, products, reason FROM sale_return RETURNING id`);
+  expect((await read()).repeated).toEqual(["ffffffff"]);
+  expect((await attempt(page, "addReturn", give(), TODAY)).message).toContain("Primero revisa");
+
+  await breakInserts(page, "return_review");
+  const before = await fingerprint(page);
+  expect(await review("ffffffff", true)).toContain("No se pudo guardar");
+  expect(await review("ffffffff", false)).toContain("No se pudo guardar");
+  expect(await fingerprint(page)).toBe(before);
+  await mend(page, "return_review");
+
+  expect(await review("ffffffff", true)).toBe("");
+  const bytes = await fingerprint(page);
+  // Again the same way writes nothing; the other way is refused.
+  expect(await review("ffffffff", true)).toBe("");
+  expect(await fingerprint(page)).toBe(bytes);
+  expect(await review("ffffffff", false)).toContain("cambió desde que la viste");
+  const detail = await read();
+  expect([detail.returns.length, detail.voided.length, detail.sale.returned]).toEqual([1, 1, 50000]);
+  expect(await rows(page, "SELECT count(*) FROM sale_return")).toEqual([[2]]);
+
+  // One like another that the form did not show, because it arrived while typing, is asked about.
+  await run(page, "addReturn", give(), TODAY);
+  expect((await read()).repeated).toHaveLength(1);
+});
+
+test("updating from version 10 keeps every row and counts no write; a failure halfway changes nothing", async ({ launch }) => {
+  const page = await withDatabase(await launch());
+  const openTen = () =>
+    page.evaluate(async () => {
+      window.database = await window.testApi.openDatabase(window.testApi.MIGRATIONS.slice(0, 10));
+    });
+  await openTen();
+  const sql = (q: string) => page.evaluate(async (q) => void (await window.database.db.run(window.testApi.sql.raw(q))), q);
+  await sql("INSERT INTO patient (id, name, phone) VALUES ('uno', 'Uno Ficticio', '4495550101')");
+  await sql("INSERT INTO appointment VALUES ('a', '{}')");
+  const snapshot = async () => Promise.all(["patient", "appointment", "version", "mark"].map((t) => rows(page, `SELECT rowid, * FROM ${t} ORDER BY rowid`)));
+  const before = await snapshot();
+  // The last trigger of the migration cannot be created: the table does not stay either.
+  await sql("CREATE TRIGGER return_review_no_delete BEFORE DELETE ON patient BEGIN SELECT 1; END");
+  await closeDb(page);
+  expect(await openDb(page)).toBe("migration");
+  await openTen();
+  expect(await snapshot()).toEqual(before);
+  expect(await rows(page, "SELECT name FROM sqlite_master WHERE name = 'return_review'")).toEqual([]);
+  await sql("DROP TRIGGER return_review_no_delete");
+  await closeDb(page);
+  expect(await openDb(page)).toBe("opened");
+  expect(await snapshot()).toEqual(before);
+  await sql(`INSERT INTO return_review VALUES ('r', '{"voided":true}')`);
+  const refused = await page.evaluate(async () => {
+    const out: string[] = [];
+    for (const q of ["UPDATE return_review SET id = 'x'", "DELETE FROM return_review"])
+      out.push(await window.database.db.run(window.testApi.sql.raw(q)).then(() => "done", () => "refused"));
+    return out;
+  });
+  expect(refused).toEqual(["refused", "refused"]);
+});

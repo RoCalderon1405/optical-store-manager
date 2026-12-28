@@ -15,8 +15,8 @@ switch (input.hook_event_name) {
   case "Stop":
   case "SubagentStop":
     // `stop_hook_active`: this stop already follows a block, so blocking again could loop.
-    // The reviewer is read-only: it could not fix what blocks it.
-    if (!input.stop_hook_active && input.agent_type !== "reviewer" && srcChanged()) check();
+    // The planner and the reviewer are read-only: they could not fix what blocks them.
+    if (!input.stop_hook_active && !["planner", "reviewer"].includes(input.agent_type) && srcChanged()) check();
     break;
   case "PreToolUse":
     if (PUSH.test(input.tool_input?.command ?? "")) check();

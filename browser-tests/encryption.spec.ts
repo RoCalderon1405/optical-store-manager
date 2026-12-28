@@ -103,7 +103,7 @@ test("a wrong secret or a damaged, foreign, newer or other-store file changes no
   const zones: [string, number, string, string][] = [
     ["magic", 0, "invalid-file", "invalid-file"],
     ["version, high byte", 8, "newer-version", "newer-version"],
-    ["version, low byte", 9, "invalid-file", "invalid-file"],
+    ["version, low byte", 9, "newer-version", "newer-version"],
     ["store", 10, "secret", "secret"],
     ["password: huge iterations", 26, "invalid-file", "invalid-file"],
     ["password: iterations +1", 29, "secret", "invalid-file"],
@@ -126,6 +126,8 @@ test("a wrong secret or a damaged, foreign, newer or other-store file changes no
   }
   expect(obtained).toEqual(zones);
   expect(await probe(altered(file, 10), good, STORE)).toBe("other-store");
+  // Version 1, without compression, was never released.
+  expect(await probe(file.map((b, i) => (i === 9 ? 1 : b)))).toBe("invalid-file");
 
   for (const length of [0, 1, 8, 9, 10, 26, 100, 197, 213, 214, file.length - 1])
     expect([length, await probe(file.slice(0, length))]).toEqual([length, "invalid-file"]);
@@ -135,6 +137,43 @@ test("a wrong secret or a damaged, foreign, newer or other-store file changes no
   expect(await fingerprint(target)).toBe(before);
   // Control: the same file, unaltered, is restored.
   expect(await probe(file, good, STORE)).toBe("restored");
+});
+
+test("authentic content that cannot be decompressed changes nothing", async ({ launch }) => {
+  const page = await device(await launch(), "Se Queda Ficticia");
+  await create(page);
+  const file = await backUp(page);
+  // Encrypted with the right keys, so only decompression can refuse it.
+  const forged = await page.evaluate(async (file) => {
+    const content = await window.database.exportBytes();
+    const deflated = new Uint8Array(await new Response(new Blob([content.slice()]).stream().pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer());
+    const build = async (plain: Uint8Array<ArrayBuffer>) => {
+      const header = new Uint8Array(file.slice(0, 198));
+      header.set(crypto.getRandomValues(new Uint8Array(12)), 186);
+      const encrypted = await crypto.subtle.encrypt({ name: "AES-GCM", iv: header.slice(186), additionalData: header }, window.keys.data, plain);
+      return [...header, ...new Uint8Array(encrypted)];
+    };
+    return { garbage: await build(new Uint8Array(100).fill(0xff)), cut: await build(deflated.slice(0, deflated.length >> 1)), whole: await build(deflated) };
+  }, file);
+  const before = await fingerprint(page);
+  expect(await restore(page, forged.garbage, { password: PASSWORD })).toBe("invalid-file");
+  expect(await restore(page, forged.cut, { password: PASSWORD })).toBe("invalid-file");
+  expect(await fingerprint(page)).toBe(before);
+  // Control: built the same way, whole, it opens.
+  expect(await restore(page, forged.whole, { password: PASSWORD })).toBe("restored");
+});
+
+test("the backup is smaller than the database and gives it back byte by byte", async ({ launch }) => {
+  const page = await device(await launch(), NAME);
+  await create(page);
+  const result = await page.evaluate(async () => {
+    const { encrypt, decrypt } = window.testApi.encryption;
+    const content = await window.database.exportBytes();
+    const file = await encrypt(window.keys, content);
+    return { database: content.length, file: file.length, same: (await decrypt(window.keys, file)).join() === content.join() };
+  });
+  expect(result.same).toBe(true);
+  expect(result.file).toBeLessThan(result.database / 2);
 });
 
 test("with the keys open, decrypting rejects another store, other keys and the messages do not repeat secrets", async ({ launch }) => {

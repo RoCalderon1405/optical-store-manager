@@ -5,11 +5,11 @@ import { DatabaseError } from "../../../core/database/errors";
 import { EncryptionError } from "../../../core/encryption/encryption";
 import { GoogleError } from "../../../core/google/auth";
 import { showPhone } from "../../../shared/validation";
-import { FEE_METHODS, parseFees } from "../../sales/domain";
+import { FEE_METHODS, parseFees, parseReview } from "../../sales/domain";
 import { TIME_ZONES } from "../../store/domain";
 import { type Conflict, RowMismatchError } from "../domain";
 
-export type Kind = "text" | "phone" | "date" | "brand" | "exam" | "product" | "progress" | "expense" | "fixed" | "appointment" | "fees" | "timeZone" | "password" | "unknown";
+export type Kind = "text" | "phone" | "date" | "brand" | "exam" | "product" | "progress" | "review" | "expense" | "fixed" | "appointment" | "fees" | "timeZone" | "password" | "unknown";
 type Entry = [label: string, kind: Kind];
 
 export const UNREADABLE = "No se puede mostrar";
@@ -47,6 +47,7 @@ export function subjectOf(key: string): { label: string; kind: Kind; patientId?:
   if (table === "exam") return { label: "Examen de la vista", kind: "exam", patientId: id };
   if (table === "product") return { label: "Producto del inventario", kind: "product" };
   if (table === "sale_progress") return { label: "Avance de una venta", kind: "progress" };
+  if (table === "return_review") return { label: "Devolución posiblemente repetida", kind: "review" };
   if (table === "expense") return { label: "Gasto", kind: "expense" };
   if (table === "fixed_expense") return { label: "Gasto fijo", kind: "fixed" };
   if (table === "appointment") return { label: "Cita", kind: "appointment" };
@@ -59,6 +60,10 @@ export function textOf(kind: Kind, value: string) {
   if (kind === "unknown") return UNREADABLE;
   if (!value) return kind === "timeZone" ? "La de este dispositivo" : "Sin dato";
   if (kind === "timeZone") return TIME_ZONES.find((z) => z.value === value)?.label ?? UNREADABLE;
+  if (kind === "review") {
+    const review = parseReview(value);
+    return review ? (review.voided ? "Anularla: está repetida" : "Contarla: son dos distintas") : UNREADABLE;
+  }
   if (kind === "phone") return showPhone(value);
   if (kind === "date") return z.iso.date().safeParse(value).success ? longDate(value) : UNREADABLE;
   if (kind === "fees") {

@@ -2,7 +2,7 @@
 import { eq, sql } from "drizzle-orm";
 import type { Transaction } from "../../core/database/connection";
 import { quietWrite } from "../../core/database/errors";
-import { product, sale, saleProgress, saleReturn, stockMovement } from "../../core/database/schema";
+import { product, returnReview, sale, saleProgress, saleReturn, stockMovement } from "../../core/database/schema";
 import { wholeTable } from "../../core/database/wholeTable";
 import { type Movement, parseProduct, productData } from "./domain";
 
@@ -29,7 +29,8 @@ export const readQuantities = (tx: Transaction) =>
 export const readSold = async (tx: Transaction) => ({
   sales: await tx.select({ id: sale.id, data: sale.data }).from(sale),
   progress: await tx.select().from(saleProgress),
-  returns: await tx.select({ saleId: saleReturn.saleId, products: saleReturn.products }).from(saleReturn),
+  returns: await tx.select({ id: saleReturn.id, saleId: saleReturn.saleId, products: saleReturn.products }).from(saleReturn),
+  reviews: await tx.select().from(returnReview),
 });
 
 /** The last one written in this device first: the ids are random and there is no time of recording. */

@@ -42,8 +42,6 @@ function guardEdit(file) {
 
   if (inside("src/server", "migrations")) {
     block("Blocked: phase 1 code, being retired. Do not build on it; delete it with `git rm` when its stage arrives.");
-  } else if (!input.agent_id && inside("src", "test", "e2e", "browser-tests", "disenos")) {
-    block("Blocked: the main session does not edit app code. Delegate this change to the `developer` agent.");
   }
 }
 

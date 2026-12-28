@@ -120,3 +120,10 @@ export const appointment = sqliteTable("appointment", {
   // JSON; merged whole.
   data: text().notNull(),
 });
+
+export const returnReview = sqliteTable("return_review", {
+  /** The return's. */
+  id: text().primaryKey(),
+  // JSON; merged whole.
+  data: text().notNull(),
+});

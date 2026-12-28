@@ -80,7 +80,7 @@ Dependencies point inwards; a module does not use another module's internal file
 ## Quality, memory and agents
 - **Repeated code:** `fallow` detects duplicates, dead code and layer violations (if it fails on Windows: `jscpd` and `dependency-cruiser`). It runs when Claude finishes with changes in `src/`, before `git push` and on every pull request. Claude fixes what it detects.
 - **Memory:** `docs/MAP.md` (function → files, tables and tests) and `docs/DECISIONS.md`, with an automatic check that fails if the map becomes outdated. OpenSpec is tried in stage B with the Drive backup.
-- **Agents:** `orchestrator` coordinates, `developer` implements and `reviewer` reviews at the close of each stage.
+- **Agents:** `orchestrator` plans, codes and tests; `planner` plans hard tasks; `reviewer` reviews at the close of each stage; `developer` only for independent work in another worktree.
 - **Private repository** `optical-store-manager`, branches with pull requests and **CI** (lint, types, architecture, tests, build and full flow). **CD** with a manual button, from the first release.
 
 ## Stages

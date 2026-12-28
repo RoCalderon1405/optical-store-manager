@@ -33,19 +33,15 @@ function assertAllowed(result) {
   assert.equal(result.stderr, "");
 }
 
-test("main session cannot edit app code", () => {
+test("main session can edit app code", () => {
   for (const file of ["src/app/ui.tsx", "test/a.test.ts", "e2e/a.spec.ts", "browser-tests/a.ts", "disenos/a.tsx"]) {
-    assertBlocked(edit(inRoot(file)), /developer/);
+    assertAllowed(edit(inRoot(file)));
   }
-  assertBlocked(run({ hook_event_name: "PreToolUse", tool_name: "Write", tool_input: { file_path: "src/a.ts" } }), /developer/);
+  assertAllowed(run({ hook_event_name: "PreToolUse", tool_name: "Write", tool_input: { file_path: "src/a.ts" } }));
 });
 
 test("subagent can edit app code", () => {
   assertAllowed(edit(inRoot("src/app/ui.tsx"), subagent));
-});
-
-test("main session with only agent_type is still blocked", () => {
-  assertBlocked(edit(inRoot("src/app/ui.tsx"), { agent_type: "orchestrator" }), /developer/);
 });
 
 test("no agent can edit phase 1 code or migrations", () => {

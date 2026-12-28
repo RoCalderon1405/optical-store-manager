@@ -205,7 +205,8 @@ describe("adding up", () => {
       const stock = soldStock({
         sales: [{ id: "s", data: saleData({ lines: priced, discount: s.discount, note: "", warrantyOf: null }) }],
         progress: [{ id: "s", data: progressData(progress) }],
-        returns: returns.map((r) => ({ saleId: "s", products: returnData(r.products) })),
+        returns: returns.map((r, i) => ({ id: `r${i}`, saleId: "s", products: returnData(r.products) })),
+        reviews: [],
       });
       const stillOut = -stock.changes.reduce((sum, c) => sum + c.quantity, 0);
       const fromInventory = priced.filter((l) => l.productId !== null).reduce((sum, l) => sum + l.quantity, 0);

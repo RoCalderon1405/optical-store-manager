@@ -1,6 +1,6 @@
 /** The person's Google Drive, with the shape that the backup's `Drive` type asks for. */
-import { DRIVE_SCOPE } from "./auth";
-import { type CallOptions, createCall } from "./call";
+import { DRIVE_SCOPE, GoogleError } from "./auth";
+import { API, type CallOptions, createCall } from "./call";
 
 const FOLDER = "Gestor óptica";
 const FOLDER_TYPE = "application/vnd.google-apps.folder";
@@ -36,17 +36,15 @@ export function createDrive(options: CallOptions = {}) {
 
     async upload(name: string, bytes: Uint8Array) {
       const folder = (await folders())[0]?.id ?? (await create("/drive/v3/files?fields=id", "application/json", JSON.stringify({ name: FOLDER, mimeType: FOLDER_TYPE })));
-      const boundary = crypto.randomUUID();
-      const head = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name, parents: [folder] })}\r\n--${boundary}\r\nContent-Type: application/octet-stream\r\n\r\n`;
-      // In one array and not a Blob: the tests can read it.
-      const encoder = new TextEncoder();
-      const [start, end] = [encoder.encode(head), encoder.encode(`\r\n--${boundary}--`)];
-      const body = new Uint8Array(start.length + bytes.length + end.length);
-      body.set(start);
-      body.set(bytes, start.length);
-      body.set(end, start.length + bytes.length);
-      // shortcut: Google documents multipart for files up to 5 MB; use a resumable upload if a real backup gets near.
-      return create("/upload/drive/v3/files?uploadType=multipart&fields=id", `multipart/related; boundary=${boundary}`, body, FILE_TIMEOUT);
+      // Resumable, because Google takes at most 5 MB in one multipart request: first a session, then the whole file.
+      const session = await call("/upload/drive/v3/files?uploadType=resumable&fields=id", async (r) => r.headers.get("location"), {
+        method: "POST", headers: { "Content-Type": "application/json; charset=UTF-8" }, body: JSON.stringify({ name, parents: [folder] }),
+      });
+      // The permission only goes to Google's API.
+      if (!session?.startsWith(`${API}/`)) throw new GoogleError("failure", "Google Drive no aceptó el archivo. Inténtalo de nuevo.");
+      // shortcut: a cut upload starts over next time; ask the session how far it got if real backups grow to tens of MB.
+      return (await call(session.slice(API.length), (r) => r.json() as Promise<{ id: string }>,
+        { method: "PUT", headers: { "Content-Type": "application/octet-stream" }, body: bytes as Uint8Array<ArrayBuffer> }, FILE_TIMEOUT)).id;
     },
 
     download: (id: string) =>

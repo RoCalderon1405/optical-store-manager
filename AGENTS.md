@@ -52,4 +52,4 @@ Publishing, changing DNS, spending, connecting their Google account, using real 
 Load the `ponytail` skill (full level) before writing or reviewing code: the smallest change that solves the whole task. It does not cut tests, validation, security, accessibility or data protection.
 
 ## Agents
-`orchestrator` coordinates, `developer` implements and `reviewer` reviews at the close of each stage. One at a time, except for tasks that do not touch the same files.
+`orchestrator` (Sonnet) plans, codes and tests. `planner` (Opus) plans only hard tasks and `reviewer` (Opus) reviews at the close of each stage; both are read-only. `developer` (Sonnet) is only for independent work in another worktree.

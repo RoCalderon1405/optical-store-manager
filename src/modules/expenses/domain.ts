@@ -88,6 +88,14 @@ export type ExpenseDraft = Omit<ExpenseData, "date" | "category" | "supplier" | 
 export type FixedDraft = Omit<FixedData, "category" | "lastDay"> & Partial<Pick<FixedData, "category" | "lastDay">>;
 
 export const expenseState = (e: ExpenseData) => (e.voided ? "Anulado" : e.paidDate ? "Pagado" : "Por pagar");
+/** Payments of one fixed expense that share a month: maybe the same one recorded on two devices. Voided ones are out. */
+export function paidTwice<T extends Pick<ExpenseData, "fixedId" | "date" | "voided">>(expenses: readonly T[]) {
+  const key = (e: T) => `${e.fixedId}/${e.date.slice(0, 7)}`;
+  const live = expenses.filter((e) => e.fixedId !== null && !e.voided);
+  const count = new Map<string, number>();
+  for (const e of live) count.set(key(e), (count.get(key(e)) ?? 0) + 1);
+  return live.filter((e) => count.get(key(e))! > 1);
+}
 export const hasEnded = (f: Pick<FixedData, "lastDay">, today: string) => !!f.lastDay && f.lastDay < today;
 export const inForce = (f: Pick<FixedData, "firstDay" | "lastDay">, today: string) => f.firstDay <= today && !hasEnded(f, today);
 

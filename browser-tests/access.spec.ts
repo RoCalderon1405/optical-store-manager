@@ -234,7 +234,7 @@ test("a backup that cannot be used leaves the new device untouched", async ({ la
   expect(await attempt([...new TextEncoder().encode("no soy un respaldo")])).toContain("file: ");
   expect(await attempt(file.slice(0, 100))).toContain("Está dañado o incompleto");
   expect(await attempt(file.with(-1, file.at(-1)! ^ 1))).toContain("Está dañado");
-  expect(await attempt(file.with(9, 2))).toContain("versión más nueva");
+  expect(await attempt(file.with(9, 3))).toContain("versión más nueva");
   expect(await attempt(newerData)).toContain("versión más nueva");
   expect(await attempt(notDatabase)).toBe(notValid);
   expect(await attempt(noAccess)).toBe(noRow);
