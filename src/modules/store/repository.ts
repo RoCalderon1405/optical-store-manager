@@ -3,8 +3,8 @@ import { sql } from "drizzle-orm";
 import type { Database, Transaction } from "../../core/database/connection";
 
 export async function readSettings(db: Database["db"] | Transaction) {
-  const rows = (await db.values(sql`SELECT key, value FROM setting WHERE key IN ('store-name', 'brand', 'store-phone', 'store-time-zone')`)) as [string, string][];
-  return Object.fromEntries(rows) as { "store-name"?: string; brand?: string; "store-phone"?: string; "store-time-zone"?: string };
+  const rows = (await db.values(sql`SELECT key, value FROM setting WHERE key IN ('store-name', 'brand', 'store-phone', 'store-time-zone', 'store-address')`)) as [string, string][];
+  return Object.fromEntries(rows) as { "store-name"?: string; brand?: string; "store-phone"?: string; "store-time-zone"?: string; "store-address"?: string };
 }
 
 /**

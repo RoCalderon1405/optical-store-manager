@@ -9,6 +9,18 @@ export const PATIENTS = "#pacientes";
 export const INVENTORY = "#inventario";
 export const SALES = "#ventas";
 export const MONEY = "#dinero";
+export const AGENDA = "#agenda";
+/** Years from 2000, as in the closings. */
+const DAY_OF = /^#agenda\/(dia|semana)\/(2\d{3}-\d\d-\d\d)$/;
+const APPOINTMENT_NEW = /^#cita-nueva(?:\/(2\d{3}-\d\d-\d\d))?(?:\/([0-9a-f-]{36}))?$/;
+const APPOINTMENT = /^#cita\/([0-9a-f-]{36})(\/editar)?$/;
+
+/**
+ * On "agenda" pages `id` is the day, and without it today. On "appointment" ones it is the appointment's, except on
+ * "appointment-new", where it is the patient it starts with and `date` the day.
+ */
+export type AgendaRoute = { page: "agenda-day" | "agenda-week" | "appointment-new" | "appointment" | "appointment-edit"; id?: string; date?: string; examId?: undefined };
+export const isAgendaRoute = (route: Route): route is AgendaRoute => /^(agenda|appointment)/.test(route.page);
 const PATIENT = /^#paciente\/([0-9a-f-]{36})(?:\/(editar|examen-nuevo|examen\/([0-9a-f-]{36})))?$/;
 
 const PRODUCT = /^#producto\/([0-9a-f-]{36})(?:\/(editar|movimiento))?$/;
@@ -46,6 +58,7 @@ const CLOSING = /^#dinero\/cierres\/(?:semana\/(2\d{3}-\d\d-\d\d)|mes\/(2\d{3}-\
 
 export type Route =
   | { page: "home" | "patients" | "new" | "settings" | "backup"; id?: undefined; examId?: undefined }
+  | AgendaRoute
   | InventoryRoute
   | SalesRoute
   | MoneyRoute
@@ -57,6 +70,13 @@ export function parseRoute(hash: string): Route | undefined {
   if (!hash) return { page: "home" };
   if (hash === SETTINGS) return { page: "settings" };
   if (hash === BACKUP) return { page: "backup" };
+  if (hash === AGENDA) return { page: "agenda-day" };
+  const agenda = DAY_OF.exec(hash);
+  if (agenda) return isDate(agenda[2]!) ? { page: agenda[1] === "dia" ? "agenda-day" : "agenda-week", id: agenda[2] } : undefined;
+  const booking = APPOINTMENT_NEW.exec(hash);
+  if (booking) return booking[1] && !isDate(booking[1]) ? undefined : { page: "appointment-new", id: booking[2], date: booking[1] };
+  const appointment = APPOINTMENT.exec(hash);
+  if (appointment) return { page: appointment[2] ? "appointment-edit" : "appointment", id: appointment[1] };
   if (hash === PATIENTS) return { page: "patients" };
   if (hash === "#paciente-nuevo") return { page: "new" };
   if (hash === INVENTORY) return { page: "inventory" };

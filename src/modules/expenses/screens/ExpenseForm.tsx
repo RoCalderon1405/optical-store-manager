@@ -13,7 +13,7 @@ import { type Method, typedPesos } from "../../../shared/money";
 import { type Expense, expenseData, expenseSchema, type FixedExpense } from "../domain";
 import { createExpense, listExpenses, updateExpense } from "../use-cases";
 import { ExpenseValue } from "./ExpenseValue";
-import { useOpened } from "./useOpened";
+import { useOpened } from "../../../common/useOpened";
 
 /** As it is in the fields. */
 const typed = (e: Expense) => ({

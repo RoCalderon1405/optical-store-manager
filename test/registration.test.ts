@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { PatientDraft } from "../src/modules/patients/domain";
 import {
-  fromRegistration, readRegistrationLink, readRegistrationMessage, registrationLink, registrationMessage, whatsappLink,
+  fromRegistration, readRegistrationLink, readRegistrationMessage, registrationLink, registrationMessage,
 } from "../src/modules/patients/registration";
+import { whatsappLink } from "../src/shared/validation";
 
 const draft = (data: Partial<PatientDraft> = {}): PatientDraft =>
   ({ name: "Ana Ruiz Ficticia", phone: "4495550101", email: "", birthDate: "", guardianName: "", guardianPhone: "", ...data });

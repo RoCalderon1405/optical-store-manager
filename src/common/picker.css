@@ -1,0 +1,7 @@
+/* What a search found, to tap one, and what was picked. */
+.picked { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); margin-top: var(--s2); }
+.choices { margin-top: var(--s2); border: 1px solid var(--linea); border-radius: 10px; }
+.choices li + li { border-top: 1px solid var(--linea); }
+.choices button { display: block; width: 100%; min-height: 52px; padding: var(--s2) var(--s3); border: 0; background: none; color: inherit; font: var(--t2) var(--sans); text-align: left; cursor: pointer; }
+.choices button:hover { background: var(--suave); }
+.choices span { display: block; font-size: var(--t1); color: var(--gris); }

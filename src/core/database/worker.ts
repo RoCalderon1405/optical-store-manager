@@ -191,6 +191,9 @@ function replace(bytes: Uint8Array) {
     // Always a new identity: the file may be from another device or older than writes that
     // the others already saw; reusing those numbers would make them ignore changes.
     source.exec("UPDATE local SET device = lower(hex(randomblob(16))), uploaded = 0, merging = 0");
+    // What Google has may be newer than this file: unknown until it is asked. The rows stay, or a pending cancellation would be lost.
+    // The file is already migrated; only tests of older versions open a schema without the table.
+    if (source.selectValue("SELECT 1 FROM sqlite_master WHERE name = 'invitation'")) source.exec("UPDATE invitation SET sent = 'unknown', trying = '', different = ''");
     saveCopy("replace");
     const { capi } = sqlite3;
     const backup = capi.sqlite3_backup_init(db!, "main", source, "main");

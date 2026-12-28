@@ -17,6 +17,7 @@ describe("a conflict put into words", () => {
     ["setting/store-name", "Nombre", "text", undefined],
     ["setting/brand", "Logo y colores", "brand", undefined],
     ["setting/store-phone", "WhatsApp", "phone", undefined],
+    ["setting/store-address", "Dirección de la óptica", "text", undefined],
     ["setting/password", "Contraseña", "password", undefined],
     ["setting/store-time-zone", "Zona horaria", "timeZone", undefined],
     ["setting/something-new", "Otro dato", "unknown", undefined],

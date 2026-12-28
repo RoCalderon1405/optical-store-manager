@@ -33,15 +33,9 @@
 .sale-of { margin-top: var(--s2); padding-bottom: var(--s2); border-bottom: 2px solid var(--regla); font-size: var(--t3); }
 .sale-of span { display: block; font-size: var(--t2); color: var(--gris); }
 .sale-form section > input[type="search"] { margin-top: var(--s3); }
-.picked, .line-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
-.picked { margin-top: var(--s2); }
+.line-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
 .line-head p { min-width: 0; }
 .line-head span { display: block; font-size: var(--t1); color: var(--gris); }
-.choices { margin-top: var(--s2); border: 1px solid var(--linea); border-radius: 10px; }
-.choices li + li { border-top: 1px solid var(--linea); }
-.choices button { display: block; width: 100%; min-height: 52px; padding: var(--s2) var(--s3); border: 0; background: none; color: inherit; font: var(--t2) var(--sans); text-align: left; cursor: pointer; }
-.choices button:hover { background: var(--suave); }
-.choices span { display: block; font-size: var(--t1); color: var(--gris); }
 .quick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin-top: var(--s2); }
 .quick > span { flex: 1 0 100%; font-size: var(--t1); color: var(--gris); }
 .quick .ui-button { flex: 1 1 auto; min-height: 44px; }

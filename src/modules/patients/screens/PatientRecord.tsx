@@ -2,14 +2,14 @@ import type { ReactNode } from "react";
 import { Button } from "../../../common/Button";
 import { longDate, today } from "../../../common/dates";
 import { showPhone } from "../../../shared/validation";
-import { age, isMinor, type Patient } from "../domain";
+import { age, contactPhone, isMinor, type Patient } from "../domain";
 
 /** `children` are the other things of this patient, such as the exams. */
-export function PatientRecord({ patient: p, wide, onBack, onEdit, children }: { patient: Patient; wide: boolean; onBack: () => void; onEdit: () => void; children?: ReactNode }) {
+export function PatientRecord({ patient: p, wide, onBack, onEdit, onBook, children }: { patient: Patient; wide: boolean; onBack: () => void; onEdit: () => void; onBook: () => void; children?: ReactNode }) {
   const now = today();
   const minor = isMinor(p.birthDate, now);
   const years = p.birthDate ? age(p.birthDate, now) : undefined;
-  const call = (minor && p.guardianPhone) || p.phone;
+  const call = contactPhone(p, now);
   return (
     <article className="record">
       {!wide && <Button variant="text" className="back" onClick={onBack}>‹ Volver</Button>}
@@ -29,6 +29,7 @@ export function PatientRecord({ patient: p, wide, onBack, onEdit, children }: { 
       {minor && !p.guardianName && <p className="ui-warning">Es menor de edad y falta el nombre de su mamá, papá o tutor. Complétalo en «Editar».</p>}
       <div className="actions">
         <Button variant="solid" onClick={onEdit}>Editar</Button>
+        <Button onClick={onBook}>Agendar cita</Button>
         {call && <a className="ui-button" href={`tel:+52${call}`} aria-label={`Llamar al ${showPhone(call)}`}>Llamar</a>}
       </div>
       {children}

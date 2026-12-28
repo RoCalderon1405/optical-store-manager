@@ -107,7 +107,7 @@ export function Patients({ database, version, page, id, examId, exams, sales, no
         <Button className="mt-4" onClick={nav.home}>Ver pacientes</Button>
       </div>
     );
-    if (page === "record") return <PatientRecord patient={patient!} wide={wide} onBack={nav.home} onEdit={() => nav.go(`#paciente/${id}/editar`)}>{exams(patient!)}{sales(patient!)}</PatientRecord>;
+    if (page === "record") return <PatientRecord patient={patient!} wide={wide} onBack={nav.home} onEdit={() => nav.go(`#paciente/${id}/editar`)} onBook={() => nav.go(`#cita-nueva/${id}`)}>{exams(patient!)}{sales(patient!)}</PatientRecord>;
     if (page === "exam") return exams(patient!);
     return (
       <PatientForm key={form} database={database} patient={page === "edit" ? patient : undefined} seed={seed} invite={invite} onSetup={onSetup} list={list} onDirty={onDirty} onSaved={saved} onRead={keep}

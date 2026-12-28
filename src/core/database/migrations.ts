@@ -48,6 +48,15 @@ export const MIGRATIONS: readonly string[] = [
   inventory(),
   sales(),
   money(),
+  // Version 9: appointments. The patient goes inside the value, so the use case checks it: there is no reference.
+  whole("appointment", "Las citas no se borran"),
+  // Version 10: what this device sent to Google Calendar. No triggers: it is not merged and is no change to back up.
+  `CREATE TABLE invitation (
+     appointment_id TEXT PRIMARY KEY NOT NULL,
+     sent TEXT NOT NULL DEFAULT '',
+     trying TEXT NOT NULL DEFAULT '',
+     different TEXT NOT NULL DEFAULT ''
+   ) STRICT;`,
 ];
 
 /**
@@ -223,15 +232,10 @@ function sales() {
      BEGIN SELECT RAISE(ABORT, 'Los pacientes no se borran'); END;`;
 }
 
-/**
- * Version 8: money. An expense and a fixed expense are each one mergeable value. What is put in or taken out of
- * the drawer and each count of it are only added. Which fixed expense a payment is of goes inside its value, so
- * the use case checks it: there is no reference.
- */
-function money() {
-  const whole = (table: string, refusal: string) => {
-    const write = advance + mark(`'${table}/' || NEW.id`);
-    return `
+/** A "whole" table: `(id, data)`, merged by its whole value, never deleted. */
+function whole(table: string, refusal: string) {
+  const write = advance + mark(`'${table}/' || NEW.id`);
+  return `
    CREATE TABLE ${table} (
      id TEXT PRIMARY KEY NOT NULL,
      data TEXT NOT NULL CHECK (json_valid(data))
@@ -243,7 +247,14 @@ function money() {
    -- They would reappear when merging.
    CREATE TRIGGER ${table}_no_delete BEFORE DELETE ON ${table}
      BEGIN SELECT RAISE(ABORT, '${refusal}'); END;`;
-  };
+}
+
+/**
+ * Version 8: money. An expense and a fixed expense are each one mergeable value. What is put in or taken out of
+ * the drawer and each count of it are only added. Which fixed expense a payment is of goes inside its value, so
+ * the use case checks it: there is no reference.
+ */
+function money() {
   const addOnly = (table: string, columns: string, plural: string) => `
    CREATE TABLE ${table} (
      id TEXT PRIMARY KEY NOT NULL,

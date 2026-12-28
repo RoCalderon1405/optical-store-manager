@@ -81,7 +81,8 @@ test("one device's backup is restored on another with the password and with the 
 });
 
 test("a wrong secret or a damaged, foreign, newer or other-store file changes nothing", async ({ launch }) => {
-  test.slow();
+  // Dozens of key derivations, slow on purpose (600,000 iterations): more than test.slow() allows on a CI runner.
+  test.setTimeout(180_000);
   const source = await device(await launch("source"), NAME);
   const code = await create(source);
   const file = await backUp(source);

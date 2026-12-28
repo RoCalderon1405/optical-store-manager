@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { type BrowserContext, expect, test, type Page } from "@playwright/test";
 import { SimulatedDrive } from "../test/google-drive";
 import {
-  changePhone, createAccess, field, heading, noSidewaysScroll, openPatient, press, register, screenshots, secondDevice, start, toBackup, toHome,
+  type Answer, changePhone, createAccess, field, heading, noSidewaysScroll, openPatient, press, register, screenshots, secondDevice, simulateSignIn, start, toBackup, toHome,
   toList, unlock, watch, write,
 } from "./helpers";
 
@@ -17,21 +17,12 @@ const UPLOADED = "Listo: el respaldo quedó en tu Drive.";
 const QUESTION = /^Hay datos más nuevos en tu Drive, del \d{1,2} de \p{L}+ de \d{4}.*¿Actualizar\?/u;
 const backups = (drive: SimulatedDrive) => [...drive.files.values()].filter((f) => f.name.endsWith(".gop"));
 
-type Answer = "grant" | "deny" | "nothing";
 /** Google's two addresses. `google.answer` says what the person does in its window. */
 function simulate() {
   const drive = new SimulatedDrive();
   const google = { drive, answer: "grant" as Answer, connect: async (context: BrowserContext) => {
     await context.route("https://www.googleapis.com/**", drive.route);
-    await context.route("https://accounts.google.com/**", (route) => {
-      const asked = new URL(route.request().url()).searchParams;
-      if (google.answer === "nothing") return route.fulfill({ contentType: "text/html", body: "<p>Google simulado</p>" });
-      const reply = new URLSearchParams({
-        state: asked.get("state")!,
-        ...(google.answer === "deny" ? { error: "access_denied" } : { access_token: drive.token, expires_in: "3600", scope: asked.get("scope")! }),
-      });
-      return route.fulfill({ status: 302, headers: { location: `${asked.get("redirect_uri")}#${reply}` } });
-    });
+    await simulateSignIn(context, () => drive.token, () => google.answer);
   } };
   return google;
 }

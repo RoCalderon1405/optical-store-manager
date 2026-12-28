@@ -38,8 +38,10 @@ There are three pages: the app, `/registro` for patients (never opens the databa
 | Shape | Tables | Merged | Edited |
 |---|---|---|---|
 | By field | `patient`, `setting` | each field apart | only the fields that changed |
-| Whole | `exam`, `product`, `sale_progress`, `expense`, `fixed_expense` | the whole `data` value | with `wholeTable`, against the value that was opened |
+| Whole | `exam`, `product`, `sale_progress`, `expense`, `fixed_expense`, `appointment` | the whole `data` value | with `wholeTable`, against the value that was opened |
 | Append-only | `payment`, `stock_movement`, `sale`, `sale_return`, `cash_movement`, `cash_count` | rows are added; the same id with other data stops the merge | never; corrected with another row |
+
+`invitation` is of this device only: no triggers, not in `TABLES`, so it is not merged and is no change to back up. It does travel inside the backup file. Replacing the database with a file (opening from a backup, undoing a merge) marks its rows `unknown`, inside `replace` in `worker.ts`.
 
 Triggers number every write per device, and merging compares those numbers, never clocks. If what a form opened is no longer what is stored, `StaleError` stops the save and the screen shows the notice.
 
@@ -51,6 +53,13 @@ Triggers number every write per device, and merging compares those numbers, neve
 - `setting` `payment-fees`: `{"Efectivo": basis points, ...}`.
 - Stock and balances are computed (`soldStock`, `balanceOf`, `overdueOf`); what is put back and what is credited never exceed what was sold, whatever two devices did.
 - Saving twice: whatever adds a row takes the id the form created. Same data: success without writing. Other data: error.
+
+## Appointments
+- `appointment` `data` = `{patientId, date, start, minutes, reason, status, invite}`; it ends on its own day. There is no reference to the patient: the use case checks it.
+- Only Programada and Atendida take up time (`takesTime`). Saving refuses an overlap when the time changes or is taken again; the ones a merge brings stay and are found with `overlapping`.
+
+- Invitations: the event id is the appointment's without dashes. `invitation` = `appointment_id`, `sent`, `trying`, `different`: SHA-256 of date, start, minutes, time zone and email (`cancelled` for a cancelled event, '' for none). `trying` is written before asking Google. It only writes over an event that matches `sent` or `trying` of this device; anything else is "different" and needs `force`. The time zone is the store's saved one, read by the use cases: without it nothing is sent or written to Google and the appointment stays pending. `sent` = `unknown` (data replaced by a file) is pending: a matching event is noted without emailing, another one is "different", and with no event it is written. The store's name and address are not in the fingerprint. Screens send after saving only with permission already given, without waiting; Google's window opens only from a click on a button that says so.
+- Google permissions (`core/google/auth.ts`): one token per sign-in, only in memory. A new one replaces those whose scopes it covers; a 401 forgets the ones of the scope that failed; locking forgets all.
 
 ## Cash
 - `expense` `data` = `{date, category, description, supplier, amount, method, paidDate, affectsResult, fixedId, voided}`; `fixed_expense` `data` = `{category, description, amount, firstDay, lastDay}`. '' is absent.

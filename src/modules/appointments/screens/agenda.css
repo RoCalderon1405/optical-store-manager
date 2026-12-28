@@ -1,0 +1,71 @@
+/* The agenda, with the Mostrador look: the time large on the left, who and why beside it. */
+.shell .page:is(.agenda, .agenda-record) { font-variant-numeric: tabular-nums lining-nums; overflow-wrap: break-word; }
+.shell .page.agenda { container-type: inline-size; box-sizing: border-box; width: 100%; }
+.agenda a:focus-visible, .agenda .subnav button:focus-visible, .agenda-record a:focus-visible { outline: 3px solid var(--acento); outline-offset: 2px; }
+.agenda-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2); margin-top: var(--s4); }
+.shell .agenda-head h1 { margin: 0; }
+.agenda-period { margin-top: var(--s2); font: 700 var(--t4)/1.3 var(--display); }
+.agenda-actions { display: flex; gap: var(--s2); margin-top: var(--s3); padding-bottom: var(--s3); border-bottom: 2px solid var(--regla); }
+.agenda-actions > * { flex: 1 1 auto; min-width: 0; padding-inline: var(--s2); }
+.agenda-empty { margin-top: var(--s5); }
+
+.agenda-rows li { border-bottom: 1px solid var(--linea); }
+.agenda-rows a { display: flex; gap: var(--s3); min-height: 68px; padding: var(--s3) 0; }
+.agenda-rows a:hover { background: var(--fondo); }
+.agenda-time { flex: 0 0 4.75rem; color: var(--gris); font-size: var(--t1); }
+.agenda-time b { display: block; color: var(--tinta); font: 700 var(--t4)/1.15 var(--display); }
+.agenda-text { min-width: 0; overflow-wrap: anywhere; }
+.agenda-text > * { display: block; }
+.agenda-text > b { font: 600 var(--t3)/1.3 var(--display); }
+.agenda-status { color: var(--gris); font-size: var(--t1); }
+.agenda-text > strong { color: var(--alerta); font-size: var(--t1); }
+/* Cancelled and no-show ones: muted, still readable. */
+.agenda-off, .agenda-off .agenda-time b { color: var(--gris); }
+.agenda-off .agenda-time b, .agenda-off .agenda-text > b { font-weight: 400; }
+
+.agenda-week section { margin-top: var(--s5); }
+.agenda-week h3 { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); border-bottom: 1px solid var(--regla); }
+.agenda-week h3 a { display: inline-flex; align-items: center; gap: var(--s1); min-height: 44px; color: var(--acento); font: 700 var(--t3)/1.3 var(--display); }
+.agenda-week [data-today] h3 { border-bottom: 3px solid var(--primario); }
+.agenda-today { padding: 0 var(--s2); border-radius: 6px; background: var(--solido); color: #fff; font-size: var(--t1); font-weight: 700; }
+.agenda-nothing { padding: var(--s2) 0; color: var(--gris); font-size: var(--t1); }
+.shell .page.agenda[data-view="week"] { max-width: 1240px; }
+/* Only the days use the whole width: the controls keep that of the day view. */
+.agenda > :is(.subnav, .agenda-head, .agenda-actions, .agenda-invitations) { max-width: 560px; }
+/* Seven columns only where a name still reads; otherwise the days go one under the other. */
+@container (min-width: 1000px) {
+  .agenda-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); column-gap: var(--s3); align-items: start; }
+  .agenda-week h3 a { font-size: var(--t2); }
+  .agenda-week .agenda-rows a { flex-direction: column; gap: var(--s1); }
+  .agenda-week .agenda-time { flex: none; }
+  .agenda-week .agenda-time b { display: inline; font-size: var(--t3); }
+}
+
+.agenda-when { margin-top: var(--s2); }
+.agenda-when b { display: block; font: 700 var(--t5)/1.2 var(--display); }
+.agenda-when span { color: var(--gris); font-size: var(--t3); }
+.agenda-record dl { margin-top: var(--s4); border-top: 1px solid var(--linea); }
+.agenda-record dl > div { display: flex; justify-content: space-between; gap: var(--s3); padding: var(--s2) 0; border-bottom: 1px solid var(--linea); }
+.agenda-record dt { flex: none; }
+.agenda-record dd { min-width: 0; margin: 0; font-weight: 700; text-align: right; overflow-wrap: anywhere; }
+.agenda-links { display: flex; flex-wrap: wrap; column-gap: var(--s4); }
+.agenda-links a { display: inline-flex; align-items: center; min-height: 44px; color: var(--acento); font-weight: 700; text-decoration: underline; }
+.agenda-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: var(--s2); margin-top: var(--s4); }
+.agenda-notice { margin-top: var(--s5); }
+.agenda-notice h2 { font-weight: 700; }
+.agenda-notice .agenda-choices { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); margin-top: var(--s2); }
+.agenda-notice .ui-button { text-align: center; }
+.agenda-notice .ui-hint { margin-top: var(--s2); }
+.agenda-notice .ui-hint a { color: var(--acento); font-weight: 700; text-decoration: underline; }
+
+/* Invitations: what is left to email, in the agenda, and the state of one in its record. */
+.agenda-notice > p, .agenda-notice > .ui-button, .agenda-invitations > * + * { margin-top: var(--s2); }
+.agenda-notice a:not(.ui-button), .agenda-invitations a { color: var(--acento); font-weight: 700; text-decoration: underline; }
+.agenda-invitations:has(> :not(:empty)) { margin-top: var(--s3); padding: var(--s3); border: 1.5px solid var(--primario); border-radius: 10px; background: var(--suave); }
+.agenda-invitations > :empty { margin: 0; }
+.agenda-invitations a { display: inline-flex; align-items: center; min-height: 44px; }
+.agenda-invitations > .ui-button { width: 100%; }
+
+.appointment-form section { margin-top: var(--s4); }
+.appointment-form section h2 { font-weight: 700; }
+.appointment-form section input { margin-top: var(--s1); }

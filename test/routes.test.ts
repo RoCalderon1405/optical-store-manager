@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { isClosingsRoute, isInventoryRoute, isMoneyRoute, isSalesRoute, parseRoute } from "../src/app/routes";
+import { isAgendaRoute, isClosingsRoute, isInventoryRoute, isMoneyRoute, isSalesRoute, parseRoute } from "../src/app/routes";
 
 const id = "0f8b7c1e-2a3d-4e5f-9a6b-1c2d3e4f5a6b";
 const examId = "7a1b2c3d-4e5f-4a6b-8c9d-0e1f2a3b4c5d";
@@ -82,4 +82,20 @@ test("the money addresses, and which section each one belongs to", () => {
   expect(sections("#inventario/importar")).toEqual([false, true, false]);
   expect(sections(`#dinero/fijo/${id}/pago`)).toEqual([false, false, true]);
   expect(sections(`#paciente/${id}/examen-nuevo`)).toEqual([false, false, false]);
+});
+
+test("the agenda addresses: a day, a week, a new appointment with a day or a patient, and one", () => {
+  expect(parseRoute("#agenda")).toEqual({ page: "agenda-day" });
+  expect(parseRoute("#agenda/dia/2026-12-23")).toEqual({ page: "agenda-day", id: "2026-12-23" });
+  expect(parseRoute("#agenda/semana/2026-12-23")).toEqual({ page: "agenda-week", id: "2026-12-23" });
+  expect(parseRoute("#cita-nueva")).toEqual({ page: "appointment-new" });
+  expect(parseRoute("#cita-nueva/2026-12-23")).toEqual({ page: "appointment-new", date: "2026-12-23" });
+  expect(parseRoute(`#cita-nueva/${id}`)).toEqual({ page: "appointment-new", id });
+  expect(parseRoute(`#cita-nueva/2026-12-23/${id}`)).toEqual({ page: "appointment-new", id, date: "2026-12-23" });
+  expect(parseRoute(`#cita/${id}`)).toEqual({ page: "appointment", id });
+  expect(parseRoute(`#cita/${id}/editar`)).toEqual({ page: "appointment-edit", id });
+  for (const bad of ["#agenda/dia", "#agenda/semana/2026-02-30", "#agenda/dia/0026-12-23", "#agenda/mes/2026-12", "#cita-nueva/2026-02-30", "#cita-nueva/Persona", "#cita", "#cita/abc", `#cita/${id}/borrar`])
+    expect(parseRoute(bad), bad).toBeUndefined();
+  expect(isAgendaRoute(parseRoute("#cita-nueva")!)).toBe(true);
+  expect(isAgendaRoute(parseRoute("#pacientes")!)).toBe(false);
 });

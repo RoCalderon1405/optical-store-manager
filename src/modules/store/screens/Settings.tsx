@@ -12,7 +12,7 @@ import type { Database } from "../../../core/database/connection";
 import { isReadable, makeReadable, type Palette, READY_PALETTES } from "../../../shared/palette";
 import { StaleError } from "../../../shared/stale";
 import { showPhone } from "../../../shared/validation";
-import { type Brand, changesOf, draftOf, MAX_NAME, type Store, storeChanges, TIME_ZONES } from "../domain";
+import { type Brand, changesOf, draftOf, MAX_ADDRESS, MAX_NAME, type Store, storeChanges, TIME_ZONES } from "../domain";
 import { saveStore } from "../use-cases";
 import { BrandMark } from "./BrandMark";
 import { BrandValue } from "./BrandValue";
@@ -64,7 +64,7 @@ export function Settings({ database, store, onSaved, onDirty, onBackup }: {
   const [base, setBase] = useState(store);
   const changes = changesOf(base, draft);
   // A store without a name always has a pending name; an empty one is not something to lose.
-  const dirty = !!changes.brand || changes.phone !== undefined || changes.timeZone !== undefined || draft.name.trim() !== draftOf(base).name;
+  const dirty = !!changes.brand || changes.phone !== undefined || changes.timeZone !== undefined || changes.address !== undefined || draft.name.trim() !== draftOf(base).name;
   // A merge can change the store with this open: an untouched form takes the new data.
   if (base !== store && !dirty) {
     setBase(store);
@@ -96,7 +96,7 @@ export function Settings({ database, store, onSaved, onDirty, onBackup }: {
     setColorNote(isReadable(color) ? "" : "Oscurecimos ese color para que se lea bien.");
   }
 
-  function type(key: "name" | "phone" | "timeZone", value: string) {
+  function type(key: "name" | "phone" | "timeZone" | "address", value: string) {
     setDraft((d) => ({ ...d, [key]: value }));
     // The other field keeps its error.
     setErrors(({ [key]: _, ...others }) => others);
@@ -109,8 +109,8 @@ export function Settings({ database, store, onSaved, onDirty, onBackup }: {
     const checked = storeChanges.safeParse(changes);
     if (!checked.success) {
       const messageOf = (key: string) => checked.error.issues.find((i) => i.path[0] === key)?.message;
-      const name = messageOf("name"), phone = messageOf("phone"), brand = messageOf("brand");
-      setErrors({ ...(name && { name }), ...(phone && { phone }) });
+      const name = messageOf("name"), phone = messageOf("phone"), brand = messageOf("brand"), address = messageOf("address");
+      setErrors({ ...(name && { name }), ...(phone && { phone }), ...(address && { address }) });
       if (brand) setFailed(brand);
       return;
     }
@@ -132,7 +132,7 @@ export function Settings({ database, store, onSaved, onDirty, onBackup }: {
     setBusy(false);
   }
 
-  const preview: Store = { name: draft.name.trim() || null, brand: draft.brand, phone: null, timeZone: null };
+  const preview: Store = { name: draft.name.trim() || null, brand: draft.brand, phone: null, timeZone: null, address: null };
   return (
     <Form errors={errors} onFormSubmit={save}>
       <section aria-labelledby="your-store">
@@ -141,10 +141,12 @@ export function Settings({ database, store, onSaved, onDirty, onBackup }: {
           onChange={(e) => type("name", e.target.value)} />
         <Field name="phone" label="WhatsApp de la óptica (opcional)" hint="10 dígitos. Aquí te llegan los registros de tus pacientes."
           type="tel" autoComplete="tel" value={draft.phone} onChange={(e) => type("phone", e.target.value)} />
+        <Field name="address" label="Dirección de la óptica (opcional)" hint="Va en los mensajes y las invitaciones de las citas. Las invitaciones ya enviadas no cambian."
+          autoComplete="street-address" maxLength={MAX_ADDRESS} value={draft.address} onChange={(e) => type("address", e.target.value)} />
         <div className="ui-field">
           <span className="label" aria-hidden="true">Zona horaria</span>
           <Select label="Zona horaria" describedBy="time-zone-hint" value={draft.timeZone} options={ZONES} onValueChange={(v) => type("timeZone", v)} />
-          <p id="time-zone-hint" className="ui-hint">Define en qué día cuenta una venta, un pago o un corte.</p>
+          <p id="time-zone-hint" className="ui-hint">Define en qué día cuenta una venta, un pago o un corte. Las invitaciones de las citas la necesitan.</p>
         </div>
       </section>
 
@@ -190,6 +192,7 @@ export function Settings({ database, store, onSaved, onDirty, onBackup }: {
         <StaleNotice message={stale.message}>
           {stale.fields.includes("name") && <p>Nombre: <b>{stale.stored.name ?? "Sin dato"}</b></p>}
           {stale.fields.includes("phone") && <p>WhatsApp: <b>{showPhone(stale.stored.phone ?? "") || "Sin dato"}</b></p>}
+          {stale.fields.includes("address") && <p>Dirección: <b>{stale.stored.address ?? "Sin dato"}</b></p>}
           {stale.fields.includes("timeZone") && <p>Zona horaria: <b>{ZONES.find((z) => z.value === (stale.stored.timeZone ?? ""))?.label}</b></p>}
           {stale.fields.includes("brand") && <><p>Logo y colores:</p><BrandValue value={JSON.stringify(stale.stored.brand)} /></>}
         </StaleNotice>

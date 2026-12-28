@@ -2,6 +2,7 @@
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Button } from "../../../common/Button";
 import type { Database } from "../../../core/database/connection";
+import { parseAppointment } from "../../appointments/domain";
 import { listPatients } from "../../patients/use-cases";
 import { parseProgress } from "../../sales/domain";
 import { saleSubjects } from "../../sales/use-cases";
@@ -9,7 +10,7 @@ import type { Choices, Conflict } from "../domain";
 import { patientName, subjectOf, textOf } from "./describe";
 
 /** How the values that belong to other modules are drawn; the app provides them. */
-export type Views = { exam: (value: string) => ReactNode; product: (value: string) => ReactNode; progress: (value: string) => ReactNode; expense: (value: string) => ReactNode; fixed: (value: string) => ReactNode; brand: (value: string) => ReactNode };
+export type Views = { exam: (value: string) => ReactNode; product: (value: string) => ReactNode; progress: (value: string) => ReactNode; expense: (value: string) => ReactNode; fixed: (value: string) => ReactNode; appointment: (value: string) => ReactNode; brand: (value: string) => ReactNode };
 
 export function Conflicts({ database, conflicts, otherLabel = "En el otro", views, busy, onChoose, onCancel }: {
   database: Database;
@@ -51,9 +52,13 @@ export function Conflicts({ database, conflicts, otherLabel = "En el otro", view
         const { kind } = subject;
         const sale = kind === "progress" ? sales.find((s) => `sale_progress/${s.id}` === conflict.key) : undefined;
         const label = sale ? `${subject.label} (folio ${sale.folio})` : subject.label;
-        const patientId = subject.patientId ?? sale?.patientId;
         // This device's is always drawn first: with a changing order it is easy to pick the wrong one.
         const options = [...conflict.options].sort((a, b) => Number(b.here) - Number(a.here));
+        // An appointment's patient is inside its value and can differ between the two: then each option says whose it is.
+        const booked = kind === "appointment" ? options.map((o) => parseAppointment(o.value)?.patientId) : [];
+        // A version that cannot be read says nothing about whose it is.
+        const known = [...new Set(booked.filter(Boolean))];
+        const patientId = subject.patientId ?? sale?.patientId ?? (known.length === 1 ? known[0] : undefined);
         const others = options.filter((o) => !o.here);
         const rich = Object.hasOwn(views, kind) && conflict.options.some((o) => o.value);
         const cancelled = kind === "progress" ? conflict.options.flatMap((o) => { const p = o.value && parseProgress(o.value); return p ? [!!p.cancelled] : []; }) : [];
@@ -61,7 +66,7 @@ export function Conflicts({ database, conflicts, otherLabel = "En el otro", view
         const warning = new Set(cancelled).size > 1 ? `${id}-${i}-cancel` : undefined;
         return (
           <fieldset key={conflict.id}>
-            <legend>{patientId ? patientName(patientId, patients, conflicts) : "Tu óptica"} · {label}</legend>
+            <legend>{patientId ? `${patientName(patientId, patients, conflicts)} · ` : kind !== "appointment" ? "Tu óptica · " : known.length > 1 ? "Dos pacientes · " : ""}{label}</legend>
             {kind === "password" && <p className="ui-hint">La que elijas es la que usarás desde la próxima vez que entres.</p>}
             {warning && (
               <p id={warning} className="ui-warning">
@@ -86,7 +91,12 @@ export function Conflicts({ database, conflicts, otherLabel = "En el otro", view
                         {!rich && kind !== "password" && <b>{textOf(kind, option.value)}</b>}
                       </span>
                     </label>
-                    {rich && <div id={described}>{option.value ? views[kind as keyof Views](option.value) : <b>Sin dato</b>}</div>}
+                    {rich && (
+                      <div id={described}>
+                        {!patientId && booked[j] && <p>Paciente: <b>{patientName(booked[j], patients, conflicts)}</b></p>}
+                        {option.value ? views[kind as keyof Views](option.value) : <b>Sin dato</b>}
+                      </div>
+                    )}
                   </div>
                 );
               })}

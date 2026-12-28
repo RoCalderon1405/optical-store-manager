@@ -23,14 +23,14 @@ describe("name and brand of the store", () => {
     expect(rejected({ accent: "red" })).toBe(true);
   });
   it("reads back what was written", () => {
-    expect(parseStore("Óptica Ficticia", JSON.stringify(brand))).toEqual({ name: "Óptica Ficticia", brand, phone: null, timeZone: null });
+    expect(parseStore("Óptica Ficticia", JSON.stringify(brand))).toEqual({ name: "Óptica Ficticia", brand, phone: null, timeZone: null, address: null });
   });
   it.each(["", "{", "null", "[]", '"texto"', "{}", JSON.stringify({ ...brand, primary: "#FFFFFF" }), JSON.stringify({ ...brand, logo: { png: "no", tone: "any" } }), JSON.stringify({ primary: "#7A3419" })])(
     "falls back to the default with the damaged brand %j, keeping the name", (value) => {
-      expect(parseStore("Óptica Ficticia", value)).toEqual({ name: "Óptica Ficticia", brand: null, phone: null, timeZone: null });
+      expect(parseStore("Óptica Ficticia", value)).toEqual({ name: "Óptica Ficticia", brand: null, phone: null, timeZone: null, address: null });
     });
   it("falls back to no name when the stored one is not valid", () => {
-    for (const value of [undefined, "", "  ", "x".repeat(200)]) expect(parseStore(value, JSON.stringify(brand))).toEqual({ name: null, brand, phone: null, timeZone: null });
+    for (const value of [undefined, "", "  ", "x".repeat(200)]) expect(parseStore(value, JSON.stringify(brand))).toEqual({ name: null, brand, phone: null, timeZone: null, address: null });
   });
   it("takes an optional 10 digit phone", () => {
     expect(storeChanges.parse({ phone: "+52 449-555-0101" })).toEqual({ phone: "4495550101" });
@@ -45,10 +45,10 @@ describe("name and brand of the store", () => {
     expect(changesOf(store, { ...draftOf(store), phone: " 449 555 0101 " })).toEqual({});
     expect(changesOf(store, { ...draftOf(store), phone: "4495550102" })).toEqual({ phone: "4495550102" });
     expect(changesOf(store, { ...draftOf(store), phone: " " })).toEqual({ phone: " " });
-    expect(changesOf({ ...store, phone: null, timeZone: null }, { ...draftOf(store), phone: "  " })).toEqual({});
+    expect(changesOf({ ...store, phone: null, timeZone: null, address: null }, { ...draftOf(store), phone: "  " })).toEqual({});
   });
   it("sends only what changed", () => {
-    const store = { name: "Óptica Ficticia", brand, phone: null, timeZone: null };
+    const store = { name: "Óptica Ficticia", brand, phone: null, timeZone: null, address: null };
     expect(changesOf(store, draftOf(store))).toEqual({});
     expect(changesOf(store, { ...draftOf(store), name: " Óptica Ficticia " })).toEqual({});
     expect(changesOf(store, { ...draftOf(store), name: "Otra" })).toEqual({ name: "Otra" });
@@ -94,5 +94,22 @@ describe("the store's time zone", () => {
     vi.useFakeTimers({ now: new Date("2026-01-15T07:00:00Z") });
     setStoreTimeZone("America/Nowhere");
     expect(today()).toBe("2026-01-15");
+  });
+});
+
+describe("store address", () => {
+  const store = { ...EMPTY_STORE, name: "Óptica Ficticia", address: "Calle Ficticia 1" };
+  it("is one line, optional and limited", () => {
+    expect(storeChanges.parse({ address: "  Calle Ficticia 1,\n  Centro " })).toEqual({ address: "Calle Ficticia 1, Centro" });
+    expect(storeChanges.parse({ address: "  " })).toEqual({ address: "" });
+    expect(storeChanges.safeParse({ address: "x".repeat(201) }).error?.issues[0]?.message).toBe("Usa 200 caracteres como máximo");
+    const read = (stored?: string) => parseStore(undefined, undefined, undefined, undefined, stored).address;
+    expect(read("Calle Ficticia 1")).toBe("Calle Ficticia 1");
+    for (const stored of [undefined, "", "x".repeat(201)]) expect(read(stored)).toBeNull();
+  });
+  it("is sent only when it really changes", () => {
+    expect(changesOf(store, { ...draftOf(store), address: " Calle  Ficticia 1 " })).toEqual({});
+    expect(changesOf(store, { ...draftOf(store), address: "" })).toEqual({ address: "" });
+    expect(changesOf({ ...store, address: null }, { ...draftOf(store), address: " " })).toEqual({});
   });
 });

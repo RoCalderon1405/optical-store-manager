@@ -3,6 +3,7 @@
  * Fictional data only.
  */
 import { type BrowserContext, expect, type Page } from "@playwright/test";
+import { overlapping } from "../src/modules/appointments/domain";
 import type { BackupSession, Drive } from "../src/modules/backup/use-cases";
 import type { Conflict, Choices, State } from "../src/modules/backup/domain";
 import type { Keys } from "../src/core/encryption/encryption";
@@ -1028,8 +1029,8 @@ test("the name and brand are saved together, only when they change, and survive 
   let context = await launch();
   let p = await withDatabase(context);
   await openDb(p);
-  expect(await loadStore(p)).toEqual({ name: null, brand: null, phone: null, timeZone: null });
-  const store = { name: "Óptica Ficticia", brand: brandOf("#7A3419", "dark"), phone: "4495550101", timeZone: "America/Tijuana" };
+  expect(await loadStore(p)).toEqual({ name: null, brand: null, phone: null, timeZone: null, address: null });
+  const store = { name: "Óptica Ficticia", brand: brandOf("#7A3419", "dark"), phone: "4495550101", timeZone: "America/Tijuana", address: "Calle Ficticia 1 # 2" };
   expect(await saveStore(p, store)).toEqual(store);
   const before = await writes(p);
   await saveStore(p, store);
@@ -1050,18 +1051,18 @@ test("the name and brand are saved together, only when they change, and survive 
   // A damaged value, as one from another version could be, reads as no brand.
   await p.evaluate(() => window.database.db.run(window.testApi.sql`DROP TRIGGER boom`));
   await p.evaluate(() => window.database.db.run(window.testApi.sql`UPDATE setting SET value = '{"primary":' WHERE key = 'brand'`));
-  expect(await loadStore(p)).toEqual({ name: store.name, brand: null, phone: store.phone, timeZone: store.timeZone });
+  expect(await loadStore(p)).toEqual({ name: store.name, brand: null, phone: store.phone, timeZone: store.timeZone, address: store.address });
 });
 
 test("Configuración does not overwrite what changed since it was filled", async ({ launch }) => {
   const p = await withDatabase(await launch());
   await openDb(p);
-  const filled = await saveStore(p, { name: "Óptica Ficticia", brand: brandOf("#7A3419", "dark"), phone: "4495550101", timeZone: "America/Tijuana" });
+  const filled = await saveStore(p, { name: "Óptica Ficticia", brand: brandOf("#7A3419", "dark"), phone: "4495550101", timeZone: "America/Tijuana", address: "Calle Ficticia 1" });
   // As if it had arrived from another device while the form was open.
-  const arrived = { name: "Óptica Fusionada", brand: brandOf("#1E4D3B", "light"), phone: "4495550199", timeZone: "America/Cancun" };
+  const arrived = { name: "Óptica Fusionada", brand: brandOf("#1E4D3B", "light"), phone: "4495550199", timeZone: "America/Cancun", address: "Avenida Ficticia 2" };
   await saveStore(p, arrived);
   const before = await writes(p);
-  for (const changes of [{ name: "Otra" }, { phone: "" }, { phone: "4495550111" }, { brand: brandOf("#5B1A2E", "dark") }, { timeZone: "" }, { timeZone: "America/Hermosillo" }])
+  for (const changes of [{ name: "Otra" }, { phone: "" }, { phone: "4495550111" }, { brand: brandOf("#5B1A2E", "dark") }, { timeZone: "" }, { timeZone: "America/Hermosillo" }, { address: "" }, { address: "Otra ficticia" }])
     for (let i = 0; i < 2; i++) await expect(saveStore(p, changes, filled)).rejects.toThrow("cambiaron desde que abriste Configuración");
   expect(await loadStore(p)).toEqual(arrived);
   expect(await writes(p)).toBe(before);
@@ -1072,12 +1073,29 @@ test("Configuración does not overwrite what changed since it was filled", async
   expect(await saveStore(p, { name: "Otra" }, filled.name === arrived.name ? filled : arrived)).toEqual({ ...arrived, name: "Otra", phone: "4495550111" });
 });
 
+test("the address of the store reaches the other device, and two changes to it are a conflict", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const [a, b] = (await team(launch, drive, ["phone", "computer"])).pages as [Page, Page];
+  await saveStore(a, { name: "Óptica Ficticia", address: "  Calle Ficticia 1  " });
+  await syncAll([a, b]);
+  expect(await loadStore(b)).toMatchObject({ address: "Calle Ficticia 1" });
+
+  await saveStore(a, { address: "Calle Ficticia 2" });
+  await saveStore(b, { address: "" });
+  await sync(a);
+  const { conflicts } = await sync(b);
+  expect(conflicts.map((c) => c.key)).toEqual(["setting/store-address"]);
+  await sync(b, choose(conflicts, conflicts[0]!.options.find((o) => !o.here)!.value));
+  await syncAll([a, b]);
+  for (const p of [a, b]) expect(await loadStore(p)).toMatchObject({ address: "Calle Ficticia 2" });
+});
+
 test("the brand reaches the other device, and two changes to it are one conflict, not a mix", async ({ launch }) => {
   const drive = new FakeDrive();
   const [a, b] = (await team(launch, drive, ["phone", "computer"])).pages as [Page, Page];
   await saveStore(a, { name: "Óptica Ficticia", brand: brandOf("#7A3419", "dark"), phone: "449 555 0101" });
   await syncAll([a, b]);
-  expect(await loadStore(b)).toEqual({ name: "Óptica Ficticia", brand: brandOf("#7A3419", "dark"), phone: "4495550101", timeZone: null });
+  expect(await loadStore(b)).toEqual({ name: "Óptica Ficticia", brand: brandOf("#7A3419", "dark"), phone: "4495550101", timeZone: null, address: null });
 
   await saveStore(a, { brand: brandOf("#1E4D3B", "light") });
   await saveStore(b, { brand: brandOf("#5B1A2E", "dark") });
@@ -1087,7 +1105,7 @@ test("the brand reaches the other device, and two changes to it are one conflict
   const theirs = conflicts[0]!.options.find((o) => !o.here)!.value;
   await sync(b, choose(conflicts, theirs));
   await syncAll([a, b]);
-  for (const p of [a, b]) expect(await loadStore(p)).toEqual({ name: "Óptica Ficticia", brand: brandOf("#1E4D3B", "light"), phone: "4495550101", timeZone: null });
+  for (const p of [a, b]) expect(await loadStore(p)).toEqual({ name: "Óptica Ficticia", brand: brandOf("#1E4D3B", "light"), phone: "4495550101", timeZone: null, address: null });
 });
 
 /** The business data as a version 3 device leaves it: no new columns. */
@@ -2214,4 +2232,74 @@ test("new amounts of a fixed expense from different days ask about both rows", a
   await theirs(a, b, conflicts);
   expect(await fixedRows(b)).toHaveLength(2);
   expect(await december(b)).toBe(15000 + 32000);
+});
+
+const book = (p: Page, id: string, patientId: string, start: string) =>
+  p.evaluate(
+    async (v) => void (await window.testApi.appointments.createAppointment(window.database, { ...v, date: "2026-12-23", minutes: 30 })),
+    { id, patientId, start },
+  );
+const agenda = (p: Page) => p.evaluate(async () => (await window.testApi.appointments.listAppointments(window.database, "2026-12-23", "2026-12-23")).values);
+const reasonFor = (p: Page, id: string, reason: string) =>
+  p.evaluate(
+    async ({ id, reason }) => {
+      const { appointments } = window.testApi;
+      const found = (await appointments.listAppointments(window.database, "2026-12-23", "2026-12-23")).values.find((a) => a.id === id)!;
+      await appointments.updateAppointment(window.database, id, found, { reason });
+    },
+    { id, reason },
+  );
+
+test("appointments of two devices at the same time both stay and overlap; the same one edited on both asks", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const [a, b] = (await team(launch, drive, ["phone", "computer"])).pages as [Page, Page];
+  const patient = await addPatient(a);
+  await syncAll([a, b]);
+  const [one, two] = [crypto.randomUUID(), crypto.randomUUID()];
+  await book(a, one, patient, "10:00");
+  await book(b, two, patient, "10:15");
+  await syncAll([a, b]);
+  const both = await agenda(a);
+  expect(await agenda(b)).toEqual(both);
+  expect(overlapping(both).map((x) => x.id)).toEqual([one, two]);
+
+  await reasonFor(a, one, "Del teléfono ficticio");
+  await reasonFor(b, one, "De la computadora ficticia");
+  await sync(a);
+  const before = await agenda(b);
+  const { conflicts } = await sync(b);
+  expect(conflicts.map((c) => c.key)).toEqual([`appointment/${one}`]);
+  expect(await agenda(b)).toEqual(before);
+  await sync(b, Object.fromEntries(conflicts.map((c) => [c.id, c.options.find((o) => !o.here)!.value])));
+  await syncAll([a, b]);
+  expect(await agenda(a)).toEqual(await agenda(b));
+  expect((await agenda(b))[0]!.reason).toBe("Del teléfono ficticio");
+
+  await book(a, crypto.randomUUID(), patient, "12:00");
+  const file = await exportFrom(a);
+  await b.evaluate(() => window.database.db.run(window.testApi.sql`CREATE TEMP TRIGGER boom BEFORE INSERT ON appointment BEGIN SELECT RAISE(ABORT, 'boom'); END`));
+  const untouched = await fingerprint(b);
+  expect(await importInto(b, file)).toHaveProperty("error");
+  expect(await fingerprint(b)).toBe(untouched);
+  await b.evaluate(() => window.database.db.run(window.testApi.sql`DROP TRIGGER boom`));
+  expect(await importInto(b, file)).toEqual({ changed: true, conflicts: [] });
+  const after = await fingerprint(b);
+  expect(await importInto(b, file)).toEqual({ changed: false, conflicts: [] });
+  expect(await fingerprint(b)).toBe(after);
+});
+
+test("what was sent to Google Calendar stays on its device and is no change to back up", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const [a, b] = (await team(launch, drive, ["phone", "computer"])).pages as [Page, Page];
+  await addPatient(a);
+  await syncAll([a, b]);
+  const uploads = drive.received.length;
+  await a.evaluate(() => window.database.db.run(window.testApi.sql`INSERT INTO invitation (appointment_id, sent) VALUES ('una', 'huella')`));
+  expect(await sync(a)).toMatchObject({ comparison: "same", changed: false, uploaded: false });
+  expect(drive.received).toHaveLength(uploads);
+  await addPatient(a);
+  await syncAll([a, b]);
+  const sent = (p: Page) => p.evaluate(() => window.database.db.values(window.testApi.sql`SELECT appointment_id, sent FROM invitation`));
+  expect(await sent(a)).toEqual([["una", "huella"]]);
+  expect(await sent(b)).toEqual([]);
 });

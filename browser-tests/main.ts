@@ -4,6 +4,7 @@ import { type Database, DatabaseError, openDatabase } from "../src/core/database
 import { patient, payment } from "../src/core/database/schema";
 import { MIGRATIONS } from "../src/core/database/migrations";
 import * as access from "../src/modules/access/use-cases";
+import * as appointments from "../src/modules/appointments/use-cases";
 import * as closings from "../src/modules/closings/use-cases";
 import * as dashboard from "../src/modules/dashboard/use-cases";
 import * as exams from "../src/modules/exams/use-cases";
@@ -13,6 +14,7 @@ import * as patients from "../src/modules/patients/use-cases";
 import * as sales from "../src/modules/sales/use-cases";
 import * as store from "../src/modules/store/use-cases";
 import * as encryption from "../src/core/encryption/encryption";
+import { createCalendar } from "../src/core/google/calendar";
 import { createDrive } from "../src/core/google/drive";
 import * as backup from "../src/modules/backup/use-cases";
 import * as rules from "../src/modules/backup/domain";
@@ -20,7 +22,7 @@ import { readDeviceState } from "../src/modules/backup/repository";
 import { FIELDS } from "../src/modules/backup/repository";
 
 // Access for the Playwright tests; this page is not published.
-const api = { createDrive, readDeviceState, access, closings, dashboard, exams, expenses, inventory, patients, sales, store, encryption, backup, rules, FIELDS, openDatabase, MIGRATIONS, DatabaseError, patient, payment, eq, sql };
+const api = { createCalendar, createDrive, readDeviceState, access, appointments, closings, dashboard, exams, expenses, inventory, patients, sales, store, encryption, backup, rules, FIELDS, openDatabase, MIGRATIONS, DatabaseError, patient, payment, eq, sql };
 declare global {
   interface Window {
     testApi: typeof api;

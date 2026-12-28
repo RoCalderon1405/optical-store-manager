@@ -17,6 +17,10 @@ export type Patient = PatientDraft & { id: string };
 
 export const isMinor = (birthDate: string, today: string) => birthDate !== "" && age(birthDate, today) < 18;
 
+/** The phone to call or write to: a minor's guardian first; the guardian's too when there is no other. */
+export const contactPhone = (p: Pick<PatientDraft, "phone" | "birthDate" | "guardianPhone">, today: string) =>
+  (isMinor(p.birthDate, today) && p.guardianPhone) || p.phone || p.guardianPhone;
+
 /** How each field is compared, so that typing the same thing differently is not a change. */
 const CLEAN: Record<keyof PatientDraft, (text: string) => string> = {
   name: collapse,

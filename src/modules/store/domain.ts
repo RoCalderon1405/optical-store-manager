@@ -1,9 +1,10 @@
-/** Name, brand, phone and time zone of the store: what is valid to write and to read. No database, network or clock. */
+/** Name, brand, phone, time zone and address of the store: what is valid to write and to read. No database, network or clock. */
 import { z } from "zod";
 import { isReadable, type Palette, READY_PALETTES } from "../../shared/palette";
-import { cleanPhone, phone } from "../../shared/validation";
+import { cleanPhone, collapse, phone } from "../../shared/validation";
 
 export const MAX_NAME = 60;
+export const MAX_ADDRESS = 200;
 /** Room for a 480x200 PNG that compresses badly, as base64. */
 export const MAX_LOGO = 600_000;
 
@@ -23,6 +24,9 @@ const optionalPhone = z.string()
   .refine((t) => !t.trim() || phone.safeParse(t).success, "El teléfono debe tener 10 dígitos")
   .transform((t) => phone.safeParse(t).data ?? "");
 
+/** One line; '' clears it. */
+const address = z.string().transform(collapse).pipe(z.string().max(MAX_ADDRESS, `Usa ${MAX_ADDRESS} caracteres como máximo`));
+
 /** The zones of Mexico. A store without one uses the device's. */
 export const TIME_ZONES = [
   { value: "America/Mexico_City", label: "Centro" },
@@ -41,27 +45,28 @@ const optionalTimeZone = z.enum(["", ...timeZone.options]);
 
 export type Logo = z.infer<typeof logo>;
 export type Brand = z.infer<typeof brand>;
-export type Store = { name: string | null; brand: Brand | null; phone: string | null; timeZone: string | null };
+export type Store = { name: string | null; brand: Brand | null; phone: string | null; timeZone: string | null; address: string | null };
 
-export const EMPTY_STORE: Store = { name: null, brand: null, phone: null, timeZone: null };
+export const EMPTY_STORE: Store = { name: null, brand: null, phone: null, timeZone: null, address: null };
 export const DEFAULT_PALETTE: Palette = READY_PALETTES[0]!;
 
-export const storeChanges = z.object({ name: name.optional(), brand: brand.optional(), phone: optionalPhone.optional(), timeZone: optionalTimeZone.optional() });
+export const storeChanges = z.object({ name: name.optional(), brand: brand.optional(), phone: optionalPhone.optional(), timeZone: optionalTimeZone.optional(), address: address.optional() });
 export type StoreChanges = z.infer<typeof storeChanges>;
 
 /** Stored values may be damaged or come from another version: whatever is not valid counts as absent. */
-export function parseStore(storedName: string | undefined, storedBrand: string | undefined, storedPhone?: string, storedTimeZone?: string): Store {
+export function parseStore(storedName: string | undefined, storedBrand: string | undefined, storedPhone?: string, storedTimeZone?: string, storedAddress?: string): Store {
   let json: unknown;
   try { json = JSON.parse(storedBrand ?? "null"); } catch { json = null; }
-  return { name: name.safeParse(storedName).data ?? null, brand: brand.safeParse(json).data ?? null, phone: phone.safeParse(storedPhone).data ?? null, timeZone: timeZone.safeParse(storedTimeZone).data ?? null };
+  return { name: name.safeParse(storedName).data ?? null, brand: brand.safeParse(json).data ?? null, phone: phone.safeParse(storedPhone).data ?? null, timeZone: timeZone.safeParse(storedTimeZone).data ?? null, address: address.safeParse(storedAddress).data || null };
 }
 
-export type StoreDraft = { name: string; brand: Brand; phone: string; timeZone: string };
+export type StoreDraft = { name: string; brand: Brand; phone: string; timeZone: string; address: string };
 
 export const draftOf = (store: Store): StoreDraft => ({
   name: store.name ?? "",
   phone: store.phone ?? "",
   timeZone: store.timeZone ?? "",
+  address: store.address ?? "",
   brand: store.brand ?? { primary: DEFAULT_PALETTE.primary, accent: DEFAULT_PALETTE.accent, logo: null },
 });
 
@@ -76,5 +81,6 @@ export function changesOf(store: Store, draft: StoreDraft): StoreChanges {
     ...(JSON.stringify(draft.brand) !== JSON.stringify(before.brand) && { brand: draft.brand }),
     ...(cleanPhone(draft.phone) !== before.phone && { phone: draft.phone }),
     ...(draft.timeZone !== before.timeZone && { timeZone: draft.timeZone as StoreChanges["timeZone"] }),
+    ...(collapse(draft.address) !== before.address && { address: draft.address }),
   };
 }

@@ -9,7 +9,7 @@ import { FEE_METHODS, parseFees } from "../../sales/domain";
 import { TIME_ZONES } from "../../store/domain";
 import { type Conflict, RowMismatchError } from "../domain";
 
-export type Kind = "text" | "phone" | "date" | "brand" | "exam" | "product" | "progress" | "expense" | "fixed" | "fees" | "timeZone" | "password" | "unknown";
+export type Kind = "text" | "phone" | "date" | "brand" | "exam" | "product" | "progress" | "expense" | "fixed" | "appointment" | "fees" | "timeZone" | "password" | "unknown";
 type Entry = [label: string, kind: Kind];
 
 export const UNREADABLE = "No se puede mostrar";
@@ -27,6 +27,7 @@ const SETTINGS: Record<string, Entry> = {
   brand: ["Logo y colores", "brand"],
   "store-phone": ["WhatsApp", "phone"],
   "store-time-zone": ["Zona horaria", "timeZone"],
+  "store-address": ["Dirección de la óptica", "text"],
   password: ["Contraseña", "password"],
   "payment-fees": ["Comisiones por método de pago", "fees"],
 };
@@ -48,11 +49,12 @@ export function subjectOf(key: string): { label: string; kind: Kind; patientId?:
   if (table === "sale_progress") return { label: "Avance de una venta", kind: "progress" };
   if (table === "expense") return { label: "Gasto", kind: "expense" };
   if (table === "fixed_expense") return { label: "Gasto fijo", kind: "fixed" };
+  if (table === "appointment") return { label: "Cita", kind: "appointment" };
   const [label, kind] = (table === "patient" ? PATIENT_FIELDS[field] : SETTINGS[id]) ?? ["Otro dato", "unknown" as const];
   return { label, kind, ...(table === "patient" && { patientId: id }) };
 }
 
-/** A value that is read as a line of text. Exams, products, sales and brands are drawn by their own modules. */
+/** A value that is read as a line of text. Exams, products, sales, expenses, appointments and brands are drawn by their own modules. */
 export function textOf(kind: Kind, value: string) {
   if (kind === "unknown") return UNREADABLE;
   if (!value) return kind === "timeZone" ? "La de este dispositivo" : "Sin dato";

@@ -82,3 +82,21 @@ test("Caja, Cierres and the overdue sales pass to the new day", async ({ page })
   await page.clock.fastForward("15:00");
   await expect(page.locator(`a[href="#venta/${SALE}"]`)).toHaveCount(1);
 });
+
+test("the agenda of today and the appointments of Inicio pass to the new day", async ({ page }) => {
+  await write(page, `INSERT INTO appointment VALUES ('${uuid()}', '${JSON.stringify({
+    patientId: "p", date: "2026-12-24", start: "10:00", minutes: 30, reason: "", status: "Programada", invite: false,
+  })}')`);
+  await section(page, "Agenda").click();
+  await expect(page.getByText("No hay citas este día.")).toBeVisible();
+  await page.clock.fastForward("15:00");
+  await expect(page.locator(".agenda-period")).toHaveText("Hoy: jueves, 24 de diciembre de 2026");
+  await expect(page.locator(".agenda-rows li")).toHaveCount(1);
+  await page.clock.setSystemTime(NIGHT);
+  await page.getByRole("link", { name: /, inicio$/ }).click();
+  const today = page.getByRole("region", { name: "Citas de hoy" });
+  await expect(today).toContainText("No hay citas hoy");
+  await page.clock.fastForward("15:00");
+  await expect(today.locator("li")).toHaveCount(1);
+});
+
