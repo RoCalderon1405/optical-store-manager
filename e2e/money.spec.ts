@@ -351,3 +351,17 @@ test("what was typed is not lost: leaving, stale data and an unreadable row", as
   await page.goto("/#dinero/gasto/00000000-0000-4000-8000-000000000000");
   await expect(heading(page, "No podemos mostrar ese gasto")).toBeVisible();
 });
+
+test("a list of more than 100 expenses and retrying a failed read", async ({ page }) => {
+  await write(page, `INSERT INTO expense WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 150)
+    SELECT 'e' || i, json_object('date', '2026-01-02', 'category', '', 'description', 'Gasto ficticio ' || i, 'supplier', '', 'amount', 100,
+      'method', 'Efectivo', 'paidDate', '2026-01-02', 'affectsResult', json('true'), 'fixedId', NULL, 'voided', json('false')) FROM n`);
+  await write(page, "ALTER TABLE fixed_expense RENAME TO moved_away");
+  await section(page, "Dinero").click();
+  await expect(page.getByRole("alert")).toHaveText("No se pudieron leer los gastos.");
+  await write(page, "ALTER TABLE moved_away RENAME TO fixed_expense");
+  await press(page, "Reintentar");
+  await expect(rows(page)).toHaveCount(100);
+  await press(page, "Mostrar más");
+  await expect(rows(page)).toHaveCount(150);
+});

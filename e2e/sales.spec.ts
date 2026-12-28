@@ -463,3 +463,42 @@ test("a sale's progress changed on both devices is chosen reading both", async (
   await other.context().close();
   expect(problems).toEqual([]);
 });
+
+test("a stale cancellation, unreadable returns, a list of more than 100 and retrying a failed read", async ({ page }) => {
+  await toSales(page);
+  await sell(page, "100");
+
+  await press(page, "Cancelar venta");
+  const dialog = page.getByRole("dialog", { name: "¿Cancelar la venta?" });
+  await press(page, "Cancelar venta");
+  // What a merge from another device would leave while the person decides.
+  await write(page, "UPDATE sale_progress SET data = json_set(data, '$.status', 'Listo')");
+  await dialog.getByRole("button", { name: "Sí, cancelar" }).click();
+  await expect(page.getByRole("alert")).toHaveText("La venta cambió desde que abriste esta página; no se canceló. Revisa y confirma otra vez.");
+  expect(await write(page, "SELECT json_extract(data, '$.cancelled') FROM sale_progress", "values")).toEqual([[null]]);
+  // Confirming again cancels, without undoing what arrived.
+  await press(page, "Cancelar venta");
+  await dialog.getByRole("button", { name: "Sí, cancelar" }).click();
+  await expect(state(page)).toContainText("Cancelad");
+  expect(await write(page, "SELECT json_extract(data, '$.status') FROM sale_progress", "values")).toEqual([["Listo"]]);
+
+  await write(page, "INSERT INTO sale_return SELECT 'damaged', id, date, 0, '{}', '' FROM sale");
+  await page.reload();
+  await unlock(page);
+  await expect(page.getByRole("alert")).toContainText("No se pudo leer alguna devolución de esta venta.");
+
+  // 150 more, copies of the one sold.
+  await write(page, `INSERT INTO sale WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 150)
+    SELECT 'copy' || i, NULL, date, data FROM sale, n`);
+  await write(page, "INSERT INTO sale_progress SELECT s.id, p.data FROM sale s, sale_progress p WHERE s.id LIKE 'copy%'");
+  await section(page, "Inventario").click();
+  await expect(page.locator(".products a").first()).toBeVisible();
+  await write(page, "ALTER TABLE sale_return RENAME TO moved_away");
+  await section(page, "Ventas").click();
+  await expect(page.getByRole("alert")).toHaveText("No se pudieron leer las ventas.");
+  await write(page, "ALTER TABLE moved_away RENAME TO sale_return");
+  await press(page, "Reintentar");
+  await expect(rows(page)).toHaveCount(100);
+  await press(page, "Mostrar más");
+  await expect(rows(page)).toHaveCount(151);
+});
