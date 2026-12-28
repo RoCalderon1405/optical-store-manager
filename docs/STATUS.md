@@ -2,10 +2,14 @@
 
 Read at the start of every session and updated at the end.
 
-**Last updated:** 2026-12-26
-**Current stage:** closing E (agenda): review findings fixed; the whole suite on GitHub, for stages D and E, is missing. The pull requests, WebKit and the owner's trials are still pending
+**Last updated:** 2026-12-27
+**Current stage:** step 4, close the prototype (branch `scale`). Stages A to E are in `main` with green CI (#4 merged on 2026-12-27). WebKit and the owner's trials are still pending
 
 ## Next step
+**Now (the owner said "adelante" on 2026-12-27), without their tests:** 1. Fictional store of 5,000 patients: done. 2. Close the test gaps: a merge with forms open, long lists, "Reintentar". Then: fix known limits that touch money or stock (propose first those that change how it is calculated or merged), WebKit on GitHub, final review, short guide in Spanish and a draft of the privacy notice.
+
+**Measured with 5,000 patients, 8,000 sales and 15,200 payments** (this computer; screens with the main thread 4 times slower, which does not slow the database worker, so a phone will be slower): unlock to Inicio 3.7 s, Ventas 1.7 s, form of a new appointment 1.4 s, a sale 0.8 s, restore 5 s; reads alone: Inicio 0.9 s, merge 2 s. **The backup file is 26 MB**, and each automatic backup uploads it, downloads it again and downloads that of every device: too much for mobile data. Compressing it before encrypting changes the backup format, cheap now that nothing is published: needs a plan and the owner's approval.
+
 **Authorized by the owner on 2026-12-23, only this time:** work through to the end of stage E without waiting for their approval between stages, committing and pushing each step to the private repository. It does not include releasing the app on the internet, spending, connecting their Google account or using real data. Each stage closes with a review and a self-assessment of at least 9 of 10, with what was not verified said plainly. The design is in `DESIGN-B-E.md`.
 
 **Order approved by the owner on 2026-12-24:** a complete prototype first, with a simulated Google; the real Google goes last.
