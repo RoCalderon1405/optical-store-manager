@@ -51,14 +51,16 @@ export function Conflicts({ database, conflicts, otherLabel = "En el otro", view
         const subject = subjectOf(conflict.key);
         const { kind } = subject;
         const sale = kind === "progress" ? sales.find((s) => `sale_progress/${s.id}` === conflict.key) : undefined;
-        const label = sale ? `${subject.label} (folio ${sale.folio})` : subject.label;
+        const reviewedOf = kind === "review" ? sales.find((s) => s.returnIds.some((r) => `return_review/${r}` === conflict.key)) : undefined;
+        const folio = (sale ?? reviewedOf)?.folio;
+        const label = folio ? `${subject.label} (folio ${folio})` : subject.label;
         // This device's is always drawn first: with a changing order it is easy to pick the wrong one.
         const options = [...conflict.options].sort((a, b) => Number(b.here) - Number(a.here));
         // An appointment's patient is inside its value and can differ between the two: then each option says whose it is.
         const booked = kind === "appointment" ? options.map((o) => parseAppointment(o.value)?.patientId) : [];
         // A version that cannot be read says nothing about whose it is.
         const known = [...new Set(booked.filter(Boolean))];
-        const patientId = subject.patientId ?? sale?.patientId ?? (known.length === 1 ? known[0] : undefined);
+        const patientId = subject.patientId ?? sale?.patientId ?? reviewedOf?.patientId ?? (known.length === 1 ? known[0] : undefined);
         const others = options.filter((o) => !o.here);
         const rich = Object.hasOwn(views, kind) && conflict.options.some((o) => o.value);
         const cancelled = kind === "progress" ? conflict.options.flatMap((o) => { const p = o.value && parseProgress(o.value); return p ? [!!p.cancelled] : []; }) : [];

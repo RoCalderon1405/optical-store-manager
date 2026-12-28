@@ -502,3 +502,33 @@ test("a stale cancellation, unreadable returns, a list of more than 100 and retr
   await press(page, "Mostrar más");
   await expect(rows(page)).toHaveCount(151);
 });
+
+test("a return that looks repeated is shown in the list and answered in the sale", async ({ page }) => {
+  await toSales(page);
+  await newSale(page);
+  await addProduct(page, "Armazón Ficticio Azul");
+  await line(page, 1).getByRole("textbox", { name: "Cantidad" }).fill("3");
+  await press(page, "Guardar venta");
+  await expect(state(page)).toContainText("Debe");
+  // What a merge from two devices would leave.
+  await write(page, `INSERT INTO sale_return SELECT v.i, s.id, s.date, 50000, '[{"productId":"${FRAME}","quantity":1}]', 'Motivo ficticio'
+    FROM sale s, (SELECT '1' AS i UNION ALL SELECT '2' UNION ALL SELECT '3') v`);
+  await page.reload();
+  await unlock(page);
+  await expect(page.getByText("Puede que una devolución esté registrada dos veces.")).toBeVisible();
+  await shot(page, "17-repeated");
+  await page.getByRole("button", { name: "Son dos distintas" }).last().scrollIntoViewIfNeeded();
+  await shot(page, "18-repeated-answer");
+  await fits(page, "repeated");
+  await toList(page);
+  await expect(page.getByText("Puede haber una devolución registrada dos veces.")).toBeVisible();
+  await page.getByRole("link", { name: /^venta / }).click();
+
+  await page.getByRole("button", { name: "Anular la repetida" }).first().click();
+  await page.getByRole("button", { name: "Sí, anular" }).click();
+  await expect(page.getByText("Anulada: estaba repetida")).toBeVisible();
+  await press(page, "Son dos distintas");
+  await expect(page.getByRole("button", { name: "Son dos distintas" })).toHaveCount(0);
+  await expect(page.getByText("Puede que una devolución esté registrada dos veces.")).toHaveCount(0);
+  await expect(page.locator(".amounts").first()).toContainText("$1,000.00");
+});

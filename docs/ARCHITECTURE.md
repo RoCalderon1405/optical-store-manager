@@ -22,7 +22,7 @@ There are three pages: the app, `/registro` for patients (never opens the databa
 
 - Inside a module: screens → use cases → repository → database; all may use `domain.ts`, which has no React and no database.
 - When a screen needs something from another module's screens, `Shell` hands it over as a prop. That is how the patient record shows the exams.
-- Known exceptions: `exams` reads the birth date from the `patient` table, and `inventory` reads `sale`, `sale_progress` and `sale_return` (`readSold`) to compute the stock. It parses them with `sales/domain.ts`; `sales/use-cases.ts` uses `inventory/use-cases.ts`, so asking the sales use cases would be a circle.
+- Known exceptions: `exams` reads the birth date from the `patient` table, and `inventory` reads `sale`, `sale_progress` and `sale_return` and `return_review` (`readSold`) to compute the stock. It parses them with `sales/domain.ts`; `sales/use-cases.ts` uses `inventory/use-cases.ts`, so asking the sales use cases would be a circle.
 - `closings` computes the expected cash and the closings inside its own transaction with `readExpenses`, `readFixedExpenses`, `readPayments` and `readSales`, exported by the use cases of `expenses` and `sales`.
 - `sales` also reads and writes one row of `setting`, `payment-fees`.
 
@@ -38,7 +38,7 @@ There are three pages: the app, `/registro` for patients (never opens the databa
 | Shape | Tables | Merged | Edited |
 |---|---|---|---|
 | By field | `patient`, `setting` | each field apart | only the fields that changed |
-| Whole | `exam`, `product`, `sale_progress`, `expense`, `fixed_expense`, `appointment` | the whole `data` value | with `wholeTable`, against the value that was opened |
+| Whole | `exam`, `product`, `sale_progress`, `return_review`, `expense`, `fixed_expense`, `appointment` | the whole `data` value | with `wholeTable`, against the value that was opened |
 | Append-only | `payment`, `stock_movement`, `sale`, `sale_return`, `cash_movement`, `cash_count` | rows are added; the same id with other data stops the merge | never; corrected with another row |
 
 `invitation` is of this device only: no triggers, not in `TABLES`, so it is not merged and is no change to back up. It does travel inside the backup file. Replacing the database with a file (opening from a backup, undoing a merge) marks its rows `unknown`, inside `replace` in `worker.ts`.
@@ -49,6 +49,7 @@ Triggers number every write per device, and merging compares those numbers, neve
 - `sale`: `patient_id` (or null), `date`, and `data` = `{lines: [{productId, description, quantity, unitPrice, unitCost}], discount, note, warrantyOf}`.
 - `sale_progress`: the id is the sale's. `data` = `{status, laboratory, laboratoryCost, lens, treatments, promisedDate, dueDates: [{date, cents}], duePaid, note, cancelled: null | {date, restock: [productId]}}`. "Cancelado" is `cancelled`, not a status.
 - `sale_return`: `sale_id`, `date`, `credited`, `products` = `[{productId, quantity}]`, `reason`.
+- `return_review`: `id` is the return's, `data` = `{voided}`: what was said of a return that looked repeated.
 - `payment`: `sale_id`, `method` and `fee` besides what it had; `patient_id` may be null if there is a sale. A refund has negative `cents`. The first payment of `createSale` has the id of the sale.
 - `setting` `payment-fees`: `{"Efectivo": basis points, ...}`.
 - Stock and balances are computed (`soldStock`, `balanceOf`, `overdueOf`); what is put back and what is credited never exceed what was sold, whatever two devices did.

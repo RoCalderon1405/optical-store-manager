@@ -41,7 +41,7 @@ export function ReturnForm({ database, detail, onDirty, onSaved, onCancel }: {
 
   function save() {
     const draft = {
-      id, saleId: sale.id, credited: cents(credit) ?? 0, reason,
+      id, saleId: sale.id, credited: cents(credit) ?? 0, reason, seen: returns.map((r) => r.id),
       products: products.flatMap(([productId]) => {
         const typed = quantities[productId]?.trim();
         return typed && typed !== "0" ? [{ productId, quantity: units(typed) }] : [];

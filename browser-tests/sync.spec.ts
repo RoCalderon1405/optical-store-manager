@@ -2061,6 +2061,67 @@ test("returned on one device and cancelled on the other, the item goes back to s
   drive.checkPrivacy();
 });
 
+test("the same return recorded on two devices is asked about, and voiding it counts once on both", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const [a, b] = (await team(launch, drive, ["phone", "computer"])).pages as [Page, Page];
+  const product = await addProduct(a, 3);
+  const sale = await a.evaluate(async (productId) => window.testApi.sales.createSale(window.database,
+    { id: crypto.randomUUID(), lines: [{ productId, quantity: 3 }], payment: { cents: 150000, method: "Efectivo" } }, "2026-12-23"), product);
+  await syncAll([a, b]);
+  const returnOne = (p: Page, seen: string[] = []) => p.evaluate(async ({ saleId, productId, seen }) => void (await window.testApi.sales.addReturn(window.database,
+    { id: crypto.randomUUID(), saleId, credited: 50000, products: [{ productId, quantity: 1 }], reason: "Motivo ficticio", seen }, "2026-12-23")), { saleId: sale.id, productId: product, seen });
+  const read = (p: Page) => p.evaluate(async (id) => {
+    const { sale, returns, voided, repeated } = await window.testApi.sales.readSale(window.database, id, "2026-12-23");
+    const closing = await window.testApi.closings.readClosing(window.database, { from: "2026-12-23", to: "2026-12-23" }, "2026-12-23");
+    return { returns: returns.length, voided: voided.length, repeated, toRefund: sale.toRefund, closed: closing.result.returns };
+  }, sale.id);
+  const answer = (p: Page, returnId: string, isRepeated: boolean) => p.evaluate(async ({ saleId, returnId, isRepeated }) =>
+    void (await window.testApi.sales.reviewReturn(window.database, saleId, returnId, { voided: isRepeated }, "2026-12-23")), { saleId: sale.id, returnId, isRepeated });
+
+  await returnOne(a);
+  await returnOne(b);
+  await syncAll([a, b]);
+  const both = await read(a);
+  expect(both).toMatchObject({ returns: 2, voided: 0, toRefund: 100000, closed: 100000 });
+  expect(both.repeated).toHaveLength(1);
+  expect((await read(b)).repeated).toEqual(both.repeated);
+  expect(await stocks(a)).toEqual([2]);
+
+  // Answered the same on both before syncing: no conflict.
+  await answer(a, both.repeated[0]!, true);
+  await answer(b, both.repeated[0]!, true);
+  await syncAll([a, b]);
+  for (const p of [a, b]) {
+    expect(await read(p)).toEqual({ returns: 1, voided: 1, repeated: [], toRefund: 50000, closed: 50000 });
+    expect(await stocks(p)).toEqual([1]);
+  }
+
+  // One typed on purpose, with the other in sight, is not asked about, also after it travels.
+  await returnOne(a, await a.evaluate(async (id) => (await window.testApi.sales.readSale(window.database, id, "2026-12-23")).returns.map((r) => r.id), sale.id));
+  await syncAll([a, b]);
+  expect((await read(b)).repeated).toEqual([]);
+  drive.checkPrivacy();
+});
+
+test("a repeated return answered in opposite ways on two devices is one conflict", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const [a, b] = (await team(launch, drive, ["phone", "computer"])).pages as [Page, Page];
+  const product = await addProduct(a, 3);
+  const sale = await a.evaluate(async (productId) => window.testApi.sales.createSale(window.database,
+    { id: crypto.randomUUID(), lines: [{ productId, quantity: 3 }] }, "2026-12-23"), product);
+  await syncAll([a, b]);
+  for (const p of [a, b]) await p.evaluate(async ({ saleId, productId }) => void (await window.testApi.sales.addReturn(window.database,
+    { id: crypto.randomUUID(), saleId, credited: 50000, products: [{ productId, quantity: 1 }], reason: "Motivo ficticio" }, "2026-12-23")), { saleId: sale.id, productId: product });
+  await syncAll([a, b]);
+  const [first] = await a.evaluate(async (id) => (await window.testApi.sales.readSale(window.database, id, "2026-12-23")).repeated, sale.id);
+  for (const [p, voided] of [[a, true], [b, false]] as const) await p.evaluate(async ({ saleId, returnId, voided }) =>
+    void (await window.testApi.sales.reviewReturn(window.database, saleId, returnId, { voided }, "2026-12-23")), { saleId: sale.id, returnId: first!, voided });
+  await sync(a);
+  const { conflicts } = await sync(b);
+  expect(conflicts.map((c) => c.key)).toEqual([`return_review/${first}`]);
+  drive.checkPrivacy();
+});
+
 test("the progress of a sale edited on two devices is one conflict, and the same file twice changes nothing", async ({ launch }) => {
   const drive = new FakeDrive();
   const [a, b] = (await team(launch, drive, ["phone", "computer"])).pages as [Page, Page];

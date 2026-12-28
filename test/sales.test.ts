@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { subjectOf, textOf } from "../src/modules/backup/screens/describe";
 import {
   balanceOf, checkDueDates, checkTotal, feeOf, feesSchema, folio, lineOf, type Line, NO_FEES, overdueOf, parseFees, parseSale, type Progress, returnSchema, saleData,
-  saleSchema, soldStock, progressData, balanceText, inFilter, nextStatus, returnable, searchSales, suggestedCredit,
+  distinctWith, repeatedReturns, type Review, saleSchema, soldStock, progressData, balanceText, inFilter, nextStatus, returnable, searchSales, suggestedCredit,
 } from "../src/modules/sales/domain";
 
 const TODAY = "2026-12-23";
@@ -108,7 +108,8 @@ describe("what sales take from the stock", () => {
     soldStock({
       sales: [{ id: "s", data: saleData(sale(lines)) }],
       progress: [{ id: "s", data: progressData(progress({ cancelled: restock && { date: TODAY, restock } })) }],
-      returns: returned.map((quantity) => ({ saleId: "s", products: JSON.stringify([{ productId: "a", quantity }]) })),
+      reviews: [],
+      returns: returned.map((quantity, i) => ({ id: `r${i}`, saleId: "s", products: JSON.stringify([{ productId: "a", quantity }]) })),
     }).changes;
   const out = (quantity: number) => [{ productId: "a", quantity: -quantity }];
 
@@ -128,11 +129,48 @@ describe("what sales take from the stock", () => {
     const read = soldStock({
       sales: [{ id: "bad", data: "{}" }, { id: "no-progress", data }, { id: "bad-return", data }, { id: "good", data }],
       progress: [{ id: "bad-return", data: progressData(progress()) }, { id: "good", data: progressData(progress()) }],
-      returns: [{ saleId: "bad-return", products: "{}" }],
+      returns: [{ id: "r", saleId: "bad-return", products: "{}" }],
+      reviews: [],
     });
     expect(read.unreadable).toBe(3);
     // Only the sale whose lines cannot be read is left out.
     expect(read.changes).toHaveLength(3);
+  });
+});
+
+describe("returns that may be the same one twice", () => {
+  const back = (id: string, credited = 500, ...products: [string, number][]) => ({ id, date: TODAY, credited, products: products.map(([productId, quantity]) => ({ productId, quantity })) });
+  const flagged = (live: ReturnType<typeof back>[], reviewed: Record<string, boolean> = {}) =>
+    repeatedReturns(live, new Map<string, Review>(Object.entries(reviewed).map(([id, voided]) => [id, { voided }]))).sort();
+
+  test("same products and credit, in any order; all but the lowest id", () => {
+    expect(flagged([back("b", 500, ["x", 1], ["y", 2]), back("a", 500, ["y", 2], ["x", 1])])).toEqual(["b"]);
+    expect(flagged([back("c"), back("a"), back("b")])).toEqual(["b", "c"]);
+    expect(flagged([back("a"), back("b", 400)])).toEqual([]);
+    expect(flagged([back("a", 500, ["x", 1]), back("b", 500, ["x", 2])])).toEqual([]);
+  });
+  test("those said to be distinct are not asked about, and whatever else is like them is", () => {
+    expect(flagged([back("a"), back("b")], { a: false, b: false })).toEqual([]);
+    // Even with a lower id than the reviewed ones.
+    expect(flagged([back("a"), back("m"), back("n")], { m: false, n: false })).toEqual(["a"]);
+  });
+  test("the original is the earliest, whatever its id", () => {
+    expect(flagged([{ ...back("a"), date: "2027-01-02" }, back("b")])).toEqual(["a"]);
+  });
+  test("saying that one of three is distinct leaves the third to be asked about", () => {
+    const three = [back("c"), back("a"), back("b")];
+    expect(distinctWith(three, new Map(), "b")).toEqual(["a", "b"]);
+    expect(flagged(three, { a: false, b: false })).toEqual(["c"]);
+    expect(distinctWith(three, new Map([["a", { voided: false }]]), "c")).toEqual(["c"]);
+  });
+  test("a voided one takes nothing back from the stock", () => {
+    const rows = {
+      sales: [{ id: "s", data: saleData(sale([line({ quantity: 3 })])) }],
+      progress: [{ id: "s", data: progressData(progress()) }],
+      returns: ["a", "b"].map((id) => ({ id, saleId: "s", products: JSON.stringify([{ productId: "a", quantity: 1 }]) })),
+    };
+    const out = (reviews: { id: string; data: string }[]) => soldStock({ ...rows, reviews }).changes[0]!.quantity;
+    expect([out([]), out([{ id: "b", data: '{"voided":true}' }]), out([{ id: "b", data: "{}" }])]).toEqual([-1, -2, -1]);
   });
 });
 

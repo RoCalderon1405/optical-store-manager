@@ -57,6 +57,8 @@ export const MIGRATIONS: readonly string[] = [
      trying TEXT NOT NULL DEFAULT '',
      different TEXT NOT NULL DEFAULT ''
    ) STRICT;`,
+  // Version 11: what was decided about a return that looked repeated. Its id is the return's; the use case checks it.
+  whole("return_review", "Las revisiones de devoluciones no se borran"),
 ];
 
 /**

@@ -24,6 +24,7 @@ How the approved features of `PLAN.md` are built. If the code needs something di
 - `sale` (append-only: what was agreed): patient or none, date, lines (product or none, description, quantity, unit price, unit cost), discount, note, `warrantyOf` or none. A mistake is cancelled and recorded again.
 - `sale_progress` (whole: what changes): status, laboratory, laboratory cost, lens, treatments, promised date, due dates with amounts, note, cancellation (date, whether each product goes back to stock).
 - `sale_return` (append-only): sale, date, credited amount, products that go back to stock, reason.
+- `return_review` (whole, id of the return, added 2026-12-28): whether a return that looked repeated is voided or distinct.
 - `payment` gains sale, method and fee, and the patient becomes optional. A refund is a negative payment. The fee is computed and stored when charging, from the percentage of each method in Configuración.
 - **Stock** = movements − lines of sales + what cancellations and returns put back. Selling writes no movement, so two devices that cancel the same sale cannot put the item back twice. Stock can become negative after a merge: it is shown as a warning, never blocked or hidden.
 - **Balance** = total − returns − payments; a cancelled sale owes nothing, and what was paid is to be refunded. Overdue: what the schedule asked for by yesterday and has not been paid since it was set. Due dates schedule what is still owed, so what was paid before (kept as `duePaid`) does not count for them.
