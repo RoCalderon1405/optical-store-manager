@@ -84,6 +84,7 @@ One row per decision in force. If something changes, add a new row and mark the 
 | 2026-12-26 | Invitations are sent only with a time zone chosen in Configuración | With the device's zone, a phone set to another one would email patients a wrong hour. Cost: one more step before the first invitation | The device's zone, as in the rest of the app |
 | 2026-12-26 | Replacing the database with a file marks the invitation notes as unknown instead of deleting them | They may be older than what Google has; deleted, a pending cancellation would never go out | Trusting the notes of the file; deleting them |
 | 2026-12-27 | Agents: `orchestrator` on Sonnet plans, codes and tests; `planner` and `reviewer` on Opus; `developer` only for independent worktrees | Owner's choice, to spend less: Opus coordinated every task and repeated the checks. The reviewer rises from Haiku because it covers data and money | Opus coordinating a Sonnet developer; `reviewer` on Haiku |
+| 2026-12-27 | Backups are compressed with the browser's `deflate-raw` before encrypting; format version 2 | 3.4 times smaller, with no dependency, while there are no real backups to keep opening | A reader for version 1; a size limit when decompressing (only a holder of the keys gets that far); remembering files already read (uploads would stay the same size) |
 
 ## To be decided
 - Whether the price includes updates, or they are charged separately.

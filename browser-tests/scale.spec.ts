@@ -17,7 +17,9 @@ test("a store of 5,000 patients", async ({ launch }, info) => {
   const result = await page.evaluate(async (today) => {
     const api = window.testApi;
     const database = window.database;
-    const id = (kind: number, n: number) => `00000000-0000-4000-8${String(kind).padStart(3, "0")}-${String(n).padStart(12, "0")}`;
+    /** Random like the real ones: sequential ids would compress far better than a store's. */
+    const ids = new Map<string, string>();
+    const id = (kind: number, n: number) => ids.get(`${kind}/${n}`) ?? ids.set(`${kind}/${n}`, crypto.randomUUID()).get(`${kind}/${n}`)!;
     /** `n` days before today; a negative one is ahead. */
     const day = (n: number) => new Date(Date.parse(today) - n * 86_400_000).toISOString().slice(0, 10);
     const json = (value: unknown) => `'${JSON.stringify(value)}'`;
@@ -83,15 +85,17 @@ test("a store of 5,000 patients", async ({ launch }, info) => {
     await timed("month closing", () => api.closings.readClosing(database, { from: "2026-12-01", to: "2026-12-31" }, today));
     let file = new Uint8Array();
     await timed("backup file", async () => (file = new Uint8Array(await api.backup.exportFile(database, keys))));
+    const raw = await database.exportBytes();
+    const deflated = await new Response(new Blob([raw.slice()]).stream().pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer();
     await timed("merge the same file", () => api.backup.importFile({ database, keys, file }));
 
     let binary = "";
     for (let i = 0; i < file.length; i += 32_768) binary += String.fromCharCode(...file.subarray(i, i + 32_768));
-    return { times, sales: listed.sales.length, unreadable: listed.unreadable, file: btoa(binary) };
+    return { times, rawMB: +(raw.length / 1e6).toFixed(1), deflatedMB: +(deflated.byteLength / 1e6).toFixed(1), sales: listed.sales.length, unreadable: listed.unreadable, file: btoa(binary) };
   }, TODAY);
 
   expect([result.sales, result.unreadable]).toEqual([8000, 0]);
   const file = Buffer.from(result.file, "base64");
   writeFileSync(info.outputPath("tienda-ficticia.gop"), file);
-  console.log(JSON.stringify({ ...result.times, "file MB": +(file.length / 1e6).toFixed(1) }));
+  console.log(JSON.stringify({ ...result.times, "file MB": +(file.length / 1e6).toFixed(1), "raw MB": result.rawMB, "deflated MB": result.deflatedMB }));
 });
