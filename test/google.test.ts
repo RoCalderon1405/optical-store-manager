@@ -179,6 +179,33 @@ describe("Drive client", () => {
     google.fail = (method) => (method === "POST" ? { status: 500 } : undefined);
     await expect(client().upload("b", bytes)).rejects.toMatchObject({ code: "failure" });
     expect(count("POST", "/upload/")).toBe(1);
+    // Nor the file itself, once the session is open.
+    google.fail = (method) => (method === "PUT" ? { status: 503 } : undefined);
+    await expect(client().upload("c", bytes)).rejects.toMatchObject({ code: "failure" });
+    expect(count("PUT")).toBe(1);
+  });
+
+  it("an upload cut after asking for it leaves no file, and the next one goes through", async () => {
+    folder();
+    const drive = client();
+    google.fail = (method) => (method === "PUT" ? "offline" : undefined);
+    await expect(drive.upload("a.gop", bytes)).rejects.toMatchObject({ code: "offline" });
+    expect(await drive.list()).toEqual([]);
+    google.fail = () => undefined;
+    const id = await drive.upload("a.gop", bytes);
+    expect(await drive.download(id)).toEqual(bytes);
+    expect(await drive.list()).toHaveLength(1);
+  });
+
+  it("sends the file and the permission only to Google's address", async () => {
+    folder();
+    const asked: string[] = [];
+    const elsewhere: typeof fetch = async (input, init) => {
+      asked.push(String(input));
+      return init?.method === "POST" ? new Response("", { headers: { location: "https://www.googleapis.com.example.org/upload" } }) : google.fetch(input, init);
+    };
+    await expect(createDrive({ token: () => google.token, fetch: elsewhere }).upload("a.gop", bytes)).rejects.toMatchObject({ code: "failure" });
+    expect(asked.every((url) => url.startsWith("https://www.googleapis.com/"))).toBe(true);
   });
 
   it("deleting what is no longer there is fine", async () => {
