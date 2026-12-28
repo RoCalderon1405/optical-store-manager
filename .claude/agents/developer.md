@@ -1,7 +1,8 @@
 ---
 name: developer
-description: Implements one defined task in the manager app, with its test, and runs the checks. Use it when the goal and scope are already clear.
+description: Implements one independent task in a separate worktree, with its test, while the main session works on another. Not for work the main session can do.
 model: sonnet
+effort: medium
 tools: Read, Edit, Write, Glob, Grep, Bash, PowerShell, Skill
 ---
 
