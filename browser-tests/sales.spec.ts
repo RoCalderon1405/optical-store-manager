@@ -6,7 +6,7 @@ import { closeDb, fingerprint, openDb, test, withDatabase } from "./helpers";
 const TODAY = "2026-12-23";
 const PRODUCT = { sku: "AR-01", category: "Armazón", description: "Armazón ficticio", model: "", cost: 15000 as number | null, price: 50000 as number | null, minimum: 0, active: true };
 
-type Action = "createSale" | "updateProgress" | "cancelSale" | "addPayment" | "refund" | "addReturn" | "saveFees" | "readFees" | "readSale" | "listSales" | "salesOfPatient" | "overdueSales";
+type Action = "createSale" | "updateProgress" | "cancelSale" | "addPayment" | "refund" | "addReturn" | "saveFees" | "readFees" | "readSale" | "listSales" | "salesOfPatient" | "overdueSales" | "voidPayment";
 /** What it returns, or the error. */
 const attempt = (p: Page, action: Action, ...args: unknown[]) =>
   p.evaluate(
@@ -452,4 +452,66 @@ test("updating from version 10 keeps every row and counts no write; a failure ha
     return out;
   });
   expect(refused).toEqual(["refused", "refused"]);
+});
+
+test("a charge typed wrong is voided: balance, cash and closing are those of a day without it", async ({ launch }) => {
+  const page = await open(await withDatabase(await launch()));
+  const product = await addProduct(page);
+  await run(page, "saveFees", await run(page, "readFees"), { "Efectivo": 0, "Tarjeta de débito": 0, "Tarjeta de crédito": 1000, "Transferencia": 0 });
+  const sale = await run(page, "createSale", sell(product, { lines: [{ productId: product, quantity: 2 }], payment: { cents: 10000, method: "Tarjeta de crédito" } }), TODAY);
+  const wrong = uuid();
+  await run(page, "addPayment", { id: wrong, saleId: sale.id, cents: 50000, method: "Efectivo" }, TODAY);
+  const read = () => run(page, "readSale", sale.id, TODAY);
+  const money = () => page.evaluate(async (day) => {
+    const { cash } = await window.testApi.closings.readClosing(window.database, { from: day, to: day }, day);
+    return { received: cash.total.received, fees: cash.total.fees };
+  }, TODAY);
+  const before = await money();
+
+  await breakInserts(page, "payment");
+  const bytes = await fingerprint(page);
+  expect((await attempt(page, "voidPayment", sale.id, wrong, TODAY)).message).toContain("No se pudo guardar");
+  expect(await fingerprint(page)).toBe(bytes);
+  await mend(page, "payment");
+
+  await run(page, "voidPayment", sale.id, wrong, TODAY);
+  const after = await read();
+  expect([after.sale.paid, after.payments.length, after.voidedPayments.map((p: { id: string }) => p.id)]).toEqual([10000, 1, [wrong]]);
+  expect(await money()).toEqual({ received: before.received - 50000, fees: before.fees });
+  const once = await fingerprint(page);
+  await run(page, "voidPayment", sale.id, wrong, TODAY);
+  // Repeating the save that was voided does not bring it back.
+  await run(page, "addPayment", { id: wrong, saleId: sale.id, cents: 50000, method: "Efectivo" }, TODAY);
+  expect(await fingerprint(page)).toBe(once);
+
+  // The first payment, with its fee.
+  await run(page, "voidPayment", sale.id, sale.id, TODAY);
+  expect((await read()).sale.paid).toBe(0);
+  expect(await money()).toEqual({ received: 0, fees: 0 });
+
+  // Not what was already refunded, nor a refund, nor what is not of this sale.
+  const paid = uuid();
+  await run(page, "addPayment", { id: paid, saleId: sale.id, cents: 50000, method: "Efectivo" }, TODAY);
+  await run(page, "cancelSale", sale.id, (await read()).sale.progress, { restock: [] }, TODAY);
+  const back = uuid();
+  await run(page, "refund", { id: back, saleId: sale.id, cents: 100, method: "Efectivo" }, TODAY);
+  const kept = await fingerprint(page);
+  expect((await attempt(page, "voidPayment", sale.id, paid, TODAY)).message).toContain("Ya se reembolsó");
+  expect((await attempt(page, "voidPayment", sale.id, back, TODAY)).message).toContain("No se encontró ese cobro");
+  expect((await attempt(page, "voidPayment", sale.id, uuid(), TODAY)).message).toContain("No se encontró ese cobro");
+  expect(await fingerprint(page)).toBe(kept);
+});
+
+test("after voiding the down payment, confirming the same dates makes what is overdue right again", async ({ launch }) => {
+  const page = await open(await withDatabase(await launch()));
+  const sale = await run(page, "createSale", sell(await addProduct(page), { progress: { dueDates: [{ date: "2026-12-30", cents: 25000 }] }, payment: { cents: 5000, method: "Efectivo" } }), TODAY);
+  await run(page, "voidPayment", sale.id, sale.id, TODAY);
+  await run(page, "addPayment", { id: uuid(), saleId: sale.id, cents: 25000, method: "Efectivo" }, TODAY);
+  const overdue = async () => (await run(page, "readSale", sale.id, "2026-12-31")).sale.overdue;
+  expect(await overdue()).toBe(5000);
+  const { progress } = (await run(page, "readSale", sale.id, TODAY)).sale;
+  await run(page, "updateProgress", sale.id, progress, progress, TODAY);
+  expect(await overdue()).toBe(5000);
+  await run(page, "updateProgress", sale.id, progress, progress, TODAY, true);
+  expect(await overdue()).toBe(25000);
 });

@@ -9,7 +9,7 @@ import { pesos } from "../../../shared/money";
 import { StaleError } from "../../../shared/stale";
 import type { Store } from "../../store/domain";
 import { balanceText, nextStatus, returnable, SaleError, totalOf } from "../domain";
-import { reviewReturn, type SaleDetail, updateProgress } from "../use-cases";
+import { reviewReturn, type SaleDetail, updateProgress, voidPayment } from "../use-cases";
 import { Documents } from "./Documents";
 
 const MARK = { "En proceso": "Marcar en proceso", "Listo": "Marcar como listo", "Entregado": "Marcar como entregado" } as Record<string, string>;
@@ -27,7 +27,7 @@ export function SaleRecord({ database, detail, store, version, patientName, orig
   onChanged: () => Promise<void>;
   onAction: (action: "avance" | "pago" | "reembolso" | "devolucion" | "cancelar" | "garantia") => void;
 }) {
-  const { sale, payments, returns, voided, repeated, warranties, unreadableReturns } = detail;
+  const { sale, payments, voidedPayments, returns, voided, repeated, warranties, unreadableReturns } = detail;
   const { progress } = sale;
   const cancelled = !!progress.cancelled;
   const next = cancelled ? undefined : nextStatus(progress.status);
@@ -72,6 +72,26 @@ export function SaleRecord({ database, detail, store, version, patientName, orig
     setAdvancing(false);
   }
 
+  /** The charge asked about before voiding it. */
+  const [wrong, setWrong] = useState<SaleDetail["payments"][number]>();
+  async function discard(paymentId: string) {
+    if (busy.current) return;
+    busy.current = true;
+    setAdvancing(true);
+    setFailed("");
+    try {
+      await voidPayment(database, sale.id, paymentId, today());
+      notify("Pago anulado");
+    } catch (e) {
+      setFailed(e instanceof SaleError ? e.message : "No se pudo guardar y no se cambió nada. Vuelve a intentar.");
+    }
+    setWrong(undefined);
+    await onChanged();
+    busy.current = false;
+    setAdvancing(false);
+  }
+
+  const history = [...payments, ...voidedPayments].sort((a, b) => a.date.localeCompare(b.date));
   const description = (productId: string) => sale.lines.find((l) => l.productId === productId)?.description ?? "Producto";
   const details = [
     ["Laboratorio", progress.laboratory],
@@ -137,6 +157,7 @@ export function SaleRecord({ database, detail, store, version, patientName, orig
       {progress.dueDates.length > 0 && !cancelled && (
         <section aria-labelledby="sale-dues">
           <h2 id="sale-dues">Fechas de pago</h2>
+          {sale.owed > 0 && voidedPayments.length > 0 && <p className="ui-warning">Se anuló un pago: comprueba lo atrasado. Si no cuadra, revisa y confirma estas fechas en «Cambiar avance».</p>}
           <ul>
             {progress.dueDates.map((due, i) => <li key={i}><div><b>{longDate(due.date)}</b></div><strong>{pesos(due.cents)}</strong></li>)}
           </ul>
@@ -152,14 +173,18 @@ export function SaleRecord({ database, detail, store, version, patientName, orig
 
       <section aria-labelledby="sale-payments">
         <h2 id="sale-payments">Pagos</h2>
-        {payments.length ? (
+        {history.length ? (
           <ul>
-            {payments.map((p) => (
+            {history.map((p) => (
               <li key={p.id}>
                 <div>
                   <b>{p.cents < 0 ? "Reembolso" : "Pago"} · {p.method || "Sin dato"}</b>
                   <span>{longDate(p.date)}</span>
                   {p.fee !== 0 && <span>{p.fee < 0 ? "Comisión devuelta" : "Comisión"}: {pesos(Math.abs(p.fee))}</span>}
+                  {voidedPayments.includes(p) && <span>Anulado: no cuenta</span>}
+                  {p.cents > 0 && payments.includes(p) && (
+                    <div className="mt-2"><Button disabled={advancing} onClick={() => setWrong(p)}>Anular pago</Button></div>
+                  )}
                 </div>
                 <strong>{p.cents < 0 ? "−" : ""}{pesos(Math.abs(p.cents))}</strong>
               </li>
@@ -208,6 +233,24 @@ export function SaleRecord({ database, detail, store, version, patientName, orig
           <Button onClick={() => setVoiding(undefined)} disabled={advancing}>Volver</Button>
           <Button variant="solid" disabled={advancing} onClick={() => void review(voiding!, true)}>Sí, anular</Button>
         </div>
+      </Dialog>
+
+      <Dialog open={!!wrong} onClose={() => { if (!advancing) setWrong(undefined); }} title="¿Anular este pago?">
+        {wrong && (
+          <>
+            <p className="mt-3"><b>{pesos(wrong.cents)} · {wrong.method || "Sin dato"} · {longDate(wrong.date)}</b></p>
+            <p className="mt-3">
+              Dejará de contar en el saldo, la caja y los cierres de su día. Seguirá visible como anulado. No se puede deshacer.{" "}
+              {cancelled ? "La venta está cancelada: no podrás registrar otro pago." : "Si el pago sí existió, regístralo de nuevo con la cantidad y la fecha correctas."}{" "}
+              Si ya contaste la caja, revísala.
+              {!cancelled && progress.dueDates.length > 0 && " Después confirma las fechas de pago en «Cambiar avance»."}
+            </p>
+            <div className="form-actions">
+              <Button onClick={() => setWrong(undefined)} disabled={advancing}>Volver</Button>
+              <Button variant="solid" disabled={advancing} onClick={() => void discard(wrong.id)}>Sí, anular</Button>
+            </div>
+          </>
+        )}
       </Dialog>
 
       <Documents database={database} version={version} detail={detail} store={store} patientName={patientName} originalFolio={originalFolio} />

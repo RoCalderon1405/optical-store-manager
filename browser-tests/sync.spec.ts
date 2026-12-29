@@ -2364,3 +2364,16 @@ test("what was sent to Google Calendar stays on its device and is no change to b
   expect(await sent(a)).toEqual([["una", "huella"]]);
   expect(await sent(b)).toEqual([]);
 });
+
+test("a charge voided on two devices is voided once, also beside a new payment", async ({ launch }) => {
+  const drive = new FakeDrive();
+  const [a, b] = (await team(launch, drive, ["phone", "computer"])).pages as [Page, Page];
+  const sale = await newSale(a, await addProduct(a, 1), crypto.randomUUID(), 500);
+  await syncAll([a, b]);
+  for (const p of [a, b]) await p.evaluate(async (id) => void (await window.testApi.sales.voidPayment(window.database, id, id, "2026-12-23")), sale.id);
+  await charge(b, sale.id, 70);
+  await syncAll([a, b]);
+  for (const p of [a, b]) expect((await salesOf(p))[0]).toMatchObject({ paid: 70 });
+  expect(await snapshot(a)).toEqual(await snapshot(b));
+  drive.checkPrivacy();
+});

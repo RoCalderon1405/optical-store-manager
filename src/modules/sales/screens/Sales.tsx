@@ -126,7 +126,7 @@ export function Sales({ database, store, version, page, id, filter: asked, nav, 
     );
     const { sale } = current.detail;
     const form = { database, onDirty, onSaved: saved, onCancel: cancel };
-    if (page === "sale-progress") return <ProgressForm {...form} sale={sale} onRead={load} />;
+    if (page === "sale-progress") return <ProgressForm {...form} sale={sale} voided={current.detail.voidedPayments.length > 0} onRead={load} />;
     if (page === "sale-payment" || page === "sale-refund") return <PaymentForm {...form} sale={sale} payments={current.detail.payments} refunding={page === "sale-refund"} />;
     if (page === "sale-return") return <ReturnForm {...form} detail={current.detail} />;
     if (page === "sale-cancel") return <CancelForm {...form} sale={sale} onRead={load} />;
