@@ -1,8 +1,8 @@
-/** Helpers for the tests in Edge with a profile on disk. Fictional data only. */
+/** Helpers for the tests in Edge (or WebKit, with WEBKIT set) with a profile on disk. Fictional data only. */
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { type BrowserContext, chromium, type Page, test as baseTest } from "@playwright/test";
+import { type BrowserContext, chromium, type Page, test as baseTest, webkit } from "@playwright/test";
 import type { Database } from "../src/core/database/connection";
 
 declare global {
@@ -20,7 +20,8 @@ export const test = baseTest.extend<{ launch: (device?: string) => Promise<Brows
     const profiles = mkdtempSync(path.join(tmpdir(), "gestor-browser-tests-"));
     const opened: BrowserContext[] = [];
     await use(async (device = "one") => {
-      const c = await chromium.launchPersistentContext(path.join(profiles, device), { channel: "msedge", viewport, userAgent, isMobile, hasTouch, deviceScaleFactor, locale, timezoneId, baseURL });
+      const engine = process.env.WEBKIT ? webkit : chromium;
+      const c = await engine.launchPersistentContext(path.join(profiles, device), { channel: process.env.WEBKIT ? undefined : "msedge", viewport, userAgent, isMobile, hasTouch, deviceScaleFactor, locale, timezoneId, baseURL });
       opened.push(c);
       return c;
     });

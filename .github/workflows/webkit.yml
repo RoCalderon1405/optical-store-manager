@@ -1,0 +1,35 @@
+# Safari's engine, on macOS. By hand only: macOS minutes cost far more than Linux ones.
+name: WebKit
+
+on:
+  workflow_dispatch:
+  # The button only exists once this file is on main; until then, push to the branch `webkit`.
+  push:
+    branches: [webkit]
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    env:
+      WEBKIT: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install webkit
+      # Stops early if the storage is not supported at all.
+      - run: npm run test:browser -- --reporter=list --max-failures=10
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results-webkit
+          path: test-results/
+          retention-days: 3
+          if-no-files-found: ignore
