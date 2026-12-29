@@ -21,7 +21,10 @@ export const test = baseTest.extend<{ launch: (device?: string) => Promise<Brows
     const opened: BrowserContext[] = [];
     await use(async (device = "one") => {
       const engine = process.env.WEBKIT ? webkit : chromium;
-      const c = await engine.launchPersistentContext(path.join(profiles, device), { channel: process.env.WEBKIT ? undefined : "msedge", viewport, userAgent, isMobile, hasTouch, deviceScaleFactor, locale, timezoneId, baseURL });
+      const home = path.join(profiles, device);
+      // WebKit on macOS keeps the storage under the home folder, not in the profile: each device needs its own.
+      const env = process.env.WEBKIT ? { ...process.env, HOME: home, CFFIXED_USER_HOME: home } as Record<string, string> : undefined;
+      const c = await engine.launchPersistentContext(home, { env, channel: process.env.WEBKIT ? undefined : "msedge", viewport, userAgent, isMobile, hasTouch, deviceScaleFactor, locale, timezoneId, baseURL });
       opened.push(c);
       return c;
     });
