@@ -404,6 +404,8 @@ test("a return is only voided when it looks repeated, whole or not at all, and t
   expect(await fingerprint(page)).toBe(before);
   await mend(page, "return_review");
 
+  // An answer that cannot be read does not block answering.
+  await rows(page, `INSERT INTO return_review VALUES ('ffffffff', '{}') RETURNING id`);
   expect(await review("ffffffff", true)).toBe("");
   const bytes = await fingerprint(page);
   // Again the same way writes nothing; the other way is refused.

@@ -113,4 +113,8 @@ test("a fixed expense recorded twice in a month is pointed out; voided ones and 
   const found = paidTwice([paid("a", "2026-12-01"), paid("b", "2026-12-28"), paid("c", "2027-01-01"), paid("d", "2027-01-02", "rent", true),
     paid("e", "2026-12-05", "light"), paid("f", "2026-12-06", null), paid("g", "2026-12-07", null)]);
   expect(found.map((e) => e.id)).toEqual(["a", "b"]);
+  // The amount changed in the middle of the month, and one device paid on each row.
+  const row = (id: string, firstDay: string, lastDay: string, description = "Renta") => ({ id, description, firstDay, lastDay });
+  const rows = [row("rent", "2026-01-01", "2026-12-14"), row("new", "2026-12-15", ""), row("other", "2026-12-15", "", "Luz")];
+  expect(paidTwice([paid("a", "2026-12-01"), paid("b", "2026-12-20", "new"), paid("c", "2026-12-21", "other")], rows).map((e) => e.id)).toEqual(["a", "b"]);
 });

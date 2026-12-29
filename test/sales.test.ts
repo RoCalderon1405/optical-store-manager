@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { subjectOf, textOf } from "../src/modules/backup/screens/describe";
+import { subjectOf, textOf, unknownSale } from "../src/modules/backup/screens/describe";
 import {
   balanceOf, checkDueDates, checkTotal, feeOf, feesSchema, folio, lineOf, type Line, NO_FEES, overdueOf, parseFees, parseSale, type Progress, returnSchema, saleData,
   distinctWith, repeatedReturns, type Review, saleSchema, soldStock, progressData, balanceText, inFilter, nextStatus, returnable, searchSales, suggestedCredit,
@@ -185,6 +185,9 @@ test("the messages are in Spanish", () => {
 
 test("conflicts of sales and fees are read in words", () => {
   expect(subjectOf("sale_progress/abc")).toEqual({ label: "Avance de una venta", kind: "progress" });
+  // A conflict about a return of a sale that is not here says so.
+  expect(unknownSale("review", false)).toContain("todavía no está");
+  expect([unknownSale("review", true), unknownSale("progress", false)]).toEqual([undefined, undefined]);
   expect(textOf("fees", '{"Tarjeta de crédito":350}')).toContain("Tarjeta de crédito: 3.5 %");
 });
 

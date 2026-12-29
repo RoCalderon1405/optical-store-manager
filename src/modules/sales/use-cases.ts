@@ -14,7 +14,7 @@ import {
   quantities, type RefundDraft, repeatedReturns, type Review, reviewData, returnData, type ReturnDraft, returnSchema, type Sale, saleData, type SaleDraft, SaleError, type SaleReturn,
   saleSchema, statusOf, totalOf,
 } from "./domain";
-import { insertPayment, insertReturn, insertSale, progresses, readAllPayments, readPayment, readReturn, readRows, readStoredFees, reviews, writeFees } from "./repository";
+import { insertPayment, insertReturn, insertSale, progresses, readAllPayments, readPayment, readReturn, readRows, readStoredFees, saveReview, writeFees } from "./repository";
 
 export type SaleSummary = Sale & Balance & { folio: string; status: ReturnType<typeof statusOf>; progress: Progress; overdue: number;
   /** It has a return that may be a second record of another. */
@@ -276,7 +276,7 @@ export function addReturn(database: Database, draft: ReturnDraft, today: string)
 }
 
 async function markDistinct(tx: Transaction, ids: string[], reviewed: ReadonlyMap<string, Review>) {
-  for (const id of ids) if (!reviewed.has(id)) await reviews.insert(tx, { id, data: reviewData({ voided: false }) });
+  for (const id of ids) if (!reviewed.has(id)) await saveReview(tx, id, reviewData({ voided: false }));
 }
 
 /**
@@ -290,7 +290,7 @@ export function reviewReturn(database: Database, saleId: string, returnId: strin
     const done = read.reviewed.get(returnId);
     if (done && done.voided === voided && [...detail.returns, ...detail.voided].some((r) => r.id === returnId)) return;
     if (!detail.repeated.includes(returnId)) throw new SaleError("Esta devolución cambió desde que la viste; no se guardó nada. Revísala otra vez.");
-    if (voided) await reviews.insert(tx, { id: returnId, data: reviewData({ voided }) });
+    if (voided) await saveReview(tx, returnId, reviewData({ voided }));
     else await markDistinct(tx, distinctWith(detail.returns, read.reviewed, returnId), read.reviewed);
   });
 }
