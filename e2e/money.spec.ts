@@ -382,3 +382,36 @@ test("a fixed expense recorded twice in a month is pointed out until one is void
   await expect(rows(page)).toHaveCount(1);
   await expect(notice).toHaveCount(0);
 });
+
+test("a fixed expense changed under its forms is not overwritten", async ({ page }) => {
+  await write(page, `INSERT INTO fixed_expense VALUES ('11111111-1111-4111-8111-111111111111', '{"category":"","description":"Renta ficticia","amount":300000,"firstDay":"2026-01-01","lastDay":""}')`);
+  await toMoney(page);
+  await view(page, "Gastos fijos").click();
+  await rows(page).getByRole("link").click();
+  const alert = page.getByRole("alert");
+
+  await press(page, "Editar o terminar");
+  await field(page, "Descripción").fill("Local ficticio");
+  await write(page, "UPDATE fixed_expense SET data = json_set(data, '$.category', 'Del Otro')");
+  await press(page, "Guardar cambios");
+  await expect(alert).toContainText("Este gasto fijo cambió desde que lo abriste; no se guardó nada.");
+  await expect(alert).toContainText("Del Otro");
+  await expect(field(page, "Descripción")).toHaveValue("Local ficticio");
+  await expect(category(page)).toHaveValue("Del Otro");
+  expect(await stored(page, "fixed_expense")).toMatchObject([{ description: "Renta ficticia", category: "Del Otro" }]);
+  await press(page, "Guardar cambios");
+  await expect(heading(page, "Local ficticio")).toBeFocused();
+  expect(await stored(page, "fixed_expense")).toMatchObject([{ description: "Local ficticio", category: "Del Otro" }]);
+
+  await press(page, "Cambiar monto");
+  await field(page, "Nuevo monto al mes en pesos").fill("3500");
+  await write(page, "UPDATE fixed_expense SET data = json_set(data, '$.amount', 320000)");
+  await press(page, "Guardar monto");
+  await expect(alert).toContainText("no se guardó nada.");
+  await expect(alert).toContainText("$3,200.00");
+  await expect(field(page, "Nuevo monto al mes en pesos")).toHaveValue("3500");
+  expect(await stored(page, "fixed_expense")).toMatchObject([{ amount: 320000, lastDay: "" }]);
+  await press(page, "Guardar monto");
+  await expect(record(page)).toContainText("$3,500.00 al mes");
+  expect(await stored(page, "fixed_expense")).toMatchObject([{ amount: 320000, lastDay: yesterday() }, { amount: 350000, firstDay: today() }]);
+});
