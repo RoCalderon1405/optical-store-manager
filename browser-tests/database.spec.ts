@@ -46,7 +46,7 @@ test("opens, queries and saves without internet and without a server", async ({ 
   // Own server that is shut down: that leaves no doubt that nothing comes from the network.
   const server = await preview({ configFile: path.join(import.meta.dirname, "vite.config.ts"), preview: { port: 0 }, logLevel: "warn" });
   const url = server.resolvedUrls!.local[0]!;
-  let context = await launch();
+  let context = await launch("one", { offline: true });
   let page = await visit(context, url);
   await expect(page.locator("#offline")).toHaveText("Lista para abrir sin internet.");
   await addPatient(page, "Antes Ficticio");
@@ -54,7 +54,7 @@ test("opens, queries and saves without internet and without a server", async ({ 
   (server.httpServer as Server).closeAllConnections();
   await server.close();
 
-  context = await launch();
+  context = await launch("one", { offline: true });
   await context.setOffline(true);
   page = await visit(context, url);
   await expect(list(page)).toContainText("Antes Ficticio");
@@ -289,7 +289,8 @@ const withoutFiles = (c: BrowserContext) =>
       FileSystemFileHandle.prototype.createSyncAccessHandle = function () {
         return this.name.startsWith(".opfs") ? realOpen.call(this) : Promise.reject(new DOMException("broken", "InvalidStateError"));
       };`;
-    await route.fulfill({ response, body: sabotage + "\n" + (await response.text()) });
+    // WebKit would keep the broken one cached after the route is gone.
+    await route.fulfill({ response, headers: { ...response.headers(), "cache-control": "no-store" }, body: sabotage + "\n" + (await response.text()) });
   });
 
 test("without permanent storage it warns, does not use memory and does not delete what was there", async ({ launch }) => {

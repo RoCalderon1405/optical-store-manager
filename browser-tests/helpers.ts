@@ -15,16 +15,18 @@ declare global {
  * Opens a full browser on a profile on disk; closing it is the same as closing the app.
  * Each device name has its own profile.
  */
-export const test = baseTest.extend<{ launch: (device?: string) => Promise<BrowserContext> }>({
+export const test = baseTest.extend<{ launch: (device?: string, options?: { offline?: boolean }) => Promise<BrowserContext> }>({
   launch: async ({ viewport, userAgent, isMobile, hasTouch, deviceScaleFactor, locale, timezoneId, baseURL }, use) => {
     const profiles = mkdtempSync(path.join(tmpdir(), "gestor-browser-tests-"));
     const opened: BrowserContext[] = [];
-    await use(async (device = "one") => {
+    await use(async (device = "one", { offline = false } = {}) => {
       const engine = process.env.WEBKIT ? webkit : chromium;
       const home = path.join(profiles, device);
       // WebKit on macOS keeps the storage under the home folder, not in the profile: each device needs its own.
       const env = process.env.WEBKIT ? { ...process.env, HOME: home, CFFIXED_USER_HOME: home } as Record<string, string> : undefined;
-      const c = await engine.launchPersistentContext(home, { env, channel: process.env.WEBKIT ? undefined : "msedge", viewport, userAgent, isMobile, hasTouch, deviceScaleFactor, locale, timezoneId, baseURL });
+      // Outside Chromium, a service worker hides its page's requests from the simulated ones: only the offline test keeps it.
+      const serviceWorkers = process.env.WEBKIT && !offline ? "block" : "allow";
+      const c = await engine.launchPersistentContext(home, { env, serviceWorkers, channel: process.env.WEBKIT ? undefined : "msedge", viewport, userAgent, isMobile, hasTouch, deviceScaleFactor, locale, timezoneId, baseURL });
       opened.push(c);
       return c;
     });
