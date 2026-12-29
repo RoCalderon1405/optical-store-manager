@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { subjectOf, textOf, unknownSale } from "../src/modules/backup/screens/describe";
-import {
+import { balanceOf as balance, overdueOf as overdue, splitVoided, voidOf,
   balanceOf, checkDueDates, checkTotal, feeOf, feesSchema, folio, lineOf, type Line, NO_FEES, overdueOf, parseFees, parseSale, type Progress, returnSchema, saleData,
   distinctWith, repeatedReturns, type Review, saleSchema, soldStock, progressData, balanceText, inFilter, nextStatus, returnable, searchSales, suggestedCredit,
 } from "../src/modules/sales/domain";
@@ -234,4 +234,16 @@ describe("what the screens say and suggest", () => {
     expect(suggestedCredit(lines, before, picked(2), 700)).toBe(700);
     expect(suggestedCredit(lines, [], [], 700)).toBe(0);
   });
+});
+
+test("a voided charge and its opposite count nowhere, and undoing a down payment is not overdue", () => {
+  const charge = (id: string, cents: number, fee = 0) => ({ id, patientId: null, saleId: "s", cents, date: "2026-12-23", method: "Efectivo", fee });
+  const wrong = charge("a", 50000, 1500);
+  expect(voidOf(wrong)).toEqual({ ...wrong, id: "void-a", cents: -50000, fee: -1500 });
+  const { live, voided } = splitVoided([wrong, charge("b", 5000), voidOf(wrong)]);
+  expect([live.map((p) => p.id), voided.map((p) => p.id)]).toEqual([["b"], ["a"]]);
+  // 500 down, 500 on a date still to come; then the down payment is voided.
+  const due = { dueDates: [{ date: "2027-01-15", cents: 50000 }], duePaid: 50000 };
+  const after = balance({ total: 100000, credited: [], payments: [], cancelled: false });
+  expect([overdue(due, after, "2027-01-01"), overdue(due, after, "2027-02-01")]).toEqual([0, 50000]);
 });

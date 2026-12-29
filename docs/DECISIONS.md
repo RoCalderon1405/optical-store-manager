@@ -90,3 +90,4 @@ One row per decision in force. If something changes, add a new row and mark the 
 ## To be decided
 - Whether the price includes updates, or they are charged separately.
 - Neutral name and domain to sell the app.
+- **2026-12-28, voiding a charge** (approved by the owner): an opposite payment with the id `void-<original>` and the same date; no new table. Two devices write the same row, so it counts once. Reads hide both. It counts on the original day, also in closings already seen. Refused if refunds used that money. Charges only; no undo.

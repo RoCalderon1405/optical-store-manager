@@ -33,6 +33,15 @@ export type SaleReturn = { id: string; saleId: string; date: string; credited: n
 /** A negative `cents` is a refund. */
 export type Payment = { id: string; patientId: string | null; saleId: string; cents: number; date: string; method: string; fee: number };
 
+const VOID = "void-";
+/** What voiding a charge writes. Its id comes from the original's, so two devices voiding it write one row. */
+export const voidOf = (p: Payment): Payment => ({ ...p, id: `${VOID}${p.id}`, cents: -p.cents, fee: 0 - p.fee });
+/** A voided charge and its opposite count nowhere: `live` is what does, `voided` the charges that were. */
+export function splitVoided<T extends { id: string }>(payments: readonly T[]) {
+  const gone = new Set(payments.filter((p) => p.id.startsWith(VOID)).map((p) => p.id.slice(VOID.length)));
+  return { live: payments.filter((p) => !p.id.startsWith(VOID) && !gone.has(p.id)), voided: payments.filter((p) => gone.has(p.id)) };
+}
+
 export type LineDraft = { productId?: string | null; description?: string; quantity: number; unitPrice?: number | null; unitCost?: number | null };
 /** `id`s are created when the form opens, so that saving twice does not save two. '' or no `date` is today. */
 export type SaleDraft = {
@@ -192,7 +201,8 @@ export type Balance = ReturnType<typeof balanceOf>;
  */
 export function overdueOf({ dueDates, duePaid }: Pick<Progress, "dueDates" | "duePaid">, { owed, paid }: Balance, today: string) {
   const asked = sum(dueDates.filter((d) => d.date < today).map((d) => d.cents));
-  return Math.min(owed, Math.max(0, asked - (paid - duePaid)));
+  // Voiding a charge can leave less paid than when they were set: that is not overdue by itself.
+  return Math.min(owed, Math.max(0, asked - Math.max(0, paid - duePaid)));
 }
 
 /**

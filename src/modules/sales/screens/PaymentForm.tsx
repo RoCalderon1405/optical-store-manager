@@ -32,18 +32,22 @@ export function PaymentForm({ database, sale, payments, refunding, onDirty, onSa
   const [amount, setAmount] = useState(suggested);
   const [fee, setFee] = useState("");
   const [method, setMethod] = useState<Method>("Efectivo");
+  /** Untouched is the day it is saved. */
+  const [date, setDate] = useState<string>();
   const form = useRef<HTMLFormElement>(null);
-  const { errors, setErrors, failed, saving, alive, clear, run } = useSave(form, amount !== suggested || fee !== "" || method !== "Efectivo", onDirty);
+  const { errors, setErrors, failed, saving, alive, clear, run } = useSave(form, amount !== suggested || fee !== "" || method !== "Efectivo" || date !== undefined, onDirty);
   const title = refunding ? "Registrar reembolso" : "Registrar pago";
 
   if (!limit) return <Nothing title={title} text={refunding ? "No hay nada a favor que reembolsar." : "Esta venta no debe nada."} onBack={onCancel} />;
 
   function save() {
-    const draft = { id, saleId: opened.id, cents: cents(amount) ?? NaN, method, ...(refunding && { feeReturned: cents(fee) ?? 0 }) };
+    const draft = { id, saleId: opened.id, cents: cents(amount) ?? NaN, method, date: refunding ? undefined : date, feeReturned: refunding ? (cents(fee) ?? 0) : undefined };
     const found = errorsOf(paymentSchema(today()).safeParse(draft).error);
     if (!found.cents && draft.cents > limit) found.cents = refunding ? `Solo hay ${pesos(limit)} a favor` : `Es más de lo que se debe: ${pesos(limit)}`;
     if (!found.feeReturned && (draft.feeReturned ?? 0) > draft.cents) found.feeReturned = "No puede ser mayor que el reembolso";
     if (!found.feeReturned && (draft.feeReturned ?? 0) > charged) found.feeReturned = `No puede ser mayor que la comisión cobrada: ${pesos(charged)}`;
+    // An emptied field is not "today": it would look like no date and be saved in today's cash.
+    if (!refunding && date === "") found.date = "Escribe la fecha de pago";
     if (Object.keys(found).length) return setErrors(found);
     void run(async () => {
       await (refunding ? refund : addPayment)(database, draft, today());
@@ -61,6 +65,7 @@ export function PaymentForm({ database, sale, payments, refunding, onDirty, onSa
       )}
       <Field name="cents" label="Cantidad en pesos" inputMode="decimal" autoComplete="off" value={amount} onChange={(e) => setAmount(e.target.value)} />
       <MethodSelect value={method} onChange={(m) => { setMethod(m); clear(); }} />
+      {!refunding && <Field name="date" label="Fecha de pago" type="date" hint={date && date < opened.date ? "Es anterior a la venta: revisa el día." : undefined} value={date ?? today()} onChange={(e) => { setDate(e.target.value); clear(); }} />}
       {refunding && (
         <Field name="feeReturned" label="Comisión que te devuelven (opcional)" hint="Solo si la terminal o el banco te regresan su comisión." inputMode="decimal" autoComplete="off"
           value={fee} onChange={(e) => setFee(e.target.value)} />

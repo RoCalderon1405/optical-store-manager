@@ -1,6 +1,7 @@
 /** How an order goes: status, laboratory, promised date and payment dates. */
 import { Form } from "@base-ui/react/form";
 import { useRef, useState } from "react";
+import { Checkbox } from "../../../common/Checkbox";
 import { today } from "../../../common/dates";
 import { Field } from "../../../common/Field";
 import { Select } from "../../../common/Select";
@@ -22,9 +23,11 @@ const typed = (p: Progress) => ({ status: p.status, ...typedOrder(p), dues: type
 /** Without the keys of the rows, which only React needs. */
 const same = (value: unknown) => JSON.stringify(value, (k, v) => (k === "key" ? undefined : v));
 
-export function ProgressForm({ database, sale, onDirty, onSaved, onRead, onCancel }: {
+export function ProgressForm({ database, sale, voided, onDirty, onSaved, onRead, onCancel }: {
   database: Database;
   sale: SaleDetail["sale"];
+  /** Some charge of the sale was voided. */
+  voided: boolean;
   onDirty: (dirty: boolean) => void;
   onSaved: Saved;
   /** The stored data turned out to be other than the screen's. */
@@ -35,8 +38,9 @@ export function ProgressForm({ database, sale, onDirty, onSaved, onRead, onCance
   const [opened, setOpened] = useState(sale.progress);
   const [draft, setDraft] = useState(() => typed(sale.progress));
   const [stale, setStale] = useState<{ message: string; now: Progress }>();
+  const [confirmDues, setConfirmDues] = useState(false);
   const form = useRef<HTMLFormElement>(null);
-  const { errors, setErrors, failed, saving, alive, clear, run } = useSave(form, same(draft) !== same(typed(opened)), onDirty);
+  const { errors, setErrors, failed, saving, alive, clear, run } = useSave(form, same(draft) !== same(typed(opened)) || confirmDues, onDirty);
 
   if (opened.cancelled) return <Nothing title="Cambiar avance" text="Esta venta está cancelada." onBack={onCancel} />;
 
@@ -48,7 +52,7 @@ export function ProgressForm({ database, sale, onDirty, onSaved, onRead, onCance
     if (Object.keys(found).length) return setErrors(found);
     setStale(undefined);
     void run(async () => {
-      await updateProgress(database, sale.id, opened, data, today());
+      await updateProgress(database, sale.id, opened, data, today(), confirmDues);
       notify("Avance guardado");
       await onSaved(sale.id, () => alive.current);
     }, async (e) => {
@@ -78,6 +82,9 @@ export function ProgressForm({ database, sale, onDirty, onSaved, onRead, onCance
       <OrderFields prefix="" value={draft} onChange={set} />
       <Field name="note" label="Nota del pedido" autoComplete="off" value={draft.note} onChange={(e) => set({ note: e.target.value })} />
       <DueDates prefix="" value={draft.dues} onChange={(dues) => { set({ dues }); clear(); }} />
+      {voided && draft.dues.length > 0 && (
+        <Checkbox label={`Estas fechas son sobre lo que se debe hoy: ${pesos(sale.owed)}`} checked={confirmDues} onChange={(e) => { setConfirmDues(e.target.checked); clear(); }} />
+      )}
       {stale && (
         <StaleNotice message={stale.message}>
           <ProgressValue value={progressData(stale.now)} />

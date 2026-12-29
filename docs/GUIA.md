@@ -36,7 +36,7 @@ El respaldo va cifrado: solo se abre con tu contraseña o tu código de recupera
 - **Juntar lo de dos dispositivos:** Respaldo → «Elegir archivo» (o «Buscar cambios»). Si algo cambió en los dos, tú eliges cuál queda. Hay «Deshacer la última unión».
 
 ## Cosas que conviene saber
-- **Un pago mal capturado no se puede borrar ni corregir** mientras la venta deba igual o más de lo cobrado. Revisa la cantidad antes de guardar.
+- **Un pago mal capturado se anula**, no se borra: en la venta, «Anular pago», y regístralo de nuevo con su fecha. La corrección cuenta en el día del pago original, aunque ya hayas revisado ese cierre; si ya contaste la caja, revísala. Si la venta tiene fechas de abonos, después confírmalas en «Cambiar avance». No se puede anular si ese dinero ya se reembolsó. Un reembolso mal capturado todavía no se puede corregir.
 - Si corriges un costo de laboratorio o anulas un gasto, **cambia el cierre** de esa semana o mes, aunque ya lo hayas revisado.
 - Si cobraste una venta a varias tarjetas, la comisión que te devuelvan en efectivo se anota en la primera.
 - Si usas dos dispositivos:
