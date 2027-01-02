@@ -79,6 +79,7 @@ export async function unlock(page: Page) {
 
 /** Both themes; the app follows the device while the choice is "Automático". */
 export async function screenshots(page: Page, name: string) {
+  await page.mouse.move(0, 0); // a notice waits while the pointer rests on it, and it can appear under the last click
   await expect(page.getByRole("status", { name: "Avisos" }).filter({ hasText: "guardad" })).toHaveCount(0, { timeout: 6000 }); // the public page has none
   for (const theme of ["dark", "light"] as const) {
     await page.emulateMedia({ colorScheme: theme });
