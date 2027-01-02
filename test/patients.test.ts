@@ -10,6 +10,11 @@ const parse = (data: object) => patientSchema(TODAY).safeParse({ ...adult, ...da
 const messages = (data: object) => parse(data).error?.issues.map((i) => [i.path[0], i.message]);
 
 describe("patient validation", () => {
+  it("starts each word of a name with a capital and leaves the rest as typed", () => {
+    const saved = patientSchema(TODAY).parse({ ...adult, name: "  ána  de la McGregor ", guardianName: "luis ñandú" });
+    expect([saved.name, saved.guardianName]).toEqual(["Ána De La McGregor", "Luis Ñandú"]);
+  });
+
   it("cleans what was typed and fills what is absent with ''", () => {
     expect(patientSchema(TODAY).parse({ name: "  Ana    Ruiz  ", phone: "+52 1 449-555 0101" }))
       .toEqual({ name: "Ana Ruiz", phone: "4495550101", email: "", birthDate: "", guardianName: "", guardianPhone: "" });

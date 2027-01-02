@@ -80,6 +80,7 @@ Which file corresponds to each thing. Updated when each stage closes.
 |---|---|---|
 | Page and tests of the technical base (simulated Drive in `sync.spec.ts`) | `browser-tests/` | `npm run test:browser` |
 | Fictional store of 5,000 patients: times of each read and a backup file to open in the app (only on request) | `browser-tests/scale.spec.ts` | `SCALE=1 npx playwright test -c browser-tests/playwright.config.ts scale` |
+| Small fictional store to try the app by hand: writes `tienda-ficticia.gop`, password `clave ficticia 1` | `browser-tests/scale.spec.ts` | `npm run seed` |
 | Approved design (Mostrador), light and dark; fictional data in `datos.ts` | `disenos/` | `npm run disenos`, `npm run test:disenos` |
 | Focus hooks: next step on session start, blocked edits | `.claude/hooks/focus.mjs`, `.claude/settings.json` | `npm run test:hooks` |
 | Layers, one database connection, dead and repeated code (`fallow`), also when an agent finishes and before `git push` | `.fallowrc.json`, `fallow-layers.json`, `.claude/hooks/checks.mjs` | `npm run check:code`, `npm run test:hooks` |

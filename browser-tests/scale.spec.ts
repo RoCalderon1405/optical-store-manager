@@ -4,17 +4,23 @@
  */
 import { writeFileSync } from "node:fs";
 import { expect } from "@playwright/test";
+import { todayIn } from "../src/shared/validation";
 import { openDb, test, withDatabase } from "./helpers";
 
-const TODAY = "2026-12-23";
+/** `SEED=1` instead: a small store around today, with made-up names, to try the app by hand. */
+const SEED = !!process.env.SEED;
+const TODAY = SEED ? todayIn("America/Mexico_City") : "2026-12-23";
+const SIZE = SEED
+  ? { patients: 30, exams: 40, products: 25, sales: 40, expenses: 12, fixed: 2, appointments: 20 }
+  : { patients: 5000, exams: 8000, products: 1500, sales: 8000, expenses: 3000, fixed: 8, appointments: 6000 };
 
 test("a store of 5,000 patients", async ({ launch }, info) => {
-  test.skip(!process.env.SCALE, "only on request");
+  test.skip(!process.env.SCALE && !SEED, "only on request");
   test.setTimeout(600_000);
   const page = await withDatabase(await launch());
   expect(await openDb(page)).toBe("opened");
 
-  const result = await page.evaluate(async (today) => {
+  const result = await page.evaluate(async ({ today, SIZE, SEED }) => {
     const api = window.testApi;
     const database = window.database;
     /** Random like the real ones: sequential ids would compress far better than a store's. */
@@ -32,6 +38,9 @@ test("a store of 5,000 patients", async ({ launch }, info) => {
       return value;
     };
 
+    const first = ["Ana", "Luis", "María", "Carlos", "Sofía", "Jorge"];
+    const last = ["Prueba", "Ejemplo", "Ficticio", "Muestra", "Demo"];
+    const name = (n: number) => (SEED ? `${first[n % 6]} ${last[n % 5]}` : `Persona Ficticia ${n}`);
     /** One transaction, a few hundred rows per statement. The triggers run, as when the store typed them. */
     await timed("seed", () =>
       database.db.transaction(async (tx) => {
@@ -41,27 +50,27 @@ test("a store of 5,000 patients", async ({ launch }, info) => {
             await tx.run(api.sql.raw(`INSERT INTO ${table} VALUES ${rows.join(",")}`));
           }
         };
-        await insert("patient (id, name, phone, email)", 5000, (n) => `'${id(1, n)}','Persona Ficticia ${n}','449${String(n).padStart(7, "0")}',''`);
-        await insert("exam", 8000, (n) =>
-          `'${id(2, n)}','${id(1, n % 5000)}',${json({ date: day(n % 900), right: eye, left: eye, pupillaryDistance: "62", notes: "" })}`);
-        await insert("product", 1500, (n) =>
+        await insert("patient (id, name, phone, email)", SIZE.patients, (n) => `'${id(1, n)}','${name(n)}','449${String(n).padStart(7, "0")}',''`);
+        await insert("exam", SIZE.exams, (n) =>
+          `'${id(2, n)}','${id(1, n % SIZE.patients)}',${json({ date: day(n % 900), right: eye, left: eye, pupillaryDistance: "62", notes: "" })}`);
+        await insert("product", SIZE.products, (n) =>
           `'${id(3, n)}',${json({ sku: `F-${n}`, category: "Armazón", description: `Armazón ficticio ${n}`, model: "", cost: 15000, price: 90000, minimum: 2, active: true })}`);
-        await insert("stock_movement", 1500, (n) => `'${id(4, n)}','${id(3, n)}',20,'Inicial','${day(900)}',15000,''`);
-        const lines = (n: number) => [{ productId: id(3, n % 1500), description: "Armazón ficticio", quantity: 1, unitPrice: 90000, unitCost: 15000 }];
-        await insert("sale", 8000, (n) =>
-          `'${id(5, n)}','${id(1, n % 5000)}','${day(n % 900)}',${json({ lines: lines(n), discount: 0, note: "", warrantyOf: null })}`);
-        await insert("sale_progress", 8000, (n) =>
+        await insert("stock_movement", SIZE.products, (n) => `'${id(4, n)}','${id(3, n)}',${SEED && n < 3 ? 1 : 20},'Inicial','${day(900)}',15000,''`);
+        const lines = (n: number) => [{ productId: id(3, n % SIZE.products), description: "Armazón ficticio", quantity: 1, unitPrice: 90000, unitCost: 15000 }];
+        await insert("sale", SIZE.sales, (n) =>
+          `'${id(5, n)}','${id(1, n % SIZE.patients)}','${day(n % 900)}',${json({ lines: lines(n), discount: 0, note: "", warrantyOf: null })}`);
+        await insert("sale_progress", SIZE.sales, (n) =>
           `'${id(5, n)}',${json({ status: n % 900 < 20 ? "En proceso" : "Entregado", laboratory: "", laboratoryCost: 20000, lens: "Mica ficticia", treatments: "", promisedDate: day((n % 900) - 7), dueDates: [], duePaid: 0, note: "", cancelled: null })}`);
         // Two payments per sale; one in ten still owes half.
-        await insert("payment (id, patient_id, cents, date, sale_id, method, fee)", 15200, (n) => {
-          const sale = n < 8000 ? n : (n - 8000) + Math.floor((n - 8000) / 9);
-          return `'${id(6, n)}','${id(1, sale % 5000)}',45000,'${day(sale % 900)}','${id(5, sale)}','Efectivo',0`;
+        await insert("payment (id, patient_id, cents, date, sale_id, method, fee)", SIZE.sales * 19 / 10, (n) => {
+          const sale = n < SIZE.sales ? n : (n - SIZE.sales) + Math.floor((n - SIZE.sales) / 9);
+          return `'${id(6, n)}','${id(1, sale % SIZE.patients)}',45000,'${day(sale % 900)}','${id(5, sale)}','Efectivo',0`;
         });
-        await insert("expense", 3000, (n) =>
+        await insert("expense", SIZE.expenses, (n) =>
           `'${id(7, n)}',${json({ date: day(n % 900), category: "", description: "Gasto ficticio", supplier: "", amount: 12000, method: "Efectivo", paidDate: day(n % 900), affectsResult: true, fixedId: null, voided: false })}`);
-        await insert("fixed_expense", 8, (n) => `'${id(8, n)}',${json({ category: "", description: "Renta ficticia", amount: 300000, firstDay: day(900), lastDay: "" })}`);
-        await insert("appointment", 6000, (n) =>
-          `'${id(9, n)}',${json({ patientId: id(1, n % 5000), date: day((n % 600) - 30), start: `${String(9 + (n % 8)).padStart(2, "0")}:00`, minutes: 30, reason: "", status: "Programada", invite: false })}`);
+        await insert("fixed_expense", SIZE.fixed, (n) => `'${id(8, n)}',${json({ category: "", description: "Renta ficticia", amount: 300000, firstDay: day(900), lastDay: "" })}`);
+        await insert("appointment", SIZE.appointments, (n) =>
+          `'${id(9, n)}',${json({ patientId: id(1, n % SIZE.patients), date: day(SEED ? (n % 7) - 3 : (n % 600) - 30), start: `${String(9 + (n % 8)).padStart(2, "0")}:00`, minutes: 30, reason: "", status: "Programada", invite: false })}`);
       }),
     );
 
@@ -92,10 +101,10 @@ test("a store of 5,000 patients", async ({ launch }, info) => {
     let binary = "";
     for (let i = 0; i < file.length; i += 32_768) binary += String.fromCharCode(...file.subarray(i, i + 32_768));
     return { times, rawMB: +(raw.length / 1e6).toFixed(1), deflatedMB: +(deflated.byteLength / 1e6).toFixed(1), sales: listed.sales.length, unreadable: listed.unreadable, file: btoa(binary) };
-  }, TODAY);
+  }, { today: TODAY, SIZE, SEED });
 
-  expect([result.sales, result.unreadable]).toEqual([8000, 0]);
+  expect([result.sales, result.unreadable]).toEqual([SIZE.sales, 0]);
   const file = Buffer.from(result.file, "base64");
-  writeFileSync(info.outputPath("tienda-ficticia.gop"), file);
+  writeFileSync(SEED ? "tienda-ficticia.gop" : info.outputPath("tienda-ficticia.gop"), file);
   console.log(JSON.stringify({ ...result.times, "file MB": +(file.length / 1e6).toFixed(1), "raw MB": result.rawMB, "deflated MB": result.deflatedMB }));
 });

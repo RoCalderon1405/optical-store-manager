@@ -1,6 +1,6 @@
 /** Patients: what is valid to store, who is a minor and how they are searched. No database, network or clock. */
 import { z } from "zod";
-import { age, birthDate, cleanPhone, collapse, fullName, optionalEmail, phone, plain } from "../../shared/validation";
+import { age, birthDate, capitalized, cleanPhone, collapse, fullName, optionalEmail, phone, plain } from "../../shared/validation";
 
 export { age };
 
@@ -48,7 +48,7 @@ export function patientSchema(today: string) {
       phone,
       email: optionalEmail.default(""),
       birthDate: optionalBirthDate(today).default(""),
-      guardianName: z.string().transform(collapse).pipe(z.string().max(120, "Usa 120 caracteres como máximo")).default(""),
+      guardianName: z.string().transform(capitalized).pipe(z.string().max(120, "Usa 120 caracteres como máximo")).default(""),
       guardianPhone: z.string().max(30, "El teléfono debe tener 10 dígitos").transform(cleanPhone).default(""),
     })
     .superRefine((p, context) => {
