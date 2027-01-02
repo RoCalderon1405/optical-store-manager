@@ -2,10 +2,13 @@ import { z } from "zod";
 
 /** A name as it is stored: no spaces at the ends and only one between words. */
 export const collapse = (text: string) => text.trim().replace(/\s+/g, " ");
+/** A person's name: each word starts with a capital. The other letters stay as typed (McGregor). */
+export const capitalized = (text: string) =>
+  collapse(text).replace(/(?<=^| )\p{Ll}/gu, (letter) => letter.toLocaleUpperCase("es-MX"));
 /** Without accents or case, for searching. */
 export const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
-export const fullName = z.string().transform(collapse)
+export const fullName = z.string().transform(capitalized)
   .pipe(z.string().min(3, "Escribe el nombre completo").max(120, "Usa 120 caracteres como máximo"));
 /** Accepts spaces, hyphens and +52; stores only the 10 digits. */
 export const phone = z.string().transform((t) => t.replace(/\D/g, "").replace(/^521?(?=\d{10}$)/, ""))

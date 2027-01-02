@@ -532,3 +532,33 @@ test("a return that looks repeated is shown in the list and answered in the sale
   await expect(page.getByText("Puede que una devolución esté registrada dos veces.")).toHaveCount(0);
   await expect(page.locator(".amounts").first()).toContainText("$1,000.00");
 });
+
+test("a charge typed wrong is voided and recorded again with its date", async ({ page }) => {
+  await toSales(page);
+  await sell(page, "500");
+  await press(page, "Anular pago");
+  const dialog = page.getByRole("dialog", { name: "¿Anular este pago?" });
+  await expect(dialog).toContainText("$500.00 · Efectivo");
+  await press(page, "Volver");
+  await expect(dialog).toHaveCount(0);
+  await press(page, "Anular pago");
+  await shot(page, "19-void");
+  await dialog.getByRole("button", { name: "Sí, anular" }).click();
+  await expect(page.getByText("Anulado: no cuenta")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Anular pago" })).toHaveCount(0);
+  expect(await count(page, "payment")).toBe(2);
+
+  await press(page, "Registrar pago");
+  await page.getByLabel("Fecha de pago", { exact: true }).fill("");
+  await press(page, "Guardar pago");
+  await expect(page.getByLabel("Fecha de pago", { exact: true })).toHaveAccessibleDescription("Escribe la fecha de pago");
+  await page.getByLabel("Fecha de pago", { exact: true }).fill("2099-01-01");
+  await press(page, "Guardar pago");
+  await expect(page.getByLabel("Fecha de pago", { exact: true })).toHaveAccessibleDescription("La fecha no puede ser futura");
+  await page.getByLabel("Fecha de pago", { exact: true }).fill("2026-01-02");
+  await page.getByRole("textbox", { name: "Cantidad en pesos" }).fill("50");
+  await shot(page, "20-again");
+  await press(page, "Guardar pago");
+  await expect(page.getByText("2 de enero de 2026")).toBeVisible();
+  expect((await write(page, "SELECT cents, date FROM payment ORDER BY rowid DESC LIMIT 1", "values"))[0]).toEqual([5000, "2026-01-02"]);
+});

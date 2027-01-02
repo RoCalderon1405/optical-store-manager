@@ -55,6 +55,10 @@ export function subjectOf(key: string): { label: string; kind: Kind; patientId?:
   return { label, kind, ...(table === "patient" && { patientId: id }) };
 }
 
+/** A return of a sale this device does not have yet: there is no folio nor patient to choose by. */
+export const unknownSale = (kind: Kind, found: boolean) =>
+  kind === "review" && !found ? "Esa venta todavía no está en este dispositivo. Cancela y responde en uno de los que ya la tienen." : undefined;
+
 /** A value that is read as a line of text. Exams, products, sales, expenses, appointments and brands are drawn by their own modules. */
 export function textOf(kind: Kind, value: string) {
   if (kind === "unknown") return UNREADABLE;

@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite build && wrangler dev --port 5173",
+    "dev": "vite build && wrangler dev --port 5173 --show-interactive-dev-session=false",
     "disenos": "vite -c disenos/vite.config.ts --open",
     "build": "npm run typecheck && vite build",
     "lint": "eslint .",
@@ -12,6 +12,7 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "test:browser": "playwright test -c browser-tests/playwright.config.ts",
+    "seed": "node -e \"process.env.SEED=1;require('child_process').execSync('npx playwright test -c browser-tests/playwright.config.ts scale --project=desktop --output=test-results/seed',{stdio:'inherit'})\"",
     "test:disenos": "playwright test -c disenos/playwright.config.ts",
     "test:hooks": "node --test .claude/hooks/focus.test.mjs .claude/hooks/checks.test.mjs",
     "check": "npm run lint && npm run typecheck && npm run check:code && npm test && npm run test:hooks",

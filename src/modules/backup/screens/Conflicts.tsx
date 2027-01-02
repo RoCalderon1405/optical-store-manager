@@ -7,7 +7,7 @@ import { listPatients } from "../../patients/use-cases";
 import { parseProgress } from "../../sales/domain";
 import { saleSubjects } from "../../sales/use-cases";
 import type { Choices, Conflict } from "../domain";
-import { patientName, subjectOf, textOf } from "./describe";
+import { patientName, subjectOf, textOf, unknownSale } from "./describe";
 
 /** How the values that belong to other modules are drawn; the app provides them. */
 export type Views = { exam: (value: string) => ReactNode; product: (value: string) => ReactNode; progress: (value: string) => ReactNode; expense: (value: string) => ReactNode; fixed: (value: string) => ReactNode; appointment: (value: string) => ReactNode; brand: (value: string) => ReactNode };
@@ -70,6 +70,7 @@ export function Conflicts({ database, conflicts, otherLabel = "En el otro", view
           <fieldset key={conflict.id}>
             <legend>{patientId ? `${patientName(patientId, patients, conflicts)} · ` : kind !== "appointment" ? "Tu óptica · " : known.length > 1 ? "Dos pacientes · " : ""}{label}</legend>
             {kind === "password" && <p className="ui-hint">La que elijas es la que usarás desde la próxima vez que entres.</p>}
+            {unknownSale(kind, !!reviewedOf) && <p className="ui-warning">{unknownSale(kind, !!reviewedOf)}</p>}
             {warning && (
               <p id={warning} className="ui-warning">
                 Una versión cancela esta venta. Si eliges la que no está cancelada, la venta vuelve a contar y lo que ya se haya reembolsado

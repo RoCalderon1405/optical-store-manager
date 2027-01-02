@@ -4,7 +4,7 @@ import type { Transaction } from "../../core/database/connection";
 import { quietWrite } from "../../core/database/errors";
 import { payment, returnReview, sale, saleProgress, saleReturn } from "../../core/database/schema";
 import { wholeTable } from "../../core/database/wholeTable";
-import { parseProgress, parseReview, type Payment, progressData, reviewData } from "./domain";
+import { parseProgress, type Payment, progressData } from "./domain";
 
 export const progresses = wholeTable(saleProgress, {
   parse: parseProgress,
@@ -14,13 +14,9 @@ export const progresses = wholeTable(saleProgress, {
   notSaved: "No se pudo guardar la venta; no se cambió nada.",
 });
 
-export const reviews = wholeTable(returnReview, {
-  parse: parseReview,
-  serialize: reviewData,
-  notFound: "No se encontró esa revisión; no se cambió nada.",
-  stale: "Esta revisión cambió desde que la abriste; no se guardó nada.",
-  notSaved: "No se pudo guardar tu respuesta; no se cambió nada.",
-});
+/** A stored answer that cannot be read is written over: otherwise it could never be answered. */
+export const saveReview = (tx: Transaction, id: string, data: string) =>
+  quietWrite(tx.insert(returnReview).values({ id, data }).onConflictDoUpdate({ target: returnReview.id, set: { data } }), "No se pudo guardar tu respuesta; no se cambió nada.");
 
 // shortcut: every sale is read even to show one; read by id when a store has thousands.
 export const readRows = async (tx: Transaction) => ({

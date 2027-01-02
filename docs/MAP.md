@@ -28,6 +28,7 @@ Which file corresponds to each thing. Updated when each stage closes.
 | Sales screens: list and filters, new sale and warranty, record, progress, payment, refund, return and cancel; their addresses | `src/modules/sales/screens/`, `src/app/Shell.tsx`, `src/app/routes.ts` | `e2e/sales.spec.ts`, `test/routes.test.ts`, `test/sales.test.ts` (search, filters, texts and suggested credit) |
 | Sales of a patient inside the record; fees per method in Configuración; `Shell` hands both over | `src/modules/sales/screens/PatientSales.tsx`, `FeeSettings.tsx` | `e2e/sales.spec.ts` |
 | Conflict view of a sale's progress; `Shell` hands it to Respaldo | `src/modules/sales/screens/ProgressValue.tsx` | |
+| Voiding a mistyped charge: opposite payment `void-<id>` (`voidOf`, `splitVoided` in `sales/domain.ts`; `voidPayment`); «Anular pago» in the sale record | `src/modules/sales/` | `test/sales.test.ts`, `browser-tests/sales.spec.ts`, `browser-tests/sync.spec.ts`, `e2e/sales.spec.ts` |
 | Returns that may be repeated: rule (`repeatedReturns` in `sales/domain.ts`), answer (`reviewReturn`), table `return_review`; asked in the sale record, listed in Ventas | `src/modules/sales/` | `test/sales.test.ts`, `browser-tests/sales.spec.ts`, `browser-tests/sync.spec.ts`, `e2e/sales.spec.ts` |
 | PDFs of a sale (note and laboratory order): what each one says, and what never goes in; the small PDF writer, no library | `src/modules/sales/documents.ts`, `pdf.ts` | `test/documents.test.ts` |
 | "Documentos" section of the sale record: exam of the order, share or save | `src/modules/sales/screens/Documents.tsx` | `e2e/documents.spec.ts` |
@@ -79,6 +80,7 @@ Which file corresponds to each thing. Updated when each stage closes.
 |---|---|---|
 | Page and tests of the technical base (simulated Drive in `sync.spec.ts`) | `browser-tests/` | `npm run test:browser` |
 | Fictional store of 5,000 patients: times of each read and a backup file to open in the app (only on request) | `browser-tests/scale.spec.ts` | `SCALE=1 npx playwright test -c browser-tests/playwright.config.ts scale` |
+| Small fictional store to try the app by hand: writes `tienda-ficticia.gop`, password `clave ficticia 1` | `browser-tests/scale.spec.ts` | `npm run seed` |
 | Approved design (Mostrador), light and dark; fictional data in `datos.ts` | `disenos/` | `npm run disenos`, `npm run test:disenos` |
 | Focus hooks: next step on session start, blocked edits | `.claude/hooks/focus.mjs`, `.claude/settings.json` | `npm run test:hooks` |
 | Layers, one database connection, dead and repeated code (`fallow`), also when an agent finishes and before `git push` | `.fallowrc.json`, `fallow-layers.json`, `.claude/hooks/checks.mjs` | `npm run check:code`, `npm run test:hooks` |

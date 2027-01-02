@@ -16,6 +16,8 @@ export default defineConfig({
   },
   // Data tests: nothing in them depends on the size of the screen, so one is enough.
   projects: [
-    { name: "desktop", use: { ...devices["Desktop Chrome"], channel: "msedge" } },
+    process.env.WEBKIT
+      ? { name: "webkit", use: devices["Desktop Safari"] }
+      : { name: "desktop", use: { ...devices["Desktop Chrome"], channel: "msedge" } },
   ],
 });

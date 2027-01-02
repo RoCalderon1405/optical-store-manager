@@ -9,18 +9,21 @@ import { NotEnoughStockError } from "../inventory/domain";
 import { readStock } from "../inventory/use-cases";
 import { hasPatient } from "../patients/use-cases";
 import {
+  splitVoided, voidOf,
   alike, balanceOf, distinctWith, type Balance, type CancelDraft, cancelSchema, checkDueDates, checkTotal, feeOf, type Fees, feesSchema, folio, lineOf, netFee, overdueOf, parseFees,
   parseProgress, parseReturn, parseReview, parseSale, type Payment, type PaymentDraft, paymentSchema, type Progress, progressData, type ProgressDraft, progressSchema,
   quantities, type RefundDraft, repeatedReturns, type Review, reviewData, returnData, type ReturnDraft, returnSchema, type Sale, saleData, type SaleDraft, SaleError, type SaleReturn,
   saleSchema, statusOf, totalOf,
 } from "./domain";
-import { insertPayment, insertReturn, insertSale, progresses, readAllPayments, readPayment, readReturn, readRows, readStoredFees, reviews, writeFees } from "./repository";
+import { insertPayment, insertReturn, insertSale, progresses, readAllPayments, readPayment, readReturn, readRows, readStoredFees, saveReview, writeFees } from "./repository";
 
 export type SaleSummary = Sale & Balance & { folio: string; status: ReturnType<typeof statusOf>; progress: Progress; overdue: number;
   /** It has a return that may be a second record of another. */
   toReview: boolean;
 };
 export type SaleDetail = { sale: SaleSummary; payments: Payment[]; returns: SaleReturn[];
+  /** Charges typed wrong: kept, and counted nowhere. */
+  voidedPayments: Payment[];
   /** Said to be repeated: kept, and counted nowhere. */
   voided: SaleReturn[];
   /** Ids in `returns` that may be a second record of another; they count until someone says so. */
@@ -52,7 +55,7 @@ function bySale<T extends { saleId: string }>(rows: readonly T[]) {
 }
 
 /** For whoever computes cash inside its own transaction. */
-export const readPayments = readAllPayments;
+export const readPayments = async (tx: Transaction) => splitVoided(await readAllPayments(tx)).live;
 
 /** Every sale that can be read, newest first, with what belongs to it. Also for the closings. */
 export async function readSales(tx: Transaction, today: string) {
@@ -74,7 +77,7 @@ export async function readSales(tx: Transaction, today: string) {
       unreadable++;
       continue;
     }
-    const payments = paymentsOf.get(id) ?? [];
+    const { live: payments, voided: voidedPayments } = splitVoided(paymentsOf.get(id) ?? []);
     const stored = returnsOf.get(id) ?? [];
     const all = stored.map((r) => ({ ...r, products: parseReturn(r.products) ?? [] }));
     const returns = all.filter((r) => !reviewed.get(r.id)?.voided);
@@ -85,7 +88,7 @@ export async function readSales(tx: Transaction, today: string) {
       ...agreed, id, patientId, date, ...money, folio: folio(date, id), status: statusOf(state), progress: state, overdue: overdueOf(state, money, today), toReview: repeated.length > 0,
     };
     found.set(id, {
-      sale, payments, returns, repeated, voided: all.filter((r) => reviewed.get(r.id)?.voided), unreadableReturns: stored.filter((r) => !parseReturn(r.products)).length,
+      sale, payments, voidedPayments, returns, repeated, voided: all.filter((r) => reviewed.get(r.id)?.voided), unreadableReturns: stored.filter((r) => !parseReturn(r.products)).length,
     });
   }
   return { found, unreadable, rows, reviewed };
@@ -182,13 +185,15 @@ export function createSale(database: Database, draft: SaleDraft, today: string):
  * `opened` is the progress as the form showed it. The due dates are only checked, and counted from what is paid
  * now, when they change.
  */
-export function updateProgress(database: Database, saleId: string, opened: Progress, draft: Required<ProgressDraft>, today: string): Promise<Progress> {
+export function updateProgress(database: Database, saleId: string, opened: Progress, draft: Required<ProgressDraft>, today: string,
+  /** The person says the same due dates are over what is owed now: a voided charge leaves them counting it. */
+  confirmDues = false): Promise<Progress> {
   return database.db.transaction(async (tx) => {
     const { found, replace } = await progresses.open(tx, saleId, opened);
     if (found.cancelled) throw new SaleError(CANCELLED);
     const typed = progressSchema.parse(draft);
     let { duePaid } = found;
-    if (JSON.stringify(typed.dueDates) !== JSON.stringify(found.dueDates)) {
+    if (confirmDues || JSON.stringify(typed.dueDates) !== JSON.stringify(found.dueDates)) {
       const { sale } = await openSale(tx, saleId, today);
       checkDueDates(typed.dueDates, sale.owed);
       duePaid = typed.dueDates.length ? sale.paid : 0;
@@ -246,6 +251,22 @@ export const addPayment = (database: Database, draft: PaymentDraft, today: strin
 /** Money back, typed as a positive amount and stored negative: only what there is in favour of the customer. */
 export const refund = (database: Database, draft: RefundDraft, today: string) => pay(database, draft, today, -1);
 
+/**
+ * For a charge typed wrong. It is not touched: its opposite is added with the same date, so balance, cash and
+ * closings are those of a day without it. Voiding it again writes nothing.
+ */
+export function voidPayment(database: Database, saleId: string, paymentId: string, today: string): Promise<void> {
+  return database.db.transaction(async (tx) => {
+    const { sale, payments, voidedPayments } = await openSale(tx, saleId, today);
+    if (voidedPayments.some((p) => p.id === paymentId)) return;
+    const found = payments.find((p) => p.id === paymentId && p.cents > 0);
+    if (!found) throw new SaleError("No se encontró ese cobro; no se cambió nada.");
+    if (found.cents > sale.paid || found.fee > netFee(payments))
+      throw new SaleError("Ya se reembolsó dinero de esta venta; no se puede anular ese pago. No se cambió nada.");
+    await insertPayment(tx, voidOf(found));
+  });
+}
+
 export function addReturn(database: Database, draft: ReturnDraft, today: string): Promise<SaleReturn> {
   return database.db.transaction(async (tx) => {
     const { id, saleId, date, credited, products, reason, seen } = returnSchema(today).parse(draft);
@@ -276,7 +297,7 @@ export function addReturn(database: Database, draft: ReturnDraft, today: string)
 }
 
 async function markDistinct(tx: Transaction, ids: string[], reviewed: ReadonlyMap<string, Review>) {
-  for (const id of ids) if (!reviewed.has(id)) await reviews.insert(tx, { id, data: reviewData({ voided: false }) });
+  for (const id of ids) if (!reviewed.has(id)) await saveReview(tx, id, reviewData({ voided: false }));
 }
 
 /**
@@ -290,7 +311,7 @@ export function reviewReturn(database: Database, saleId: string, returnId: strin
     const done = read.reviewed.get(returnId);
     if (done && done.voided === voided && [...detail.returns, ...detail.voided].some((r) => r.id === returnId)) return;
     if (!detail.repeated.includes(returnId)) throw new SaleError("Esta devolución cambió desde que la viste; no se guardó nada. Revísala otra vez.");
-    if (voided) await reviews.insert(tx, { id: returnId, data: reviewData({ voided }) });
+    if (voided) await saveReview(tx, returnId, reviewData({ voided }));
     else await markDistinct(tx, distinctWith(detail.returns, read.reviewed, returnId), read.reviewed);
   });
 }

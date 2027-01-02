@@ -1,8 +1,8 @@
-/** Helpers for the tests in Edge with a profile on disk. Fictional data only. */
+/** Helpers for the tests in Edge (or WebKit, with WEBKIT set) with a profile on disk. Fictional data only. */
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { type BrowserContext, chromium, type Page, test as baseTest } from "@playwright/test";
+import { type BrowserContext, chromium, type Page, test as baseTest, webkit } from "@playwright/test";
 import type { Database } from "../src/core/database/connection";
 
 declare global {
@@ -15,12 +15,18 @@ declare global {
  * Opens a full browser on a profile on disk; closing it is the same as closing the app.
  * Each device name has its own profile.
  */
-export const test = baseTest.extend<{ launch: (device?: string) => Promise<BrowserContext> }>({
+export const test = baseTest.extend<{ launch: (device?: string, options?: { offline?: boolean }) => Promise<BrowserContext> }>({
   launch: async ({ viewport, userAgent, isMobile, hasTouch, deviceScaleFactor, locale, timezoneId, baseURL }, use) => {
     const profiles = mkdtempSync(path.join(tmpdir(), "gestor-browser-tests-"));
     const opened: BrowserContext[] = [];
-    await use(async (device = "one") => {
-      const c = await chromium.launchPersistentContext(path.join(profiles, device), { channel: "msedge", viewport, userAgent, isMobile, hasTouch, deviceScaleFactor, locale, timezoneId, baseURL });
+    await use(async (device = "one", { offline = false } = {}) => {
+      const engine = process.env.WEBKIT ? webkit : chromium;
+      const home = path.join(profiles, device);
+      // WebKit on macOS keeps the storage under the home folder, not in the profile: each device needs its own.
+      const env = process.env.WEBKIT ? { ...process.env, HOME: home, CFFIXED_USER_HOME: home } as Record<string, string> : undefined;
+      // Outside Chromium, a service worker hides its page's requests from the simulated ones: only the offline test keeps it.
+      const serviceWorkers = process.env.WEBKIT && !offline ? "block" : "allow";
+      const c = await engine.launchPersistentContext(home, { env, serviceWorkers, channel: process.env.WEBKIT ? undefined : "msedge", viewport, userAgent, isMobile, hasTouch, deviceScaleFactor, locale, timezoneId, baseURL });
       opened.push(c);
       return c;
     });

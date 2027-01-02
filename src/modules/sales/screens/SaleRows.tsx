@@ -5,6 +5,8 @@ import { balanceText } from "../domain";
 import type { SaleSummary } from "../use-cases";
 import "./sales.css";
 
+const TONES: Partial<Record<SaleSummary["status"], string>> = { "En proceso": "warn", Listo: "info", Entregado: "ok", Cancelado: "alert" };
+
 export function SaleRows({ sales, current, title }: {
   sales: SaleSummary[];
   current?: string;
@@ -22,12 +24,12 @@ export function SaleRows({ sales, current, title }: {
                 {title && <span>{s.folio}</span>}
                 <span>{longDate(s.date)}</span>
               </span>
-              <span className="sale-status">{s.status}</span>
+              <span className="ui-tag sale-status" data-tone={TONES[s.status]}>{s.status}</span>
             </span>
             <span className="sale-figures">
               <b>{pesos(s.total)}</b>
               <span className={s.overdue ? "alert" : undefined}>{balanceText(s)}</span>
-              {s.overdue > 0 && <span className="alert">Vencida</span>}
+              {s.overdue > 0 && <span className="ui-tag" data-tone="alert">Vencida</span>}
             </span>
           </a>
         </li>
