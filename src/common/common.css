@@ -9,7 +9,7 @@
   /* Spacing scale */
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px;
   color-scheme: light;
-  --tinta: #14171d; --gris: #555c68; --linea: #dfe2e8; --fondo: #f6f7f9; --alerta: #a81f16; --bien: #11633c;
+  --tinta: #14171d; --gris: #555c68; --linea: #dfe2e8; --fondo: #f6f7f9; --alerta: #a81f16; --bien: #11633c; --aviso: #8a4b00;
   --superficie: #fff; --elevado: #fff; --regla: var(--tinta); --tinte: 9%;
   /* Store colours: whoever knows the logo sets the --*-claro, --*-oscuro and --primario-solido values on :root. */
   --primario: var(--primario-claro); --acento: var(--acento-claro); --solido: var(--primario-claro);
@@ -18,7 +18,7 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark; background: #12151a;
-  --tinta: #e6e8ec; --gris: #a3aab6; --linea: #2b313b; --fondo: #191d24; --alerta: #ff8f85; --bien: #6dd39b;
+  --tinta: #e6e8ec; --gris: #a3aab6; --linea: #2b313b; --fondo: #191d24; --alerta: #ff8f85; --bien: #6dd39b; --aviso: #f2b866;
   --superficie: #12151a; --elevado: #191d24; --regla: #4a5261; --tinte: 10%;
   --primario: var(--primario-oscuro); --acento: var(--acento-oscuro); --solido: var(--primario-solido);
 }
@@ -38,8 +38,8 @@ body { position: relative; }
 .file:focus-within { outline: 3px solid var(--acento); outline-offset: 2px; }
 
 .ui-field { display: flex; flex-direction: column; gap: var(--s1); margin-top: var(--s4); }
-.ui-field label, .ui-field .label { font-weight: 700; }
-.ui-input { box-sizing: border-box; width: 100%; min-width: 0; height: 52px; padding: 0 var(--s3); border: 1.5px solid var(--gris); border-radius: 10px; background: var(--superficie); color: inherit; font: var(--t3) var(--sans); }
+.ui-field label, .ui-field .label { color: var(--primario); font-size: var(--t1); font-weight: 700; }
+.ui-input { box-sizing: border-box; width: 100%; min-width: 0; height: 52px; padding: 0 var(--s3); border: 0; border-bottom: 2px solid var(--gris); border-radius: 10px 10px 2px 2px; background: color-mix(in srgb, var(--primario) 8%, var(--superficie)); color: inherit; font: var(--t3) var(--sans); }
 textarea.ui-input { height: auto; padding-block: var(--s2); line-height: 1.4; resize: vertical; }
 .ui-input[aria-invalid="true"] { border: 2px solid var(--alerta); }
 .ui-control { display: flex; gap: var(--s2); }
@@ -71,3 +71,11 @@ textarea.ui-input { height: auto; padding-block: var(--s2); line-height: 1.4; re
 .ui-toast { pointer-events: auto; }
 .ui-toast p { margin: 0; padding: 12px 18px; max-width: 420px; background: #111; color: #fff; border-radius: 8px; font: 15px/1.4 var(--sans); }
 :root[data-theme="dark"] .ui-toast p { background: #e8eaee; color: #12151a; }
+
+/* A state, read at a glance: the word says it, the colour only helps. */
+.ui-tag { --tono: var(--gris); display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 99px; background: color-mix(in srgb, var(--tono) 13%, var(--superficie)); color: var(--tono); font-size: var(--t1); font-weight: 700; line-height: 1.5; }
+.ui-tag::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.ui-tag[data-tone="ok"] { --tono: var(--bien); }
+.ui-tag[data-tone="warn"] { --tono: var(--aviso); }
+.ui-tag[data-tone="alert"] { --tono: var(--alerta); }
+.ui-tag[data-tone="info"] { --tono: var(--acento); }

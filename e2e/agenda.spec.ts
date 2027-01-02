@@ -5,7 +5,7 @@ import { createAccess, field, heading, noSidewaysScroll, press, register, screen
 /** Wednesday December 23 at noon in Mexico City: the week is 21 to 27. */
 const NOW = new Date("2026-12-23T18:00:00.000Z");
 const ANA = "Ana Ficticia";
-const BETO = "Beto Ficticio Hernández de la Torre";
+const BETO = "Beto Ficticio Hernández De La Torre";
 const HOME = "¿Quién está enfrente?";
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 

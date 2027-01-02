@@ -13,6 +13,10 @@ import { dueWhen } from "../domain";
 import { readDashboard } from "../use-cases";
 import "./home.css";
 
+const Icon = ({ d }: { d: string }) => (
+  <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
+);
+
 type Data = Awaited<ReturnType<typeof readDashboard>>;
 
 export function Home({ database, version, lastBackup, notice, go, onSearch }: {
@@ -83,7 +87,7 @@ function Summary({ data, now }: { data: Data; now: string }) {
 function Appointments({ data }: { data: Data }) {
   return (
     <section aria-labelledby="home-appointments">
-      <h2 id="home-appointments">Citas de hoy</h2>
+      <h2 id="home-appointments"><Icon d="M5 5h14v15H5zM5 10h14M9 3v4M15 3v4" />Citas de hoy</h2>
       {!data.appointments.length ? <p className="home-nothing">{data.noAppointments ? "No hay citas hoy" : "Ya no quedan citas por atender hoy"}</p> : (
         <ul className="home-rows home-jobs">
           {data.appointments.map((a) => (
@@ -107,7 +111,7 @@ function Appointments({ data }: { data: Data }) {
 function Jobs({ data, now }: { data: Data; now: string }) {
   return (
     <section aria-labelledby="home-jobs">
-      <h2 id="home-jobs">Por entregar</h2>
+      <h2 id="home-jobs"><Icon d="M3 14a4 4 0 1 0 8 0 4 4 0 1 0-8 0M13 14a4 4 0 1 0 8 0 4 4 0 1 0-8 0M11 13q1-1 2 0M3 14l2-8M21 14l-2-8" />Por entregar</h2>
       {!data.jobs.length ? (
         <p className="home-nothing">{data.noSales ? "Aquí verás los lentes por entregar cuando registres una venta." : "No hay trabajos por entregar."}</p>
       ) : (
@@ -121,7 +125,7 @@ function Jobs({ data, now }: { data: Data; now: string }) {
                     <b className={when === "late" ? "alert" : undefined}>
                       {when === "late" ? "Atrasado" : when === "today" ? "Hoy" : when === "none" ? "Sin fecha" : shortDate(job.promisedDate)}
                     </b>
-                    <span>{job.name}<small>{job.status}</small></span>
+                    <span>{job.name}<small><span className="ui-tag" data-tone={job.status === "Listo" ? "ok" : "info"}>{job.status}</span></small></span>
                   </a>
                 </li>
               );
@@ -138,7 +142,7 @@ function Money({ data }: { data: Data }) {
   const month = monthWord(data.month.from);
   return (
     <section aria-labelledby="home-money">
-      <h2 id="home-money">Caja</h2>
+      <h2 id="home-money"><Icon d="M3 7h18v11H3zM10 12.500a2 2 0 1 0 4 0 2 2 0 1 0-4 0" />Caja</h2>
       {data.noMoney ? <p className="home-nothing">Cuando vendas o anotes un gasto, aquí verás lo cobrado, lo que te deben y el resultado del mes.</p> : (
         <ul className="home-rows home-money">
           <li className="home-today"><a href="#dinero/cierres"><span>Cobrado hoy</span> <b>{pesos(data.today)}</b></a></li>
@@ -159,7 +163,7 @@ function Money({ data }: { data: Data }) {
 function LowStock({ data }: { data: Data }) {
   return (
     <section aria-labelledby="home-stock">
-      <h2 id="home-stock">Stock bajo</h2>
+      <h2 id="home-stock"><Icon d="M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9" />Stock bajo</h2>
       {!data.low.length ? (
         <p className="home-nothing">{data.noProducts ? "Registra tus productos en Inventario para saber cuándo surtir." : "Ningún producto con existencia baja."}</p>
       ) : (

@@ -36,3 +36,12 @@ body { background: var(--superficie); color: var(--tinta); font: var(--t2)/1.45 
 .shell-warning p, .shell-notice p { max-width: 520px; }
 .shell-notice { border-bottom: 1px solid var(--linea); background: var(--suave); font-weight: 700; }
 .shell-notice .ui-button { min-height: 44px; }
+
+/* Soft store colour behind, white sheets on top. */
+.shell { min-height: 100dvh; background: color-mix(in srgb, var(--primario) 7%, var(--superficie)); }
+.shell .patient-form, .shell .product-form { box-sizing: border-box; padding: var(--s5); border-radius: 16px; background: var(--superficie); box-shadow: 0 1px 3px rgb(0 0 0 / 0.08); }
+/* Opacity only: a transform would move the bar of actions that is fixed to the bottom. */
+@media (prefers-reduced-motion: no-preference) {
+  .shell main, .shell .detail { animation: shell-in 0.22s ease-out; }
+}
+@keyframes shell-in { from { opacity: 0; } }

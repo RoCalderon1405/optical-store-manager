@@ -1,9 +1,9 @@
 /* What only the sales screens have; the list and record layout is in common/list-detail.css. */
-.sale-rows a { display: flex; align-items: center; gap: var(--s3); }
+.rows.sale-rows a { display: flex; align-items: center; gap: var(--s3); }
 .sale-text { flex: 1; min-width: 0; }
-.sale-status { display: inline-block; margin-top: var(--s1); padding: 0 var(--s2); border: 1.5px solid var(--gris); border-radius: 6px; color: var(--gris); font-size: var(--t1); font-weight: 700; }
+.sale-status { margin-top: var(--s1); }
 .sale-figures { flex: 0 1 auto; max-width: 48%; text-align: right; }
-.sale-figures > span { display: block; font-size: var(--t1); color: var(--gris); }
+.sale-figures > span:not(.ui-tag) { display: block; font-size: var(--t1); color: var(--gris); }
 .sale-figures > .alert { color: var(--alerta); font-weight: 700; }
 
 .patient-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--acento); font-weight: 700; text-decoration: underline; }

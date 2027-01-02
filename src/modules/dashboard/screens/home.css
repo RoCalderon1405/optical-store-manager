@@ -12,11 +12,12 @@
 .home small.alert { color: var(--alerta); font-weight: 700; }
 .home-state { margin-top: var(--s5); }
 
-.home-columns { display: grid; grid-template-columns: minmax(0, 1fr); column-gap: var(--s7); align-items: start; }
-.home section { margin-top: var(--s6); }
-.home section h2 { padding-bottom: var(--s2); border-bottom: 2px solid var(--regla); font: 700 var(--t3)/1.3 var(--display); }
+.home-columns { display: grid; grid-template-columns: minmax(0, 1fr); column-gap: var(--s4); align-items: start; margin-top: var(--s4); }
+.home section { margin-top: var(--s4); padding: var(--s4); border-radius: 16px; background: var(--superficie); box-shadow: 0 1px 3px rgb(0 0 0 / 0.08); }
+.home section h2 { display: flex; align-items: center; gap: var(--s2); padding-bottom: var(--s2); font: 700 var(--t3)/1.3 var(--display); }
+.home section h2 svg { box-sizing: content-box; padding: 7px; border-radius: 10px; background: var(--suave); color: var(--primario); }
 .home-nothing { margin-top: var(--s3); color: var(--gris); }
-.home-rows li { border-bottom: 1px solid var(--linea); }
+.home-rows li + li { border-top: 1px solid var(--linea); }
 .home-rows a { display: flex; align-items: center; gap: var(--s3); min-height: 56px; padding: var(--s2) 0; }
 .home-rows a:hover { background: var(--fondo); }
 .home-rows a > span { min-width: 0; }

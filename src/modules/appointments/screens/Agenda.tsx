@@ -49,7 +49,7 @@ export function Agenda({ database, version, week, date, nav }: {
             <span className="agenda-text">
               <b>{a.patientName}</b>
               {a.reason && <span>{a.reason}</span>}
-              <span className="agenda-status">{a.status}</span>
+              <span className="ui-tag agenda-status" data-tone={{ Programada: "info", Atendida: "ok", "No asistió": "warn", Cancelada: "alert" }[a.status]}>{a.status}</span>
               {clashing.includes(a) && <strong>Se encima con otra cita</strong>}
             </span>
           </a>
