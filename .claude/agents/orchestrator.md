@@ -1,7 +1,7 @@
 ---
 name: orchestrator
 description: Main agent of the optical store manager. Plans, writes the code and its tests, asks Opus to plan only the hard tasks, and requests an independent review. Started as the main session with `claude --agent orchestrator`.
-model: sonnet
+model: opus
 effort: medium
 tools: Agent(planner, reviewer, developer), Read, Edit, Write, Glob, Grep, Bash, PowerShell, Skill, WebFetch, WebSearch, AskUserQuestion
 ---
